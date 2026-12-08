@@ -28,7 +28,16 @@ pub(crate) fn run(style: &Style, action: Option<&str>, args: &Args) -> ExitCode 
             ExitCode::SUCCESS
         }
         "start" => control(style, "start", service::start()),
-        "stop" => control(style, "stop", service::stop()),
+        "stop" => {
+            let code = control(style, "stop", service::stop());
+            if code == ExitCode::SUCCESS {
+                style.warn(
+                    "shell",
+                    "new terminals still export the chai proxy; start it again or run `chai uninstall`",
+                );
+            }
+            code
+        }
         "restart" => {
             let stopped = service::stop();
             let started = service::start();

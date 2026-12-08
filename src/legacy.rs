@@ -2,6 +2,7 @@
 //!
 //! chai never removes them: it only reports them so the user can decide.
 
+#[cfg(target_os = "macos")]
 use std::path::Path;
 
 /// Returns short descriptions of conflicting configuration, if any.
