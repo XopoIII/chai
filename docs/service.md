@@ -41,6 +41,7 @@ without a restart.
 
 `chai install` copies the configuration once; later edits to the user config are not
 picked up automatically. Edit the system copy and run `chai service restart`.
+`chai status` compares the two and shows a warning when they differ.
 
 ## The shell block
 
@@ -108,6 +109,15 @@ asks for sudo itself.
 The service also checks once an hour (and only when the cached answer is older than six
 hours). The result is cached in the system state directory and shown as an `update` row in
 `chai status`, so a new release is visible without running a command.
+
+## Health checks
+
+- `chai status` opens a TCP connection to the configured proxy port, so "running" means the
+  socket really accepts connections, not just that launchd loaded the unit.
+- After writing resolver rules the service runs `scutil --dns` and logs whether the system
+  picked up the `127.0.0.1` nameserver for an anchor domain.
+- `chai doctor` asks `127.0.0.1:53` for an Antigravity host when rules are present.
+- The launchd log is truncated at service start once it passes 1 MB.
 
 ## Full removal
 

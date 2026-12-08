@@ -83,6 +83,7 @@ fn control(style: &Style, verb: &str, result: Result<(), String>) -> ExitCode {
 fn daemon(style: &Style, args: &Args) -> ExitCode {
     let config = Config::load();
     signals::install();
+    rotate_log();
     style.banner("relay service");
 
     let relays = match &args.relay {
@@ -245,8 +246,34 @@ fn start_resolver(
             return None;
         }
     }
+    let anchor = plan
+        .statuses
+        .iter()
+        .find(|status| status.address.is_some())
+        .map_or("gemini.google.com", |status| status.anchor);
+    if browser::registered(anchor) {
+        style.ok("system dns", &format!("{anchor} -> 127.0.0.1"));
+    } else {
+        style.warn("system dns", &format!("{anchor} is not routed yet"));
+    }
     style.ok("dns", &format!("127.0.0.1:{port}"));
     Some(relay)
+}
+
+/// Truncates the launchd log when it grows past a megabyte.
+fn rotate_log() {
+    if !crate::config::system_mode() {
+        return;
+    }
+    let path = service::log_path();
+    let Ok(metadata) = std::fs::metadata(&path) else {
+        return;
+    };
+    if metadata.len() > 1_048_576
+        && let Ok(file) = std::fs::OpenOptions::new().write(true).open(&path)
+    {
+        let _ = file.set_len(0);
+    }
 }
 
 fn upstream_resolver() -> Option<std::net::SocketAddr> {

@@ -407,6 +407,24 @@ pub(crate) fn clear_state() {
 #[cfg(not(any(target_os = "macos", windows)))]
 pub(crate) fn clear_state() {}
 
+/// Returns true when the system resolver lists chai for a domain.
+#[cfg(target_os = "macos")]
+pub(crate) fn registered(domain: &str) -> bool {
+    let Ok(output) = std::process::Command::new("scutil").arg("--dns").output() else {
+        return false;
+    };
+    let text = String::from_utf8_lossy(&output.stdout);
+    let needle = format!("domain   : {domain}");
+    text.split("resolver #")
+        .any(|block| block.contains(&needle) && block.contains("nameserver[0] : 127.0.0.1"))
+}
+
+/// Resolver registration is macOS-only for now.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn registered(_domain: &str) -> bool {
+    false
+}
+
 /// Flushes the system DNS cache where a command exists for it.
 pub(crate) fn flush_cache() {
     #[cfg(target_os = "macos")]

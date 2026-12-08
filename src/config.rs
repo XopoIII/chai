@@ -198,6 +198,23 @@ impl Config {
         config
     }
 
+    /// Returns true when two configurations route traffic the same way.
+    pub(crate) fn same_settings(&self, other: &Config) -> bool {
+        let mut left_hosts = self.hosts.clone();
+        let mut right_hosts = other.hosts.clone();
+        left_hosts.sort();
+        right_hosts.sort();
+        let mut left_relays = self.relays.clone();
+        let mut right_relays = other.relays.clone();
+        left_relays.sort();
+        right_relays.sort();
+        left_hosts == right_hosts
+            && left_relays == right_relays
+            && self.cloud_code_url == other.cloud_code_url
+            && self.proxy_port == other.proxy_port
+            && self.timeout == other.timeout
+    }
+
     /// Writes a commented default file when none exists.
     pub(crate) fn write_default_if_missing() {
         let path = config_path();
@@ -273,6 +290,17 @@ mod tests {
         assert_eq!(low.timeout, 3);
         let high = Config::parse("timeout = 9999\n");
         assert_eq!(high.timeout, 120);
+    }
+
+    #[test]
+    fn compares_settings_by_value() {
+        let base = Config::default();
+        let mut other = Config::default();
+        assert!(base.same_settings(&other));
+        other.hosts.reverse();
+        assert!(base.same_settings(&other));
+        other.proxy_port = 9000;
+        assert!(!base.same_settings(&other));
     }
 
     #[test]

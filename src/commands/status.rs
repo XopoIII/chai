@@ -8,6 +8,37 @@ use crate::ui::Style;
 use crate::web;
 
 /// Draws the current state and returns the service status.
+fn proxy_row(config: &Config, active: bool) -> (char, &'static str, String) {
+    if !active {
+        return ('i', "proxy", "off".to_owned());
+    }
+    let address = std::net::SocketAddr::from(([127, 0, 0, 1], config.proxy_port));
+    let listening =
+        std::net::TcpStream::connect_timeout(&address, std::time::Duration::from_millis(300))
+            .is_ok();
+    if listening {
+        (
+            'o',
+            "proxy",
+            format!("127.0.0.1:{} · HTTPS_PROXY ready", config.proxy_port),
+        )
+    } else {
+        (
+            '!',
+            "proxy",
+            format!("not listening on 127.0.0.1:{}", config.proxy_port),
+        )
+    }
+}
+
+fn config_drift(user: &Config) -> bool {
+    let system = crate::config::system_config_path();
+    let Ok(text) = std::fs::read_to_string(&system) else {
+        return false;
+    };
+    !user.same_settings(&Config::parse(&text))
+}
+
 pub(crate) fn show(style: &Style) -> service::Status {
     let config = Config::load();
     let service = service::status();
@@ -33,14 +64,13 @@ pub(crate) fn show(style: &Style) -> service::Status {
         ),
     });
 
-    if service.active {
+    rows.push(proxy_row(&config, service.active));
+    if service.installed && config_drift(&config) {
         rows.push((
-            'o',
-            "proxy",
-            format!("127.0.0.1:{} · HTTPS_PROXY ready", config.proxy_port),
+            '!',
+            "config",
+            "system copy differs · edit /usr/local/etc/chai/config.conf".to_owned(),
         ));
-    } else {
-        rows.push(('i', "proxy", "off".to_owned()));
     }
 
     let applied = web::applied_count();

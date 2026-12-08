@@ -104,5 +104,6 @@ pub(crate) fn supported() -> bool {
 }
 
 pub(crate) use crate::resolver::{
-    applied_count, apply, apply_lenient, clear_state, flush_cache, has_state, is_root, revert,
+    applied_count, apply, apply_lenient, clear_state, flush_cache, has_state, is_root, registered,
+    revert,
 };

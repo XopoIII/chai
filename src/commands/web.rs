@@ -364,7 +364,21 @@ fn apply(
     };
 
     match web::apply(&domains, args.force) {
-        Ok(count) => style.ok("resolver", &format!("{count} files written")),
+        Ok(count) => {
+            style.ok("resolver", &format!("{count} files written"));
+            let anchor = statuses
+                .iter()
+                .find(|status| status.address.is_some())
+                .map_or("gemini.google.com", |status| status.anchor);
+            if web::registered(anchor) {
+                style.ok("system dns", &format!("{anchor} -> 127.0.0.1"));
+            } else {
+                style.warn(
+                    "system dns",
+                    &format!("{anchor} is not routed to 127.0.0.1 yet; flush the cache"),
+                );
+            }
+        }
         Err(error) => {
             relay.stop();
             style.err("resolver", &error);

@@ -83,6 +83,10 @@ pub(crate) fn run(style: &Style, args: &crate::cli::Args) -> ExitCode {
         },
     });
 
+    if let Some(check) = local_dns_check(&config) {
+        checks.push(check);
+    }
+
     let findings = crate::legacy::findings(&config.hosts);
     if !findings.is_empty() {
         checks.push(Check {
@@ -113,6 +117,36 @@ pub(crate) fn run(style: &Style, args: &crate::cli::Args) -> ExitCode {
     } else {
         ExitCode::SUCCESS
     }
+}
+
+fn local_dns_check(config: &Config) -> Option<Check> {
+    if crate::web::applied_count() == 0 {
+        return None;
+    }
+    let first = config
+        .hosts
+        .first()
+        .cloned()
+        .unwrap_or_else(|| "daily-cloudcode-pa.googleapis.com".to_owned());
+    Some(match crate::dns::query(53, &first) {
+        Some(addresses) if !addresses.is_empty() => Check {
+            name: "local dns".to_owned(),
+            ok: true,
+            detail: format!(
+                "{first} -> {}",
+                addresses
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        },
+        _ => Check {
+            name: "local dns".to_owned(),
+            ok: false,
+            detail: "rules exist but 127.0.0.1:53 does not answer".to_owned(),
+        },
+    })
 }
 
 fn relay_checks(config: &Config, host: &str) -> Vec<Check> {
