@@ -51,6 +51,8 @@ try {
 
     Write-Host "installed: $installDir\chai.exe"
     & (Join-Path $installDir "chai.exe") --version
+    Write-Host ""
+    Write-Host 'next: run "chai" for the menu, or "chai install" to keep it running at boot'
 }
 finally {
     Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue

@@ -16,13 +16,40 @@ use crate::web;
 
 const POLL: Duration = Duration::from_millis(200);
 
-struct GroupStatus {
-    name: &'static str,
-    anchor: &'static str,
-    domains: &'static [&'static str],
-    address: Option<Ipv4Addr>,
-    latency_ms: u128,
-    error: Option<String>,
+pub(crate) struct GroupStatus {
+    pub(crate) name: &'static str,
+    pub(crate) anchor: &'static str,
+    pub(crate) domains: &'static [&'static str],
+    pub(crate) address: Option<Ipv4Addr>,
+    pub(crate) latency_ms: u128,
+    pub(crate) error: Option<String>,
+}
+
+/// Everything the browser path needs: per-group health and the DNS rules.
+pub(crate) struct Plan {
+    pub(crate) statuses: Vec<GroupStatus>,
+    pub(crate) rules: BTreeMap<String, Vec<Ipv4Addr>>,
+    pub(crate) domains: BTreeSet<String>,
+}
+
+/// Probes every group anchor and builds the rules that survived the check.
+pub(crate) fn plan(relays: &[String], timeout: u64) -> Plan {
+    let statuses = evaluate_groups(relays, timeout);
+    let mut rules: BTreeMap<String, Vec<Ipv4Addr>> = BTreeMap::new();
+    let mut domains: BTreeSet<String> = BTreeSet::new();
+    for status in &statuses {
+        if let Some(address) = status.address {
+            for domain in status.domains {
+                rules.insert((*domain).to_owned(), vec![address]);
+                domains.insert((*domain).to_owned());
+            }
+        }
+    }
+    Plan {
+        statuses,
+        rules,
+        domains,
+    }
 }
 
 /// Plans or applies browser rules and reports what works.
@@ -44,17 +71,24 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
         Some(relay) => vec![relay.clone()],
         None => config.relays.clone(),
     };
-    let statuses = evaluate_groups(&relays, config.timeout);
-    let mut rules: BTreeMap<String, Vec<Ipv4Addr>> = BTreeMap::new();
-    let mut domains: BTreeSet<String> = BTreeSet::new();
-    for status in &statuses {
-        if let Some(address) = status.address {
-            for domain in status.domains {
-                rules.insert((*domain).to_owned(), vec![address]);
-                domains.insert((*domain).to_owned());
-            }
-        }
+
+    if !args.dry_run && crate::service::is_active() && web::applied_count() > 0 {
+        style.ok(
+            "service",
+            "the background service already provides browser access",
+        );
+        style.info(
+            "rules",
+            &format!("{} domains are routed through chai", web::applied_count()),
+        );
+        return ExitCode::SUCCESS;
     }
+
+    let Plan {
+        statuses,
+        rules,
+        domains,
+    } = plan(&relays, config.timeout);
 
     show_panel(style, &statuses, domains.len());
     if rules.is_empty() {

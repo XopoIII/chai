@@ -70,25 +70,18 @@ pub(crate) fn run(style: &Style, args: &crate::cli::Args) -> ExitCode {
         .unwrap_or_else(|| "daily-cloudcode-pa.googleapis.com".to_owned());
 
     if has_curl {
-        let relays: Vec<RelayCheck> = config
-            .relays
-            .iter()
-            .map(|relay| egress::probe(relay, &host, config.timeout))
-            .collect();
-        for check in relays {
-            checks.push(Check {
-                name: format!("relay {}", check.ip),
-                ok: check.ok,
-                detail: if check.ok {
-                    format!("TLS ok · HTTP {} · {} ms", check.code, check.latency_ms)
-                } else {
-                    check
-                        .error
-                        .unwrap_or_else(|| format!("HTTP {}", check.code))
-                },
-            });
-        }
+        checks.extend(relay_checks(&config, &host));
     }
+
+    checks.push(Check {
+        name: "service".to_owned(),
+        ok: true,
+        detail: match crate::service::status() {
+            status if status.active => "running · starts at boot".to_owned(),
+            status if status.installed => "installed but stopped".to_owned(),
+            _ => "not installed; `chai install` makes it permanent".to_owned(),
+        },
+    });
 
     checks.push(Check {
         name: "journal".to_owned(),
@@ -111,4 +104,26 @@ pub(crate) fn run(style: &Style, args: &crate::cli::Args) -> ExitCode {
     } else {
         ExitCode::SUCCESS
     }
+}
+
+fn relay_checks(config: &Config, host: &str) -> Vec<Check> {
+    let relays: Vec<RelayCheck> = config
+        .relays
+        .iter()
+        .map(|relay| egress::probe(relay, host, config.timeout))
+        .collect();
+    relays
+        .into_iter()
+        .map(|check| Check {
+            name: format!("relay {}", check.ip),
+            ok: check.ok,
+            detail: if check.ok {
+                format!("TLS ok · HTTP {} · {} ms", check.code, check.latency_ms)
+            } else {
+                check
+                    .error
+                    .unwrap_or_else(|| format!("HTTP {}", check.code))
+            },
+        })
+        .collect()
 }

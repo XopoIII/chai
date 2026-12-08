@@ -1,9 +1,9 @@
 [package]
 name = "chai"
-version = "0.2.1"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.100"
-description = "Run Antigravity CLI through a session-only egress proxy"
+description = "Menu, background service and session proxy for Antigravity CLI and AI websites"
 license = "MIT"
 authors = ["chai contributors"]
 repository = "https://github.com/XopoIII/chai"

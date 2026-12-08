@@ -1,7 +1,8 @@
-//! chai — one command that runs Antigravity CLI through a session-only proxy.
+//! chai — one command that runs Antigravity CLI and AI websites.
 //!
-//! The binary never touches system files: it starts a loopback CONNECT proxy,
-//! points the child process at it, and exits when the child exits.
+//! Without arguments it opens a menu. `chai install` puts a background service
+//! in place that keeps the loopback proxy and the scoped DNS relay alive after
+//! the terminal closes; every file it writes is journaled and removable.
 
 mod checks;
 mod cli;
@@ -13,6 +14,7 @@ mod journal;
 mod patch;
 mod provider;
 mod proxy;
+mod service;
 mod sha256;
 mod signals;
 mod ui;
@@ -28,8 +30,26 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    config::set_system_mode(args.system);
     let style = ui::Style::detect(args.plain);
-    match args.command {
+    let command = if args.command == cli::Command::Menu && !args.passthrough.is_empty() {
+        cli::Command::Run
+    } else {
+        args.command
+    };
+    match command {
+        cli::Command::Menu => commands::menu::run(&style, &args),
+        cli::Command::Run => commands::run::run(&style, &args),
+        cli::Command::Status => {
+            commands::status::show(&style);
+            ExitCode::SUCCESS
+        }
+        cli::Command::Install => commands::install::install(&style, &args),
+        cli::Command::Uninstall => commands::install::uninstall(&style, &args),
+        cli::Command::Update => commands::update::run(&style, &args),
+        cli::Command::Service => {
+            commands::service::run(&style, args.service_action.as_deref(), &args)
+        }
         cli::Command::Version => {
             println!("chai {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
@@ -44,6 +64,5 @@ fn main() -> ExitCode {
         cli::Command::Patch => commands::patch::run(&style, args.patch_action.as_deref(), args.yes),
         cli::Command::Web => commands::web::run(&style, &args),
         cli::Command::Proxy => commands::proxy::run(&style, &args),
-        cli::Command::Run => commands::run::run(&style, &args),
     }
 }

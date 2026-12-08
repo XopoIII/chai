@@ -1,0 +1,98 @@
+# The background service
+
+`chai install` turns the session-only tool into a small system service. After one install
+there is nothing to keep open: the proxy and, on macOS, the scoped DNS relay start at boot,
+survive logouts and keep working after the terminal is closed.
+
+```
+chai                    # the menu
+chai install            # one-time setup, asks for sudo
+chai status             # what works right now
+chai update             # check GitHub and install the newest release
+chai uninstall          # remove the service and every file it wrote
+```
+
+## What the service runs
+
+```
+chai service run
+  relay check (TLS handshake through every configured relay)
+  loopback CONNECT proxy on 127.0.0.1:<proxy_port>   # default 8899
+  macOS only: scoped DNS relay on 127.0.0.1:53
+  macOS only: /etc/resolver rules for Gemini, ChatGPT and Claude domains
+  sleeps, re-checks, restarts the DNS relay if port 53 was busy
+```
+
+The proxy is the same one used by the session mode. TLS is never terminated: the client
+performs its own handshake and chai only decides which TCP address to open.
+
+## Where the files go
+
+| Item | macOS | Linux | Windows |
+| --- | --- | --- | --- |
+| Binary | `/usr/local/bin/chai` | `/usr/local/bin/chai` | `%ProgramData%\chai\chai.exe` |
+| Config | `/usr/local/etc/chai/config.conf` | `/etc/chai/config.conf` | `%ProgramData%\chai\config.conf` |
+| State | `/usr/local/var/chai` | `/var/lib/chai` | `%ProgramData%\chai\data` |
+| Log | `/usr/local/var/log/chai.log` | `journalctl -u chai` | `chai service status` |
+| Unit | `/Library/LaunchDaemons/dev.chai.daemon.plist` | `/etc/systemd/system/chai.service` | `schtasks` task `chai` |
+| Shell | `~/.zshenv` managed block | `~/.zshenv` managed block | set `HTTPS_PROXY` by hand |
+
+`chai install` copies the configuration once; later edits to the user config are not
+picked up automatically. Edit the system copy and run `chai service restart`.
+
+## The shell block
+
+For `agy` to use the service without typing `chai` first, the installer adds one marked
+block to `~/.zshenv`:
+
+```sh
+# >>> chai >>>
+export HTTPS_PROXY="http://127.0.0.1:8899"
+...
+# <<< chai <<<
+```
+
+The block is idempotent: reinstalling replaces it instead of adding a second copy. The
+`chai uninstall` path removes exactly the block and leaves the rest of the file untouched.
+
+## Browser access
+
+On macOS the service writes `/etc/resolver` rules for the same 40 domains as `chai web`
+and answers their A queries from the relay. Every other name is forwarded to the resolver
+that was active before chai started. Secure DNS (DoH) in the browser must stay off; HTTP/3
+needs relay support.
+
+Resolver files that belong to another tool are left alone and reported in the log. chai
+never overwrites them without `chai web --force`.
+
+## Port 53 is busy
+
+Another DNS relay (for example a previous bypass tool) may already hold `127.0.0.1:53`.
+The service stays up anyway: the proxy part works immediately, the DNS part retries every
+30 seconds and writes resolver rules as soon as the port becomes free. The log names the
+owner of the port:
+
+```sh
+lsof -nP -iUDP:53
+```
+
+Stop the other relay and the browser part comes up by itself within half a minute.
+
+## Updates
+
+`chai update --check` asks GitHub for the newest tag. `chai update` downloads the archive,
+verifies `checksums.txt` with the built-in SHA-256, extracts it, replaces the installed
+binary and restarts the service. The installed binary is owned by root, so the command
+asks for sudo itself.
+
+## Full removal
+
+`chai uninstall` (menu item 9) is the complete path:
+
+1. stops and unloads the service, removes its unit;
+2. restores every `/etc/resolver` file chai changed;
+3. removes the marked block from `~/.zshenv`;
+4. removes the installed binary, the system config, state and log.
+
+Nothing is left behind and no reboot is needed. The menu asks for confirmation; `--yes`
+skips the prompt.

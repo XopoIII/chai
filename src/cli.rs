@@ -4,6 +4,7 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum Command {
     #[default]
+    Menu,
     Run,
     Doctor,
     Check,
@@ -11,6 +12,11 @@ pub(crate) enum Command {
     Patch,
     Web,
     Proxy,
+    Service,
+    Install,
+    Uninstall,
+    Update,
+    Status,
     Version,
     Help,
 }
@@ -26,6 +32,7 @@ pub(crate) struct Args {
     pub(crate) passthrough: Vec<String>,
     pub(crate) relay: Option<String>,
     pub(crate) patch_action: Option<String>,
+    pub(crate) service_action: Option<String>,
     pub(crate) yes: bool,
     pub(crate) dry_run: bool,
     pub(crate) force: bool,
@@ -34,6 +41,8 @@ pub(crate) struct Args {
     pub(crate) plain: bool,
     pub(crate) json: bool,
     pub(crate) verbose: bool,
+    pub(crate) check: bool,
+    pub(crate) system: bool,
 }
 
 /// Parses `std::env::args`, treating unknown arguments as `agy` arguments.
@@ -50,6 +59,12 @@ pub(crate) fn parse_args() -> Result<Args, String> {
             }
             "doctor" => args.command = Command::Doctor,
             "check" => args.command = Command::Check,
+            "status" => args.command = Command::Status,
+            "run" => args.command = Command::Run,
+            "menu" => args.command = Command::Menu,
+            "install" | "setup" => args.command = Command::Install,
+            "uninstall" | "remove" => args.command = Command::Uninstall,
+            "update" | "upgrade" => args.command = Command::Update,
             "revert" | "restore" => args.command = Command::Revert,
             "patch" => {
                 args.command = Command::Patch;
@@ -57,6 +72,15 @@ pub(crate) fn parse_args() -> Result<Args, String> {
                     && !next.starts_with('-')
                 {
                     args.patch_action = Some(next.clone());
+                    index += 1;
+                }
+            }
+            "service" => {
+                args.command = Command::Service;
+                if let Some(next) = raw.get(index + 1)
+                    && !next.starts_with('-')
+                {
+                    args.service_action = Some(next.clone());
                     index += 1;
                 }
             }
@@ -84,6 +108,8 @@ pub(crate) fn parse_args() -> Result<Args, String> {
             "--no-proxy" => args.no_proxy = true,
             "--plain" | "--no-color" => args.plain = true,
             "--json" => args.json = true,
+            "--check" => args.check = true,
+            "--system" => args.system = true,
             "--verbose" | "-v" => args.verbose = true,
             "--relay" => {
                 index += 1;
@@ -105,33 +131,43 @@ pub(crate) fn parse_args() -> Result<Args, String> {
 /// Prints the help screen.
 pub(crate) fn print_help() {
     println!(
-        r#"chai {}
+        r"chai {}
 
-One command: check the environment, proxy only Antigravity traffic, run agy.
+A menu, a background service and a session proxy for Antigravity CLI.
 
 Usage:
-  chai                     start an agy session through the proxy
-  chai -- <agy args>       pass arguments to agy (for example -p "...")
+  chai                     open the menu: status, run agy, updates, uninstall
+  chai run -- <agy args>   run agy directly through a session proxy
+  chai install             install the background service (asks for sudo)
+  chai uninstall           remove the service, resolver rules and shell block
+  chai service [action]    status (default), start, stop, restart
+  chai status              show what works right now
+  chai update [--check]    check GitHub and install the latest release
   chai doctor [--json]     check the environment without changing anything
   chai check [--json]      run agy models through the proxy and verify it works
+  chai web [--dry-run]     browser rules for one session; Ctrl-C restores them
   chai revert              restore files recorded in the journal
   chai patch [action]      inspect, back up or restore the agy binary
                            actions: status (default), backup, restore, apply
-                           restore needs --yes after closing agy
-  chai web                 browser access for Gemini, ChatGPT and Claude
-                           asks for sudo itself; Ctrl-C restores everything
-  chai web --dry-run       validate relays and DNS without changing files
   chai proxy               run only the proxy (for debugging)
   chai version             print the version
   chai help                print this help
 
+The background service starts at boot, keeps the loopback proxy on the
+configured port and, on macOS, the scoped DNS relay for browser access.
+
 Flags:
   --relay <ip>    use a specific relay address
+  --port <n>      DNS port for the service or web mode (default 53)
+  --force         accept resolver files that belong to another tool
+  --yes           do not ask for confirmation
   --no-proxy      run agy without the proxy
   --plain         disable colours and symbols
   --verbose       print route details
+  --check         only check for updates
 
-Config: ~/.config/chai/config.conf"#,
+Config: ~/.config/chai/config.conf
+Service config: /usr/local/etc/chai/config.conf (macOS), /etc/chai/config.conf (Linux)",
         env!("CARGO_PKG_VERSION")
     );
 }

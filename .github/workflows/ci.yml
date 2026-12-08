@@ -112,6 +112,8 @@ jobs:
         run: |
           cargo run -q -- --version
           cargo run -q -- --help
+          cargo run -q -- status
+          cargo run -q -- service status
           set +e
           cargo run -q -- doctor --json > /dev/null
           code=$?

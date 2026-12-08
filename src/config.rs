@@ -1,6 +1,7 @@
 //! Configuration loading and defaults.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Runtime configuration, read from `config.conf`.
 #[derive(Debug, Clone)]
@@ -9,6 +10,7 @@ pub(crate) struct Config {
     pub(crate) hosts: Vec<String>,
     pub(crate) cloud_code_url: Option<String>,
     pub(crate) timeout: u64,
+    pub(crate) proxy_port: u16,
 }
 
 impl Default for Config {
@@ -22,8 +24,22 @@ impl Default for Config {
             ],
             cloud_code_url: Some("https://daily-cloudcode-pa.googleapis.com".to_owned()),
             timeout: 12,
+            proxy_port: 8899,
         }
     }
+}
+
+static SYSTEM_MODE: AtomicBool = AtomicBool::new(false);
+
+/// Switches paths to the system-wide locations used by the installed service.
+pub(crate) fn set_system_mode(enabled: bool) {
+    SYSTEM_MODE.store(enabled, Ordering::Relaxed);
+}
+
+/// Returns true when running from the installed service, which reads system paths.
+pub(crate) fn system_mode() -> bool {
+    SYSTEM_MODE.load(Ordering::Relaxed)
+        || std::env::var_os("CHAI_SYSTEM").is_some_and(|value| value == "1")
 }
 
 /// The current user's home directory.
@@ -35,6 +51,9 @@ pub(crate) fn home() -> PathBuf {
 
 /// Directory for the configuration file.
 pub(crate) fn config_dir() -> PathBuf {
+    if system_mode() {
+        return system_config_dir();
+    }
     if let Some(base) = std::env::var_os("XDG_CONFIG_HOME") {
         return PathBuf::from(base).join("chai");
     }
@@ -47,6 +66,9 @@ pub(crate) fn config_dir() -> PathBuf {
 
 /// Directory for journals and other local state.
 pub(crate) fn data_dir() -> PathBuf {
+    if system_mode() {
+        return system_data_dir();
+    }
     if let Some(base) = std::env::var_os("XDG_DATA_HOME") {
         return PathBuf::from(base).join("chai");
     }
@@ -55,6 +77,48 @@ pub(crate) fn data_dir() -> PathBuf {
         return PathBuf::from(local).join("chai");
     }
     home().join(".local").join("share").join("chai")
+}
+
+/// Configuration directory used by the installed service.
+#[cfg(target_os = "macos")]
+pub(crate) fn system_config_dir() -> PathBuf {
+    PathBuf::from("/usr/local/etc/chai")
+}
+
+/// Configuration directory used by the installed service.
+#[cfg(target_os = "linux")]
+pub(crate) fn system_config_dir() -> PathBuf {
+    PathBuf::from("/etc/chai")
+}
+
+/// Configuration directory used by the installed service.
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+pub(crate) fn system_config_dir() -> PathBuf {
+    program_data().join("chai")
+}
+
+/// State directory used by the installed service.
+#[cfg(target_os = "macos")]
+pub(crate) fn system_data_dir() -> PathBuf {
+    PathBuf::from("/usr/local/var/chai")
+}
+
+/// State directory used by the installed service.
+#[cfg(target_os = "linux")]
+pub(crate) fn system_data_dir() -> PathBuf {
+    PathBuf::from("/var/lib/chai")
+}
+
+/// State directory used by the installed service.
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+pub(crate) fn system_data_dir() -> PathBuf {
+    program_data().join("chai").join("data")
+}
+
+/// Windows program data root, or a relative fallback elsewhere.
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn program_data() -> PathBuf {
+    std::env::var_os("ProgramData").map_or_else(|| PathBuf::from("C:\\ProgramData"), PathBuf::from)
 }
 
 /// Path to the configuration file.
@@ -112,6 +176,13 @@ impl Config {
                         config.timeout = seconds.clamp(3, 120);
                     }
                 }
+                "proxy_port" | "port" => {
+                    if let Ok(port) = value.parse::<u16>()
+                        && port >= 1024
+                    {
+                        config.proxy_port = port;
+                    }
+                }
                 _ => {}
             }
         }
@@ -134,7 +205,24 @@ impl Config {
             return;
         }
         let _ = std::fs::create_dir_all(config_dir());
-        let template = "# chai configuration\n\
+        let _ = std::fs::write(&path, TEMPLATE);
+    }
+}
+
+/// Path of the configuration read by the installed service.
+pub(crate) fn system_config_path() -> PathBuf {
+    system_config_dir().join("config.conf")
+}
+
+/// Writes the default configuration to an arbitrary path.
+pub(crate) fn write_template(path: &std::path::Path) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(path, TEMPLATE)
+}
+
+const TEMPLATE: &str = "# chai configuration\n\
 #\n\
 # relay - address(es) of an SNI-compatible relay for Antigravity hosts.\n\
 # Several addresses may be comma-separated; the fastest healthy one wins.\n\
@@ -147,10 +235,10 @@ hosts = daily-cloudcode-pa.googleapis.com, aicode.googleapis.com, generativelang
 cloud_code_url = https://daily-cloudcode-pa.googleapis.com\n\
 #\n\
 # timeout - seconds allowed for a relay check.\n\
-timeout = 12\n";
-        let _ = std::fs::write(path, template);
-    }
-}
+timeout = 12\n\
+#\n\
+# proxy_port - loopback port used by the installed service.\n\
+proxy_port = 8899\n";
 
 #[cfg(test)]
 mod tests {
@@ -185,5 +273,13 @@ mod tests {
         assert_eq!(low.timeout, 3);
         let high = Config::parse("timeout = 9999\n");
         assert_eq!(high.timeout, 120);
+    }
+
+    #[test]
+    fn reads_the_proxy_port_and_rejects_privileged_ones() {
+        assert_eq!(Config::parse("proxy_port = 9100\n").proxy_port, 9100);
+        assert_eq!(Config::parse("proxy_port = 80\n").proxy_port, 8899);
+        assert_eq!(Config::parse("proxy_port = nope\n").proxy_port, 8899);
+        assert_eq!(Config::default().proxy_port, 8899);
     }
 }

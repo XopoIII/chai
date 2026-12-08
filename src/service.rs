@@ -1,0 +1,374 @@
+//! System service lifecycle for the persistent relay.
+//!
+//! The service keeps the loopback proxy and the scoped DNS relay alive after
+//! the terminal closes. It is the only part of chai that writes system files,
+//! and `chai uninstall` removes every one of them.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+/// Label or unit name used by the platform service manager.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Status {
+    pub(crate) installed: bool,
+    pub(crate) active: bool,
+}
+
+fn exec(program: &str, args: &[&str]) -> bool {
+    Command::new(program)
+        .args(args)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
+/// Returns true when the current process has the rights to install the service.
+#[cfg(unix)]
+pub(crate) fn is_root() -> bool {
+    Command::new("id")
+        .arg("-u")
+        .output()
+        .is_ok_and(|output| String::from_utf8_lossy(&output.stdout).trim() == "0")
+}
+
+/// Returns true when the current process runs as administrator.
+#[cfg(windows)]
+pub(crate) fn is_root() -> bool {
+    exec("net", &["session"])
+}
+
+/// Path of the installed binary.
+pub(crate) fn binary_path() -> PathBuf {
+    #[cfg(target_os = "macos")]
+    {
+        PathBuf::from("/usr/local/bin/chai")
+    }
+    #[cfg(target_os = "linux")]
+    {
+        PathBuf::from("/usr/local/bin/chai")
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        crate::config::system_config_dir().join("chai.exe")
+    }
+}
+
+/// Path of the log file written by the service.
+pub(crate) fn log_path() -> PathBuf {
+    #[cfg(target_os = "macos")]
+    {
+        PathBuf::from("/usr/local/var/log/chai.log")
+    }
+    #[cfg(target_os = "linux")]
+    {
+        PathBuf::from("/var/log/chai.log")
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        crate::config::system_data_dir().join("chai.log")
+    }
+}
+
+/// Returns true when the platform has a service manager chai can drive.
+pub(crate) fn supported() -> bool {
+    cfg!(any(target_os = "macos", target_os = "linux", windows))
+}
+
+#[cfg(target_os = "macos")]
+fn unit_path() -> PathBuf {
+    PathBuf::from("/Library/LaunchDaemons/dev.chai.daemon.plist")
+}
+
+#[cfg(target_os = "linux")]
+fn unit_path() -> PathBuf {
+    PathBuf::from("/etc/systemd/system/chai.service")
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn unit_path() -> PathBuf {
+    crate::config::system_config_dir().join("chai-task.txt")
+}
+
+/// Returns true when the service definition is present on disk.
+pub(crate) fn is_installed() -> bool {
+    #[cfg(windows)]
+    {
+        exec("schtasks", &["/Query", "/TN", "chai"])
+    }
+    #[cfg(not(windows))]
+    {
+        unit_path().exists()
+    }
+}
+
+/// Returns true when the service manager reports the service as running.
+pub(crate) fn is_active() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        exec("launchctl", &["print", "system/dev.chai.daemon"])
+    }
+    #[cfg(target_os = "linux")]
+    {
+        exec("systemctl", &["is-active", "--quiet", "chai"])
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        let Ok(output) = Command::new("schtasks")
+            .args(["/Query", "/TN", "chai", "/FO", "LIST", "/V"])
+            .output()
+        else {
+            return false;
+        };
+        String::from_utf8_lossy(&output.stdout).contains("Running")
+    }
+}
+
+/// Reads the current state without changing anything.
+pub(crate) fn status() -> Status {
+    Status {
+        installed: is_installed(),
+        active: is_active(),
+    }
+}
+
+/// Writes the platform unit that starts `chai service run` at boot.
+pub(crate) fn write_unit(binary: &Path) -> Result<(), String> {
+    let unit = unit_path();
+    if let Some(parent) = unit.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|error| format!("cannot create {}: {error}", parent.display()))?;
+    }
+    if let Some(parent) = log_path().parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    std::fs::write(&unit, unit_text(binary))
+        .map_err(|error| format!("cannot write {}: {error}", unit.display()))?;
+    Ok(())
+}
+
+/// Removes the platform unit, if any.
+pub(crate) fn remove_unit() -> Result<(), String> {
+    let unit = unit_path();
+    if unit.exists() {
+        std::fs::remove_file(&unit)
+            .map_err(|error| format!("cannot remove {}: {error}", unit.display()))?;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let _ = exec("systemctl", &["daemon-reload"]);
+    }
+    Ok(())
+}
+
+/// Loads the unit and starts the service now and at every boot.
+pub(crate) fn load() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = exec("launchctl", &["bootout", "system/dev.chai.daemon"]);
+        let plist = unit_path();
+        let plist = plist
+            .to_str()
+            .ok_or_else(|| "the unit path is not valid UTF-8".to_owned())?;
+        if exec("launchctl", &["bootstrap", "system", plist]) {
+            return Ok(());
+        }
+        Err("launchctl bootstrap failed; run `chai service status`".to_owned())
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let _ = exec("systemctl", &["daemon-reload"]);
+        if exec("systemctl", &["enable", "--now", "chai"]) {
+            return Ok(());
+        }
+        Err("systemctl enable failed; run `chai service status`".to_owned())
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        let binary = binary_path();
+        let command = format!("\"{}\" service run --system", binary.display());
+        let target = unit_path();
+        std::fs::write(
+            &target,
+            format!(
+                "chai background task\nbinary: {}\ncommand: {command}\n",
+                binary.display()
+            ),
+        )
+        .map_err(|error| format!("cannot write {}: {error}", target.display()))?;
+        if exec(
+            "schtasks",
+            &[
+                "/Create", "/TN", "chai", "/TR", &command, "/SC", "ONSTART", "/RU", "SYSTEM",
+                "/RL", "HIGHEST", "/F",
+            ],
+        ) {
+            let _ = exec("schtasks", &["/Run", "/TN", "chai"]);
+            return Ok(());
+        }
+        Err("schtasks failed; run the installer as administrator".to_owned())
+    }
+}
+
+/// Stops the service until it is started again.
+pub(crate) fn stop() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        if exec("launchctl", &["bootout", "system/dev.chai.daemon"]) {
+            Ok(())
+        } else {
+            Err("launchctl bootout failed".to_owned())
+        }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        if exec("systemctl", &["stop", "chai"]) {
+            Ok(())
+        } else {
+            Err("systemctl stop failed".to_owned())
+        }
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        if exec("schtasks", &["/End", "/TN", "chai"]) {
+            Ok(())
+        } else {
+            Err("schtasks /End failed".to_owned())
+        }
+    }
+}
+
+/// Starts an installed service without rewriting the unit.
+pub(crate) fn start() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let plist = unit_path();
+        let plist = plist
+            .to_str()
+            .ok_or_else(|| "the unit path is not valid UTF-8".to_owned())?;
+        if exec("launchctl", &["bootstrap", "system", plist])
+            || exec("launchctl", &["kickstart", "-k", "system/dev.chai.daemon"])
+        {
+            Ok(())
+        } else {
+            Err("launchctl could not start the daemon".to_owned())
+        }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        if exec("systemctl", &["start", "chai"]) {
+            Ok(())
+        } else {
+            Err("systemctl start failed".to_owned())
+        }
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        if exec("schtasks", &["/Run", "/TN", "chai"]) {
+            Ok(())
+        } else {
+            Err("schtasks /Run failed".to_owned())
+        }
+    }
+}
+
+/// Disables the service so it no longer starts at boot.
+pub(crate) fn unload() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = exec("launchctl", &["bootout", "system/dev.chai.daemon"]);
+        Ok(())
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let _ = exec("systemctl", &["disable", "--now", "chai"]);
+        Ok(())
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        let _ = exec("schtasks", &["/End", "/TN", "chai"]);
+        let _ = exec("schtasks", &["/Delete", "/TN", "chai", "/F"]);
+        Ok(())
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn unit_text(binary: &Path) -> String {
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>dev.chai.daemon</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>{binary}</string>
+    <string>service</string>
+    <string>run</string>
+    <string>--system</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>CHAI_SYSTEM</key>
+    <string>1</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+  <key>StandardOutPath</key>
+  <string>{log}</string>
+  <key>StandardErrorPath</key>
+  <string>{log}</string>
+</dict>
+</plist>
+"#,
+        binary = binary.display(),
+        log = log_path().display()
+    )
+}
+
+#[cfg(target_os = "linux")]
+fn unit_text(binary: &Path) -> String {
+    format!(
+        r#"[Unit]
+Description=chai relay for Antigravity and AI websites
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+Environment=CHAI_SYSTEM=1
+ExecStart={} service run --system
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+"#,
+        binary.display()
+    )
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn unit_text(binary: &Path) -> String {
+    format!("chai task for {}\n", binary.display())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unit_text_names_the_binary() {
+        let text = unit_text(Path::new("/opt/chai"));
+        assert!(text.contains("/opt/chai"));
+        assert!(text.contains("service"));
+    }
+}

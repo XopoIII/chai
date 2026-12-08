@@ -1,45 +1,51 @@
 # chai
 
-One command that runs Google Antigravity CLI (`agy`) through a session-only egress proxy.
+One command for Google Antigravity CLI (`agy`) and the AI websites, in a region-locked
+network. A menu, a background service and a session proxy. No VPN.
 
-No system VPN. No edits to `/etc/hosts`, `/etc/resolver` or `~/.zshenv`. No background
-service. `chai` starts a loopback proxy, points only the `agy` child process at it, stays in
-the foreground, and disappears when the session ends.
+`chai install` puts a small system service in place: it starts at boot, keeps the loopback
+proxy alive, and on macOS also serves scoped DNS for Gemini, ChatGPT and Claude. Close the
+terminal and it keeps working. `chai` on its own opens a menu with status, updates and a
+full uninstall.
 
 macOS, Linux and Windows.
 
 ## Why
 
 Antigravity checks the client region and the server checks the IP. Existing tools either
-rewrite system DNS and leave a daemon behind, or patch the binary and break on the next
-update. `chai` avoids both: it changes nothing outside its own process tree, and the relay
-choice lives only as long as the terminal.
+rewrite system DNS and leave a daemon behind with no way back, or patch the binary and
+break on the next update. chai does neither blindly: everything it installs is journaled,
+visible in the menu, and removed by one command.
 
 ## How it works
 
 ```
-chai
-  preflight: agy, curl, config, journal
-  pick a live relay (TLS check through curl --resolve)
-  loopback CONNECT proxy on 127.0.0.1:<port>
-      daily-cloudcode-pa.googleapis.com -> relay
-      aicode.googleapis.com             -> relay
-      generativelanguage.googleapis.com -> relay
-      every other host                  -> direct
-  environment for agy: HTTP(S)_PROXY, ALL_PROXY, NO_PROXY, CLOUD_CODE_URL
-  agy in the same terminal
-  exit: proxy stopped
+chai (menu)
+  1 run agy        session proxy, nothing installed
+  2 status         what works right now
+  3 updates        GitHub release, checksum, replace, restart
+  4 service        start/stop the background relay
+  5 install        launchd/systemd/schtasks + shell block
+  ...
+  9 uninstall      stop, restore resolver files, remove every file
 ```
 
-TLS is never terminated. The client performs its own handshake with the real hostname and
-`chai` only picks the TCP address, so certificates are not replaced and the relay sees
-ciphertext.
+The proxy is a loopback HTTP CONNECT proxy. TLS is never terminated: the client performs
+its own handshake with the real hostname and chai only picks the TCP address, so
+certificates are not replaced and the relay sees ciphertext.
+
+```
+daily-cloudcode-pa.googleapis.com -> relay
+aicode.googleapis.com             -> relay
+generativelanguage.googleapis.com -> relay
+every other host                  -> direct
+```
 
 ## Requirements
 
 - `agy` in `PATH` (Antigravity CLI).
-- `curl` in `PATH` (used for relay health checks; present on macOS, most Linux systems and
-  Windows 10+).
+- `curl` in `PATH` (relay health checks and updates; present on macOS, most Linux systems
+  and Windows 10+).
 - Rust 1.100+ to build from source; no runtime dependency beyond the two above.
 
 ## Install
@@ -68,21 +74,33 @@ cargo build --release --locked
 ## Usage
 
 ```sh
-chai                      # check, start the proxy, run agy
-chai -- -p "hello"        # pass arguments to agy
+chai                      # the menu
+chai install              # background service, starts at boot (asks for sudo)
+chai uninstall            # full removal: service, resolver rules, shell block, files
+chai status               # one panel: service, proxy, browser, agy, relay
+chai update [--check]     # check GitHub and install the newest release
+chai service status       # launchd/systemd/schtasks state
+chai service start        # start without rewriting the unit
+chai service stop
+chai service restart
+chai run -- -p "hello"    # agy through a session proxy, nothing installed
 chai -- --model gemini-4-neon-low
 chai doctor               # read-only diagnostics
 chai doctor --json
 chai check                # run agy models through the proxy, end to end
 chai check --json
+chai web                  # browser access for one session; Ctrl-C restores it
+chai web --dry-run        # validate relays and DNS without changing anything
 chai revert               # restore files recorded in the journal
 chai patch                # inspect the agy binary, its hash and backups
 chai patch backup         # keep a copy before any manual patch
 chai patch restore --yes  # restore the newest backup after closing agy
-chai web                  # browser access for Gemini, ChatGPT and Claude
-chai web --dry-run        # validate relays and DNS without changing anything
 chai proxy                # run only the proxy (debugging)
 ```
+
+The background service, its files and its logs are described in
+[`docs/service.md`](docs/service.md). Browser requirements and caveats are in
+[`docs/browser-web.md`](docs/browser-web.md).
 
 ## Configuration
 
@@ -93,18 +111,21 @@ relay = 45.131.64.204
 hosts = daily-cloudcode-pa.googleapis.com, aicode.googleapis.com, generativelanguage.googleapis.com
 cloud_code_url = https://daily-cloudcode-pa.googleapis.com
 timeout = 12
+proxy_port = 8899
 ```
 
 Several relays may be comma-separated. The fastest healthy one is used first; if a relay
-dies mid-session, the proxy tries the next one.
+dies mid-session, the proxy tries the next one. `chai install` copies this file to the
+system location the service reads.
 
 ## Safety
 
-- system files are not changed;
-- `CLOUD_CODE_URL` in the shell is not rewritten; it is set only for the child process when
-  the shell does not define it;
-- the change journal lives in `~/.local/share/chai/journal.tsv`;
-- `chai revert` restores every recorded file;
+- `chai` and `chai run` change nothing on disk;
+- only `chai install` writes system files, and every change is journaled;
+- `chai uninstall` removes the service, the resolver rules, the shell block and the files;
+- `CLOUD_CODE_URL` in the shell is not rewritten, and the shell block only adds proxy
+  variables between its own markers;
+- resolver files that belong to another tool are never overwritten without `--force`;
 - passwords and tokens are never read or stored.
 
 ## Version policy
@@ -132,9 +153,6 @@ sh scripts/check-english.sh
 
 Git hooks: `lefthook install`. AI assistant files and agent instructions are excluded from
 the repository; see `.gitignore.ai` and `scripts/install-ai-excludes.sh`.
-
-Browser access to Gemini, ChatGPT and Claude needs resolver-level rules; the plan and the
-requirements are in `docs/browser-web.md`.
 
 ## License
 

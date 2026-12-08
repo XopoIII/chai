@@ -1,0 +1,212 @@
+//! `chai service`: control the background relay and run it.
+
+use std::collections::BTreeMap;
+use std::process::ExitCode;
+use std::thread::sleep;
+use std::time::Duration;
+
+use crate::cli::Args;
+use crate::commands::status;
+use crate::commands::web;
+use crate::config::Config;
+use crate::dns::{self, DnsRelay};
+use crate::egress;
+use crate::proxy::Proxy;
+use crate::service;
+use crate::signals;
+use crate::ui::Style;
+use crate::web as browser;
+
+const TICK: Duration = Duration::from_secs(1);
+const RETRY_TICKS: u32 = 30;
+
+/// Dispatches the service subcommands.
+pub(crate) fn run(style: &Style, action: Option<&str>, args: &Args) -> ExitCode {
+    match action.unwrap_or("status") {
+        "status" => {
+            status::show(style);
+            ExitCode::SUCCESS
+        }
+        "start" => control(style, "start", service::start()),
+        "stop" => control(style, "stop", service::stop()),
+        "restart" => {
+            let stopped = service::stop();
+            let started = service::start();
+            match stopped.and(started) {
+                Ok(()) => {
+                    style.ok("service", "restarted");
+                    ExitCode::SUCCESS
+                }
+                Err(error) => {
+                    style.err("service", &error);
+                    ExitCode::from(1)
+                }
+            }
+        }
+        "run" => daemon(style, args),
+        other => {
+            style.err("service", &format!("unknown action: {other}"));
+            style.hint("use status, start, stop, restart or run");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn control(style: &Style, verb: &str, result: Result<(), String>) -> ExitCode {
+    match result {
+        Ok(()) => {
+            style.ok("service", verb);
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            style.err("service", &error);
+            if !service::is_installed() {
+                style.hint("install it first: sudo chai install");
+            }
+            ExitCode::from(1)
+        }
+    }
+}
+
+/// Long-running mode started by the platform service manager.
+fn daemon(style: &Style, args: &Args) -> ExitCode {
+    let config = Config::load();
+    signals::install();
+    style.banner("relay service");
+
+    let relays = match &args.relay {
+        Some(relay) => vec![relay.clone()],
+        None => config.relays.clone(),
+    };
+    let dns_port = args.port.unwrap_or(53);
+    let mut proxy: Option<Proxy> = None;
+    let mut resolver: Option<DnsRelay> = None;
+    let mut ticks: u32 = 0;
+
+    loop {
+        if signals::stopped() {
+            break;
+        }
+        if proxy.is_none() {
+            proxy = start_proxy(style, &config, &relays);
+        }
+        if resolver.is_none() && browser::supported() && ticks.is_multiple_of(RETRY_TICKS) {
+            resolver = start_resolver(style, &config, &relays, dns_port);
+        }
+        ticks = ticks.wrapping_add(1);
+        sleep(TICK);
+    }
+
+    if let Some(relay) = &resolver {
+        relay.stop();
+    }
+    if let Some(active) = &proxy {
+        active.stop();
+    }
+    match browser::revert() {
+        Ok(paths) if paths.is_empty() => {}
+        Ok(paths) => style.ok(
+            "cleanup",
+            &format!("{} resolver files restored", paths.len()),
+        ),
+        Err(error) => style.err("cleanup", &error),
+    }
+    ExitCode::SUCCESS
+}
+
+fn start_proxy(style: &Style, config: &Config, relays: &[String]) -> Option<Proxy> {
+    let host = config
+        .hosts
+        .first()
+        .cloned()
+        .unwrap_or_else(|| "daily-cloudcode-pa.googleapis.com".to_owned());
+    let mut healthy = Vec::new();
+    for relay in relays {
+        let probe = egress::probe(relay, &host, config.timeout);
+        if probe.ok {
+            healthy.push(probe);
+        }
+    }
+    healthy.sort_by_key(|check| check.latency_ms);
+    if healthy.is_empty() {
+        style.warn("relay", "no relay passed the check; retrying");
+        return None;
+    }
+    let ordered: Vec<String> = healthy.into_iter().map(|check| check.ip).collect();
+    let mut pins = BTreeMap::new();
+    for name in &config.hosts {
+        pins.insert(name.to_ascii_lowercase(), ordered.clone());
+    }
+    match Proxy::start_on(config.proxy_port, pins) {
+        Ok(started) => {
+            style.ok(
+                "proxy",
+                &format!("{} · relay {}", started.url(), ordered.join(", ")),
+            );
+            Some(started)
+        }
+        Err(error) => {
+            style.err(
+                "proxy",
+                &format!("cannot bind 127.0.0.1:{}: {error}", config.proxy_port),
+            );
+            None
+        }
+    }
+}
+
+fn start_resolver(
+    style: &Style,
+    config: &Config,
+    relays: &[String],
+    port: u16,
+) -> Option<DnsRelay> {
+    let plan = web::plan(relays, config.timeout);
+    if plan.rules.is_empty() {
+        style.warn("browser", "no relay serves a browser group; retrying");
+        return None;
+    }
+    let relay = match dns::start(port, plan.rules, upstream_resolver()) {
+        Ok(relay) => relay,
+        Err(error) => {
+            style.warn("dns", &format!("cannot bind 127.0.0.1:{port}: {error}"));
+            return None;
+        }
+    };
+    match browser::apply_lenient(&plan.domains) {
+        Ok(report) => {
+            style.ok(
+                "resolver",
+                &format!(
+                    "{} files written, {} left alone",
+                    report.written,
+                    report.skipped.len()
+                ),
+            );
+            if let Some(first) = report.skipped.first() {
+                style.info("foreign", &format!("{first} belongs to another tool"));
+            }
+        }
+        Err(error) => {
+            relay.stop();
+            style.err("resolver", &error);
+            return None;
+        }
+    }
+    style.ok("dns", &format!("127.0.0.1:{port}"));
+    Some(relay)
+}
+
+fn upstream_resolver() -> Option<std::net::SocketAddr> {
+    use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+    if let Ok(text) = std::fs::read_to_string("/etc/resolv.conf") {
+        for line in text.lines() {
+            if let Some(value) = line.trim().strip_prefix("nameserver ")
+                && let Ok(ip) = value.trim().parse::<IpAddr>()
+            {
+                return Some(SocketAddr::new(ip, 53));
+            }
+        }
+    }
+    Some(SocketAddr::new(IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1)), 53))
+}

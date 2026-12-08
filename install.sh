@@ -56,3 +56,6 @@ case ":$PATH:" in
   *":$INSTALL_DIR:"*) ;;
   *) echo "add to PATH: export PATH=\"$INSTALL_DIR:\$PATH\"" ;;
 esac
+
+echo
+echo "next: run \`chai\` for the menu, or \`chai install\` to keep it running at boot"

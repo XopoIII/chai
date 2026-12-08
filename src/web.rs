@@ -190,6 +190,18 @@ pub(crate) fn has_state() -> bool {
     state_path().exists()
 }
 
+/// Number of resolver files currently managed by chai.
+#[cfg(target_os = "macos")]
+pub(crate) fn applied_count() -> usize {
+    read_state().len()
+}
+
+/// Number of resolver files currently managed by chai.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn applied_count() -> usize {
+    0
+}
+
 /// Browser rules are only implemented for macOS in this build.
 pub(crate) fn supported() -> bool {
     cfg!(target_os = "macos")
@@ -220,9 +232,10 @@ fn ensure_privileges() -> Result<(), String> {
             let _ = std::fs::remove_file(&probe);
             Ok(())
         }
-        Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {
-            Err("writing /etc/resolver needs root: run `sudo chai web --yes`".to_owned())
-        }
+        Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => Err(
+            "writing /etc/resolver needs root: run `sudo chai web --yes` or `sudo chai install`"
+                .to_owned(),
+        ),
         Err(error) => Err(format!(
             "cannot write {}: {error}",
             resolver_dir().display()
@@ -237,9 +250,41 @@ fn content(domain: &str) -> String {
     )
 }
 
+/// How to react when a resolver file belongs to another tool.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Conflict {
+    /// Stop and report the file.
+    Fail,
+    /// Leave the file alone and continue with the remaining domains.
+    Skip,
+}
+
+/// Outcome of writing resolver rules.
+#[derive(Debug, Default)]
+pub(crate) struct Report {
+    pub(crate) written: usize,
+    pub(crate) skipped: Vec<String>,
+}
+
 /// Writes resolver files for the supported domains, journaling every step.
 #[cfg(target_os = "macos")]
 pub(crate) fn apply(domains: &BTreeSet<String>, force: bool) -> Result<usize, String> {
+    apply_with(domains, force, Conflict::Fail).map(|report| report.written)
+}
+
+/// Writes what it can and leaves foreign resolver files untouched.
+#[cfg(target_os = "macos")]
+pub(crate) fn apply_lenient(domains: &BTreeSet<String>) -> Result<Report, String> {
+    apply_with(domains, false, Conflict::Skip)
+}
+
+/// Shared implementation that journals every resolver change.
+#[cfg(target_os = "macos")]
+fn apply_with(
+    domains: &BTreeSet<String>,
+    force: bool,
+    conflict: Conflict,
+) -> Result<Report, String> {
     ensure_privileges()?;
     if has_state() {
         let _ = revert();
@@ -247,13 +292,17 @@ pub(crate) fn apply(domains: &BTreeSet<String>, force: bool) -> Result<usize, St
     std::fs::create_dir_all(backup_dir())
         .map_err(|error| format!("cannot create {}: {error}", backup_dir().display()))?;
     let mut entries: Vec<Entry> = Vec::new();
-    let mut written = 0;
+    let mut report = Report::default();
     for domain in domains {
         let path = resolver_dir().join(domain);
         let existing = std::fs::read(&path).ok();
         if let Some(bytes) = &existing {
             let text = String::from_utf8_lossy(bytes);
             if !text.contains(MARKER) && !force {
+                if conflict == Conflict::Skip {
+                    report.skipped.push(domain.clone());
+                    continue;
+                }
                 return Err(format!(
                     "{} exists and belongs to another tool; remove it or re-run with --force",
                     path.display()
@@ -282,10 +331,10 @@ pub(crate) fn apply(domains: &BTreeSet<String>, force: bool) -> Result<usize, St
             use std::os::unix::fs::PermissionsExt;
             let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644));
         }
-        written += 1;
+        report.written += 1;
     }
     flush_cache();
-    Ok(written)
+    Ok(report)
 }
 
 /// Restores every resolver file recorded in the state.
@@ -320,6 +369,11 @@ pub(crate) fn revert() -> Result<Vec<String>, String> {
 
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn apply(_domains: &BTreeSet<String>, _force: bool) -> Result<usize, String> {
+    Err("browser rules are only implemented for macOS in this build".to_owned())
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn apply_lenient(_domains: &BTreeSet<String>) -> Result<Report, String> {
     Err("browser rules are only implemented for macOS in this build".to_owned())
 }
 

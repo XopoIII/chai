@@ -24,9 +24,14 @@ pub(crate) struct Proxy {
 }
 
 impl Proxy {
-    /// Binds a loopback port and starts accepting connections.
+    /// Binds a free loopback port and starts accepting connections.
     pub(crate) fn start(pins: Pins) -> std::io::Result<Self> {
-        let listener = TcpListener::bind(("127.0.0.1", 0))?;
+        Self::start_on(0, pins)
+    }
+
+    /// Binds `127.0.0.1:port` and starts accepting connections.
+    pub(crate) fn start_on(port: u16, pins: Pins) -> std::io::Result<Self> {
+        let listener = TcpListener::bind(("127.0.0.1", port))?;
         let port = listener.local_addr()?.port();
         listener.set_nonblocking(true)?;
 

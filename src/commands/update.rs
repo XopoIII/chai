@@ -1,0 +1,326 @@
+//! `chai update`: check GitHub releases and replace the binary.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode};
+
+use crate::cli::Args;
+use crate::service;
+use crate::sha256;
+use crate::ui::Style;
+
+const API: &str = "https://api.github.com/repos/XopoIII/chai/releases/latest";
+const DOWNLOADS: &str = "https://github.com/XopoIII/chai/releases/latest/download";
+
+/// Checks the latest release and installs it unless `--check` was passed.
+pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
+    style.banner("updates");
+    let current = env!("CARGO_PKG_VERSION");
+    let latest = match latest_tag() {
+        Ok(tag) => tag.trim_start_matches(['v', 'V']).to_owned(),
+        Err(error) => {
+            style.err("update", &error);
+            if !crate::provider::has_cmd("curl") {
+                style.hint("curl is required to reach GitHub");
+            }
+            return ExitCode::from(1);
+        }
+    };
+
+    if !is_newer(&latest, current) {
+        style.ok("version", &format!("v{current} is the latest release"));
+        return ExitCode::SUCCESS;
+    }
+    style.info("version", &format!("v{current} → v{latest}"));
+
+    if args.check {
+        style.hint("run `chai update` to install it");
+        return ExitCode::SUCCESS;
+    }
+    if args.yes {
+        // already confirmed by the menu
+    } else if !confirm(style) {
+        return ExitCode::from(1);
+    }
+
+    if service::is_installed() && !service::is_root() {
+        return elevate(style, args);
+    }
+
+    let target = destination();
+    match apply(style, &latest, &target) {
+        Ok(()) => {
+            style.ok("installed", &target.display().to_string());
+            if service::is_installed() {
+                let _ = service::stop();
+                match service::start() {
+                    Ok(()) => style.ok("service", "restarted on the new version"),
+                    Err(error) => style.warn("service", &error),
+                }
+            }
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            style.err("update", &error);
+            ExitCode::from(1)
+        }
+    }
+}
+
+fn destination() -> PathBuf {
+    if service::is_installed() {
+        service::binary_path()
+    } else {
+        std::env::current_exe().unwrap_or_else(|_| service::binary_path())
+    }
+}
+
+fn apply(style: &Style, version: &str, target: &Path) -> Result<(), String> {
+    let asset = asset_name()?;
+    let directory = std::env::temp_dir().join(format!("chai-update-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    std::fs::create_dir_all(&directory)
+        .map_err(|error| format!("cannot create {}: {error}", directory.display()))?;
+
+    let archive = directory.join(asset);
+    style.info("download", &format!("{DOWNLOADS}/{asset}"));
+    download(&format!("{DOWNLOADS}/{asset}"), &archive)?;
+    verify(&directory, asset, &archive)?;
+    extract(&archive, &directory)?;
+
+    let binary = find_binary(&directory, asset)
+        .ok_or_else(|| "the archive does not contain the chai binary".to_owned())?;
+    replace(&binary, target)?;
+    let _ = std::fs::remove_dir_all(&directory);
+    style.info("version", &format!("now v{version}"));
+    Ok(())
+}
+
+fn download(url: &str, path: &Path) -> Result<(), String> {
+    let status = Command::new("curl")
+        .args(["-fsSL", "--max-time", "120", url, "-o"])
+        .arg(path)
+        .status()
+        .map_err(|error| format!("cannot run curl: {error}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("cannot download {url}"))
+    }
+}
+
+fn verify(directory: &Path, asset: &str, archive: &Path) -> Result<(), String> {
+    let sums = directory.join("checksums.txt");
+    if download(&format!("{DOWNLOADS}/checksums.txt"), &sums).is_err() {
+        return Err("cannot download checksums.txt".to_owned());
+    }
+    let text = std::fs::read_to_string(&sums)
+        .map_err(|error| format!("cannot read checksums: {error}"))?;
+    let expected = text
+        .lines()
+        .find_map(|line| {
+            let mut parts = line.split_whitespace();
+            let hash = parts.next()?;
+            let name = parts.next()?.trim_start_matches('*');
+            (name == asset).then(|| hash.to_owned())
+        })
+        .ok_or_else(|| format!("checksums.txt has no entry for {asset}"))?;
+    let actual =
+        sha256::file_hex(archive).map_err(|error| format!("cannot hash the download: {error}"))?;
+    if expected == actual {
+        Ok(())
+    } else {
+        Err(format!(
+            "checksum mismatch for {asset}: expected {expected}, got {actual}"
+        ))
+    }
+}
+
+fn extract(archive: &Path, directory: &Path) -> Result<(), String> {
+    #[cfg(not(windows))]
+    let status = Command::new("tar")
+        .arg("-xzf")
+        .arg(archive)
+        .arg("-C")
+        .arg(directory)
+        .status();
+    #[cfg(windows)]
+    let status = Command::new("powershell")
+        .args(["-NoProfile", "-Command", "Expand-Archive -Force -Path"])
+        .arg(archive)
+        .arg("-DestinationPath")
+        .arg(directory)
+        .status();
+    match status {
+        Ok(status) if status.success() => Ok(()),
+        Ok(_) => Err("cannot extract the downloaded archive".to_owned()),
+        Err(error) => Err(format!("cannot run the extractor: {error}")),
+    }
+}
+
+fn find_binary(directory: &Path, asset: &str) -> Option<PathBuf> {
+    let name = if cfg!(windows) { "chai.exe" } else { "chai" };
+    let nested = directory.join(asset.trim_end_matches(".tar.gz").trim_end_matches(".zip"));
+    [nested.join(name), directory.join(name)]
+        .into_iter()
+        .find(|candidate| candidate.is_file())
+}
+
+fn replace(source: &Path, target: &Path) -> Result<(), String> {
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|error| format!("cannot create {}: {error}", parent.display()))?;
+    }
+    let temporary = target.with_extension("new");
+    std::fs::copy(source, &temporary)
+        .map_err(|error| format!("cannot write {}: {error}", temporary.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&temporary, std::fs::Permissions::from_mode(0o755));
+    }
+    std::fs::rename(&temporary, target)
+        .map_err(|error| format!("cannot replace {}: {error}", target.display()))
+}
+
+fn elevate(style: &Style, args: &Args) -> ExitCode {
+    let Ok(executable) = std::env::current_exe() else {
+        style.err("sudo", "cannot resolve the current executable");
+        return ExitCode::from(1);
+    };
+    let mut command = Command::new("sudo");
+    command.arg("--").arg(executable).arg("update").arg("--yes");
+    if args.check {
+        command.arg("--check");
+    }
+    style.info("sudo", "the installed binary needs administrator rights");
+    match command.status() {
+        Ok(status) if status.success() => ExitCode::SUCCESS,
+        Ok(_) => ExitCode::from(1),
+        Err(error) => {
+            style.err("sudo", &error.to_string());
+            ExitCode::from(1)
+        }
+    }
+}
+
+fn confirm(style: &Style) -> bool {
+    use std::io::{IsTerminal, Write};
+    if !std::io::stdin().is_terminal() {
+        style.warn("confirm", "not a terminal; pass --yes");
+        return false;
+    }
+    print!("  Install the update? [y/N] ");
+    let _ = std::io::stdout().flush();
+    let mut answer = String::new();
+    if std::io::stdin().read_line(&mut answer).is_err() {
+        return false;
+    }
+    matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes")
+}
+
+fn latest_tag() -> Result<String, String> {
+    let output = Command::new("curl")
+        .args(["-fsSL", "--max-time", "20", API])
+        .output()
+        .map_err(|error| format!("cannot run curl: {error}"))?;
+    if !output.status.success() {
+        return Err(format!("GitHub returned {}", output.status));
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let start = text
+        .find("\"tag_name\"")
+        .ok_or_else(|| "the release response has no tag".to_owned())?;
+    let rest = &text[start..];
+    let colon = rest
+        .find(':')
+        .ok_or_else(|| "malformed release response".to_owned())?;
+    let rest = rest[colon + 1..].trim_start();
+    let rest = rest
+        .strip_prefix('"')
+        .ok_or_else(|| "malformed release tag".to_owned())?;
+    let end = rest
+        .find('"')
+        .ok_or_else(|| "malformed release tag".to_owned())?;
+    Ok(rest[..end].to_owned())
+}
+
+fn asset_name() -> Result<&'static str, String> {
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    {
+        Ok("chai-darwin-arm64.tar.gz")
+    }
+    #[cfg(all(target_os = "macos", not(target_arch = "aarch64")))]
+    {
+        Ok("chai-darwin-x86_64.tar.gz")
+    }
+    #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+    {
+        Ok("chai-linux-arm64.tar.gz")
+    }
+    #[cfg(all(target_os = "linux", not(target_arch = "aarch64")))]
+    {
+        Ok("chai-linux-x86_64.tar.gz")
+    }
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    {
+        Ok("chai-windows-x86_64.zip")
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "linux",
+        all(windows, target_arch = "x86_64")
+    )))]
+    {
+        Err(
+            "no release asset for this platform; see https://github.com/XopoIII/chai/releases"
+                .to_owned(),
+        )
+    }
+}
+
+fn parts(version: &str) -> Vec<u64> {
+    version
+        .trim_start_matches(['v', 'V'])
+        .split('.')
+        .map(|part| {
+            part.chars()
+                .take_while(char::is_ascii_digit)
+                .collect::<String>()
+                .parse::<u64>()
+                .unwrap_or(0)
+        })
+        .collect()
+}
+
+fn is_newer(candidate: &str, current: &str) -> bool {
+    let new = parts(candidate);
+    let old = parts(current);
+    for index in 0..new.len().max(old.len()) {
+        let left = new.get(index).copied().unwrap_or(0);
+        let right = old.get(index).copied().unwrap_or(0);
+        if left != right {
+            return left > right;
+        }
+    }
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compares_versions_numerically() {
+        assert!(is_newer("0.10.0", "0.9.0"));
+        assert!(is_newer("1.0.0", "0.99.99"));
+        assert!(!is_newer("0.3.0", "0.3.0"));
+        assert!(!is_newer("0.2.9", "0.3.0"));
+        assert!(is_newer("v0.3.1", "0.3.0"));
+    }
+
+    #[test]
+    fn parses_parts_with_suffixes() {
+        assert_eq!(parts("v1.2.3"), vec![1, 2, 3]);
+        assert_eq!(parts("0.3.0-beta"), vec![0, 3, 0]);
+    }
+}
