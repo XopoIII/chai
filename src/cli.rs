@@ -18,6 +18,7 @@ pub(crate) enum Command {
     Uninstall,
     Update,
     Status,
+    Support,
     Version,
     Help,
 }
@@ -61,6 +62,7 @@ pub(crate) fn parse_args() -> Result<Args, String> {
             "doctor" => args.command = Command::Doctor,
             "check" => args.command = Command::Check,
             "status" => args.command = Command::Status,
+            "support" | "diagnostics" => args.command = Command::Support,
             "run" => args.command = Command::Run,
             "exec" | "x" => args.command = Command::Exec,
             "menu" => args.command = Command::Menu,
@@ -145,6 +147,7 @@ Usage:
   chai uninstall           remove the service, resolver rules and shell block
   chai service [action]    status (default), start, stop, restart
   chai status              show what works right now
+  chai support             save chai-support.txt for a bug report
   chai update [--check]    check GitHub and install the latest release
   chai doctor [--json]     check the environment without changing anything
   chai check [--json]      run agy models through the proxy and verify it works

@@ -47,6 +47,7 @@ fn main() -> ExitCode {
             commands::status::show(&style);
             ExitCode::SUCCESS
         }
+        cli::Command::Support => commands::support::run(&style),
         cli::Command::Install => commands::install::install(&style, &args),
         cli::Command::Uninstall => commands::install::uninstall(&style, &args),
         cli::Command::Update => commands::update::run(&style, &args),

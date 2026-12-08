@@ -47,6 +47,9 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
             "9" | "uninstall" | "remove" => {
                 let _ = commands::install::uninstall(style, &flags(Command::Uninstall));
             }
+            "10" | "support" => {
+                let _ = commands::support::run(style);
+            }
             "0" | "q" | "quit" | "exit" => break,
             "" => {}
             other => {
@@ -88,6 +91,7 @@ fn print_menu() {
     println!("   7  Doctor (read-only diagnostics)");
     println!("   8  Revert recorded changes");
     println!("   9  Uninstall everything and remove all files");
+    println!("  10  Save a support file");
     println!("   0  Quit");
     println!();
 }

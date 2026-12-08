@@ -12,5 +12,6 @@ pub(crate) mod run;
 pub(crate) mod service;
 pub(crate) mod session;
 pub(crate) mod status;
+pub(crate) mod support;
 pub(crate) mod update;
 pub(crate) mod web;

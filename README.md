@@ -92,6 +92,7 @@ chai                      # the menu
 chai install              # background service, starts at boot (asks for sudo)
 chai uninstall            # full removal: service, resolver rules, shell block, files
 chai status               # one panel: service, proxy, browser, agy, relay
+chai support              # chai-support.txt for a bug report (no secrets)
 chai update [--check]     # check GitHub and install the newest release
 chai service status       # launchd/systemd/schtasks state
 chai service start        # start without rewriting the unit
