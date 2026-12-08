@@ -251,6 +251,7 @@ fn content(domain: &str) -> String {
 }
 
 /// How to react when a resolver file belongs to another tool.
+#[cfg(target_os = "macos")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Conflict {
     /// Stop and report the file.

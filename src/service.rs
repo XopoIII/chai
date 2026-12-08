@@ -337,7 +337,7 @@ fn unit_text(binary: &Path) -> String {
 #[cfg(target_os = "linux")]
 fn unit_text(binary: &Path) -> String {
     format!(
-        r#"[Unit]
+        r"[Unit]
 Description=chai relay for Antigravity and AI websites
 After=network-online.target
 Wants=network-online.target
@@ -351,7 +351,7 @@ RestartSec=5
 
 [Install]
 WantedBy=multi-user.target
-"#,
+",
         binary.display()
     )
 }
