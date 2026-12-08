@@ -358,7 +358,11 @@ WantedBy=multi-user.target
 
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 fn unit_text(binary: &Path) -> String {
-    format!("chai task for {}\n", binary.display())
+    format!(
+        "chai scheduled task\nbinary: {}\ncommand: {} service run --system\n",
+        binary.display(),
+        binary.display()
+    )
 }
 
 #[cfg(test)]
