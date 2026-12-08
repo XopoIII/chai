@@ -42,9 +42,10 @@ every other host                  -> direct
 ```
 
 On macOS the background service also writes `/etc/resolver` rules for the Gemini,
-Antigravity, ChatGPT and Claude domains, so the browser uses the relay too. `AAAA` and
-`HTTPS` hints are suppressed for those names, which keeps clients on the IPv4 relay
-instead of the blocked native address.
+Antigravity, ChatGPT and Claude domains, so the browser uses the relay too. Every domain
+is probed first: only the names the relay actually serves are routed, and the rest stay on
+the normal resolver. `AAAA` and `HTTPS` hints are suppressed for routed names, which keeps
+clients on the IPv4 relay instead of the blocked native address.
 
 ## Moving off another bypass
 

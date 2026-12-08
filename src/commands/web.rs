@@ -23,6 +23,7 @@ pub(crate) struct GroupStatus {
     pub(crate) address: Option<Ipv4Addr>,
     pub(crate) latency_ms: u128,
     pub(crate) error: Option<String>,
+    pub(crate) usable: usize,
 }
 
 /// Everything the browser path needs: per-group health and the DNS rules.
@@ -30,18 +31,31 @@ pub(crate) struct Plan {
     pub(crate) statuses: Vec<GroupStatus>,
     pub(crate) rules: BTreeMap<String, Vec<Ipv4Addr>>,
     pub(crate) domains: BTreeSet<String>,
+    pub(crate) skipped: Vec<String>,
 }
 
-/// Probes every group anchor and builds the rules that survived the check.
+/// Probes every group anchor, then every domain, and keeps what the relay serves.
+///
+/// A domain that the relay cannot serve is left alone: routing it there would
+/// break a name that may work directly.
 pub(crate) fn plan(relays: &[String], timeout: u64) -> Plan {
-    let statuses = evaluate_groups(relays, timeout);
+    let mut statuses = evaluate_groups(relays, timeout);
     let mut rules: BTreeMap<String, Vec<Ipv4Addr>> = BTreeMap::new();
     let mut domains: BTreeSet<String> = BTreeSet::new();
-    for status in &statuses {
-        if let Some(address) = status.address {
-            for domain in status.domains {
+    let mut skipped: Vec<String> = Vec::new();
+    for status in &mut statuses {
+        let Some(address) = status.address else {
+            continue;
+        };
+        let usable = reachable(address, status.domains, timeout.min(6));
+        status.usable = usable.len();
+        let keep: BTreeSet<&str> = usable.iter().map(String::as_str).collect();
+        for domain in status.domains {
+            if keep.contains(domain) {
                 rules.insert((*domain).to_owned(), vec![address]);
                 domains.insert((*domain).to_owned());
+            } else {
+                skipped.push((*domain).to_owned());
             }
         }
     }
@@ -49,6 +63,31 @@ pub(crate) fn plan(relays: &[String], timeout: u64) -> Plan {
         statuses,
         rules,
         domains,
+        skipped,
+    }
+}
+
+/// Probes each domain through the relay in parallel; the relay must answer TLS.
+fn reachable(address: Ipv4Addr, domains: &[&str], timeout: u64) -> Vec<String> {
+    let relay = address.to_string();
+    let found = std::sync::Mutex::new(Vec::new());
+    let chunk = domains.len().div_ceil(8).max(1);
+    std::thread::scope(|scope| {
+        for slice in domains.chunks(chunk) {
+            scope.spawn(|| collect(slice, &relay, timeout, &found));
+        }
+    });
+    found.into_inner().unwrap_or_default()
+}
+
+fn collect(slice: &[&str], relay: &str, timeout: u64, found: &std::sync::Mutex<Vec<String>>) {
+    let local: Vec<String> = slice
+        .iter()
+        .filter(|domain| egress::probe(relay, domain, timeout).ok)
+        .map(|domain| (*domain).to_owned())
+        .collect();
+    if let Ok(mut all) = found.lock() {
+        all.extend(local);
     }
 }
 
@@ -88,9 +127,22 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
         statuses,
         rules,
         domains,
+        skipped,
     } = plan(&relays, config.timeout);
 
     show_panel(style, &statuses, domains.len());
+    if !skipped.is_empty() {
+        style.info(
+            "skipped",
+            &format!(
+                "{} domains the relay does not serve are left direct",
+                skipped.len()
+            ),
+        );
+        if args.verbose {
+            style.info("list", &skipped.join(", "));
+        }
+    }
     if rules.is_empty() {
         style.err(
             "relays",
@@ -124,6 +176,10 @@ fn evaluate_groups(relays: &[String], timeout: u64) -> Vec<GroupStatus> {
                     .unwrap_or_else(|| format!("HTTP {}", probe.code));
                 continue;
             }
+            if group.strict && probe.code >= 400 {
+                last_error = format!("relay answered HTTP {}", probe.code);
+                continue;
+            }
             let Ok(address) = relay.parse::<Ipv4Addr>() else {
                 last_error = format!("relay {relay} is not an IPv4 address");
                 continue;
@@ -144,6 +200,7 @@ fn evaluate_groups(relays: &[String], timeout: u64) -> Vec<GroupStatus> {
             error: best
                 .is_none()
                 .then(|| format!("{}: {last_error}", group.anchor)),
+            usable: 0,
         });
     }
     statuses
@@ -157,7 +214,8 @@ fn show_panel(style: &Style, statuses: &[GroupStatus], domains: usize) {
                 'o',
                 status.name,
                 format!(
-                    "{} domains · {address} · {} ms",
+                    "{} of {} domains · {address} · {} ms",
+                    status.usable,
                     status.domains.len(),
                     status.latency_ms
                 ),
@@ -165,11 +223,13 @@ fn show_panel(style: &Style, statuses: &[GroupStatus], domains: usize) {
             None => rows.push((
                 '!',
                 status.name,
-                status
-                    .error
-                    .as_deref()
-                    .unwrap_or("no relay passed the TLS check")
-                    .to_owned(),
+                format!(
+                    "{} · left direct",
+                    status
+                        .error
+                        .as_deref()
+                        .unwrap_or("no relay passed the TLS check")
+                ),
             )),
         }
     }

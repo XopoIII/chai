@@ -178,9 +178,10 @@ fn start_resolver(
             style.ok(
                 "resolver",
                 &format!(
-                    "{} files written, {} left alone",
+                    "{} files written, {} left alone, {} domains not served by the relay",
                     report.written,
-                    report.skipped.len()
+                    report.skipped.len(),
+                    plan.skipped.len()
                 ),
             );
             if let Some(first) = report.skipped.first() {

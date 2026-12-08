@@ -12,6 +12,9 @@ pub(crate) struct Group {
     pub(crate) name: &'static str,
     pub(crate) anchor: &'static str,
     pub(crate) domains: &'static [&'static str],
+    /// A web page must load over the relay (status below 400) to be routed;
+    /// API anchors answer 404 for `/` and still count as reachable.
+    pub(crate) strict: bool,
 }
 
 /// Gemini, AI Studio and related Google surfaces.
@@ -76,21 +79,25 @@ pub(crate) const GROUPS: &[Group] = &[
         name: "Gemini",
         anchor: "gemini.google.com",
         domains: GEMINI,
+        strict: true,
     },
     Group {
         name: "Antigravity",
         anchor: "daily-cloudcode-pa.googleapis.com",
         domains: ANTIGRAVITY,
+        strict: false,
     },
     Group {
         name: "ChatGPT",
         anchor: "chatgpt.com",
         domains: CHATGPT,
+        strict: true,
     },
     Group {
         name: "Claude",
         anchor: "claude.ai",
         domains: CLAUDE,
+        strict: true,
     },
 ];
 

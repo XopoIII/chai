@@ -31,19 +31,25 @@ ignore when it does not use its own secure DNS.
    | ChatGPT | `chatgpt.com` | `chatgpt.com`, `chat.openai.com`, `auth.openai.com`, `api.openai.com`, static and file hosts |
    | Claude | `claude.ai` | `claude.ai`, `claude.com`, `anthropic.com`, `api.anthropic.com`, `console.anthropic.com` |
 
-   A group is enabled only when the relay passes a real TLS handshake and HTTP response for
-   that anchor. A relay that serves the agent API does not automatically serve the web
-   frontend, so every group is validated separately.
+   A group is enabled only when the relay passes a real TLS handshake for that anchor. Web
+   anchors (Gemini, ChatGPT, Claude) must also load with an HTTP status below 400, because
+   a relay that Cloudflare rejects would break a page that works directly. API anchors
+   (Antigravity) answer 404 for `/` and count as reachable.
+
+   After the anchor, **every domain is probed individually**. Only the names the relay
+   actually serves are routed; the rest are left on the normal resolver. Routing a name
+   that works directly through a relay that cannot serve it would be a regression, not a
+   fix.
 
 2. **Status panel.** Before doing anything it prints what works:
 
    ```
    ╭── chai web ────────────────────────────────────────────────╮
-   │ ✓ Gemini    25 domains · 45.131.64.204 · 4109 ms           │
-   │ ✓ Antigravity 2 domains · 45.131.64.204 · 512 ms           │
-   │ ✓ ChatGPT   10 domains · 45.131.64.204 · 2462 ms           │
-   │ ✓ Claude     5 domains · 45.131.64.204 · 480 ms            │
-   │ · domains   42                                             │
+   │ ✓ Gemini     18 of 25 domains · 45.131.64.204 · 2036 ms    │
+   │ ✓ Antigravity 2 of 2 domains · 45.131.64.204 · 536 ms      │
+   │ ✓ ChatGPT     9 of 10 domains · 45.131.64.204 · 2658 ms    │
+   │ ! Claude      relay answered HTTP 403 · left direct         │
+   │ · domains     29                                           │
    ╰────────────────────────────────────────────────────────────╯
    ```
 
@@ -75,9 +81,10 @@ ignore when it does not use its own secure DNS.
 `chai web --dry-run` passed with relay `45.131.64.204`:
 
 - TLS and HTTP for `gemini.google.com`, `chatgpt.com`, `claude.ai`;
-- DNS relay answers `45.131.64.204` for all four anchors;
+- DNS relay answers `45.131.64.204` for every routed anchor;
 - `AAAA` for those anchors comes back empty;
-- 42 domains planned, no system files changed.
+- 29 of 42 domains routed (the relay cannot serve the rest; Claude is left direct because
+  the relay answers `HTTP 403`), no system files changed.
 
 Applying needs root and is expected to refuse while the reference tool owns
 `/etc/resolver/gemini.google.com`; use `--force` to take over or remove the old rule first.
