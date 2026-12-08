@@ -121,7 +121,8 @@ else stays direct. Any CLI that honours the proxy variables works.
 
 The background service, its files and its logs are described in
 [`docs/service.md`](docs/service.md). Browser requirements and caveats are in
-[`docs/browser-web.md`](docs/browser-web.md).
+[`docs/browser-web.md`](docs/browser-web.md). Common failures are covered in
+[`docs/troubleshooting.md`](docs/troubleshooting.md).
 
 ## Configuration
 

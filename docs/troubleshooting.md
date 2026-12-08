@@ -1,0 +1,110 @@
+# Troubleshooting
+
+Start with two commands; between them they answer most questions.
+
+```sh
+chai status     # service, proxy socket, browser rules, agy, relay
+chai doctor     # deeper, read-only; also reports foreign tools
+```
+
+If something is still wrong, `chai support` writes `chai-support.txt` with the status, the
+doctor output, the environment (proxy values redacted) and the end of the service log.
+
+## The browser part waits forever
+
+`chai status` shows `browser: no resolver rules applied` and the log repeats
+`127.0.0.1:53 is busy`.
+
+Something else owns the DNS port. Find it:
+
+```sh
+sudo lsof -nP -iUDP:53
+```
+
+Common owners are another bypass tool, a DNS filter or a VPN client. Stop that tool. chai
+retries every 30 seconds and writes its rules as soon as the port is free; nothing needs to
+be restarted.
+
+## The proxy port is taken
+
+The default is `8899`. If another program owns it, the service logs
+`cannot bind 127.0.0.1:8899`. Change `proxy_port` in
+`/usr/local/etc/chai/config.conf` (macOS), `/etc/chai/config.conf` (Linux) or
+`%ProgramData%\chai\config.conf` (Windows), then:
+
+```sh
+chai service restart
+```
+
+The shell block in `~/.zshenv` still exports the old port; run `chai install` again to
+rewrite it.
+
+## `agy` fails with the service installed
+
+Check the order of events:
+
+```sh
+chai status
+chai check          # live: runs agy models through the proxy
+```
+
+- `proxy: not listening` means the service is installed but not running:
+  `chai service start`.
+- `relay` failing means the network or the relay is down; the service retries and rebuilds
+  the routing table every five minutes.
+- To rule the service out entirely, run `chai run -- models`. It starts its own proxy in
+  the foreground and touches nothing.
+
+## The browser opens but a site is broken
+
+- Turn off secure DNS (DNS over HTTPS) in the browser. With it on, the browser ignores the
+  system resolver and chai cannot steer anything.
+- Check what the system thinks:
+
+  ```sh
+  scutil --dns | grep -A3 gemini.google.com   # macOS
+  ```
+
+  The nameserver must be `127.0.0.1`.
+- A domain that the relay cannot serve is deliberately left on the normal resolver, so it
+  may still be blocked. `chai web --dry-run --verbose` lists those names.
+- `claude.ai` is usually left direct: the relay answers `HTTP 403`, which Cloudflare returns
+  for that address.
+
+## `chai install` failed
+
+The installer needs administrator rights and writes:
+
+- the binary in `/usr/local/bin/chai`
+- the config in `/usr/local/etc/chai/config.conf`
+- the unit in `/Library/LaunchDaemons` (macOS) or `/etc/systemd/system` (Linux)
+
+Check the unit state:
+
+```sh
+sudo launchctl print system/dev.chai.daemon     # macOS
+systemctl status chai                           # Linux
+schtasks /Query /TN chai /V                     # Windows (elevated shell)
+```
+
+On Windows the terminal must be elevated; chai says so instead of trying `sudo`.
+
+## Something is left behind
+
+```sh
+chai revert        # restores journaled files
+chai uninstall     # removes the service, rules, shell block, binary, config, logs
+```
+
+`chai doctor` lists foreign launch agents and `/etc/hosts` pins that chai did not create;
+chai never removes another tool's configuration by itself.
+
+## Where the logs are
+
+| Platform | Log |
+| --- | --- |
+| macOS | `/usr/local/var/log/chai.log` |
+| Linux | `journalctl -u chai` |
+| Windows | `chai service status`, then Event Viewer under `chai` |
+
+The macOS log is truncated at service start once it passes 1 MB.
