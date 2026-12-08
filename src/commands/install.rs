@@ -81,6 +81,7 @@ pub(crate) fn uninstall(style: &Style, args: &Args) -> ExitCode {
             }
         }
     }
+    web::clear_state();
     match remove_env_block(&home) {
         Ok(true) => style.ok("shell", "proxy variables removed"),
         Ok(false) => {}

@@ -399,6 +399,11 @@ pub(crate) fn revert() -> Result<Vec<String>, String> {
     Err("browser rules are only implemented for macOS in this build".to_owned())
 }
 
+/// Removes the resolver journal directory after a full uninstall.
+pub(crate) fn clear_state() {
+    let _ = std::fs::remove_dir_all(state_dir());
+}
+
 /// Flushes the system DNS cache where a command exists for it.
 pub(crate) fn flush_cache() {
     #[cfg(target_os = "macos")]
