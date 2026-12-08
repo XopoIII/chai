@@ -7,13 +7,16 @@ mod checks;
 mod cli;
 mod commands;
 mod config;
+mod dns;
 mod egress;
 mod journal;
 mod patch;
 mod provider;
 mod proxy;
 mod sha256;
+mod signals;
 mod ui;
+mod web;
 
 use std::process::ExitCode;
 
@@ -39,6 +42,7 @@ fn main() -> ExitCode {
         cli::Command::Check => commands::check::run(&style, &args),
         cli::Command::Revert => commands::revert::run(&style),
         cli::Command::Patch => commands::patch::run(&style, args.patch_action.as_deref(), args.yes),
+        cli::Command::Web => commands::web::run(&style, &args),
         cli::Command::Proxy => commands::proxy::run(&style, &args),
         cli::Command::Run => commands::run::run(&style, &args),
     }

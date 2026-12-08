@@ -79,6 +79,8 @@ chai revert               # restore files recorded in the journal
 chai patch                # inspect the agy binary, its hash and backups
 chai patch backup         # keep a copy before any manual patch
 chai patch restore --yes  # restore the newest backup after closing agy
+chai web                  # browser access for Gemini, ChatGPT and Claude
+chai web --dry-run        # validate relays and DNS without changing anything
 chai proxy                # run only the proxy (debugging)
 ```
 
@@ -131,8 +133,8 @@ sh scripts/check-english.sh
 Git hooks: `lefthook install`. AI assistant files and agent instructions are excluded from
 the repository; see `.gitignore.ai` and `scripts/install-ai-excludes.sh`.
 
-Browser access to Gemini and AI Studio needs resolver-level rules; the plan and the
-requirements are in `docs/gemini-web.md`.
+Browser access to Gemini, ChatGPT and Claude needs resolver-level rules; the plan and the
+requirements are in `docs/browser-web.md`.
 
 ## License
 

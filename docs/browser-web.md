@@ -1,0 +1,92 @@
+# Browser access: Gemini, ChatGPT and Claude
+
+One command, `chai web`, makes the AI websites open in a normal browser without a system
+VPN. It validates relay support for each surface, asks for administrator rights itself,
+writes scoped resolver rules, runs a DNS relay in the foreground and restores everything
+when it stops.
+
+```
+chai web
+```
+
+`chai web --dry-run` performs the whole check and a live DNS self-test without touching
+the system. `chai revert` also removes web rules.
+
+## Why the CLI proxy is not enough
+
+`chai` sets `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` only for the `agy` child process.
+A browser is not that child and ignores those variables. TLS must stay end to end, so a
+transparent CONNECT proxy is only usable if the browser is told to use it, and pointing
+the whole system at a proxy changes all traffic. DNS is the one layer a browser cannot
+ignore when it does not use its own secure DNS.
+
+## What it does
+
+1. **Groups and anchors.** Three browser surfaces are checked independently:
+
+   | Group | Anchor | Domains |
+   | --- | --- | --- |
+   | Gemini | `gemini.google.com` | Gemini, AI Studio, NotebookLM, Jules, DeepMind, `generativelanguage`, `aiplatform` |
+   | ChatGPT | `chatgpt.com` | `chatgpt.com`, `chat.openai.com`, `auth.openai.com`, `api.openai.com`, static and file hosts |
+   | Claude | `claude.ai` | `claude.ai`, `claude.com`, `anthropic.com`, `api.anthropic.com`, `console.anthropic.com` |
+
+   A group is enabled only when the relay passes a real TLS handshake and HTTP response for
+   that anchor. A relay that serves the agent API does not automatically serve the web
+   frontend, so every group is validated separately.
+
+2. **Status panel.** Before doing anything it prints what works:
+
+   ```
+   ╭── chai web ────────────────────────────────────────────────╮
+   │ ✓ Gemini    25 domains · 45.131.64.204 · 4109 ms           │
+   │ ✓ ChatGPT   10 domains · 45.131.64.204 · 2462 ms           │
+   │ ✓ Claude     5 domains · 45.131.64.204 · 480 ms            │
+   │ · domains   40                                             │
+   ╰────────────────────────────────────────────────────────────╯
+   ```
+
+   Unsupported groups stay visible with the reason; their domains are not written.
+
+3. **DNS relay.** `127.0.0.1:53` (UDP). Allowlisted names are answered with the validated
+   relay address; every other nameserver query is forwarded to the resolver that was
+   active before the command started.
+
+4. **macOS resolver rules.** One `/etc/resolver/<domain>` file per name, with a `# chai`
+   marker, `nameserver 127.0.0.1`, `port 53`, `search_order 1`, `timeout 5`. Every file is
+   journaled in `/var/tmp/chai-web`: a created file is removed on revert, a pre-existing
+   file is backed up and restored. The DNS cache is flushed with `dscacheutil` and
+   `mDNSResponder`.
+
+5. **Lifecycle.** SIGINT and SIGTERM are handled, so Ctrl-C restores the resolver files,
+   stops the relay and flushes the cache. A hard kill leaves the journal behind; the next
+   `chai web` or `chai revert` restores it.
+
+6. **Safety with foreign rules.** If a resolver file exists without the `# chai` marker,
+   apply refuses and explains. `--force` backs the file up and replaces it, and revert
+   restores it. This matters on machines where another tool already wrote
+   `/etc/resolver/gemini.google.com`.
+
+## Manual test on this machine
+
+`chai web --dry-run` passed with relay `45.131.64.204`:
+
+- TLS and HTTP for `gemini.google.com`, `chatgpt.com`, `claude.ai`;
+- DNS relay answers `45.131.64.204` for all three anchors;
+- 40 domains planned, no system files changed.
+
+Applying needs root and is expected to refuse while the reference tool owns
+`/etc/resolver/gemini.google.com`; use `--force` to take over or remove the old rule first.
+
+## Browser caveats
+
+- Disable secure DNS in the browser, otherwise it bypasses the system resolver.
+- If the relay does not carry UDP 443, disable HTTP/3; otherwise the browser may try QUIC.
+- `accounts.google.com` and payment pages keep the normal path; only AI surfaces are
+  steered.
+- Port 53 may be taken by a DNS filter or another VPN client; the command reports it.
+- IPv6: only A records are answered; prefer IPv4 in the browser.
+
+## Platform status
+
+macOS is implemented in this build. Windows NRPT and Linux `systemd-resolved` are the next
+platforms; `--dry-run` works everywhere.

@@ -105,6 +105,55 @@ impl Style {
         println!("  {} {}", self.dim("→"), self.dim(text));
     }
 
+    /// Draws a bordered status panel with one row per checked item.
+    pub(crate) fn panel(&self, title: &str, rows: &[(char, &str, &str)]) {
+        let width: usize = 62;
+        if self.ascii {
+            let head = format!("+- {title} ");
+            println!(
+                "{head}{}",
+                "-".repeat(width.saturating_sub(head.chars().count()))
+            );
+            for (kind, label, detail) in rows {
+                let line = format!("{} {:<10} {}", self.icon(*kind), label, detail);
+                let pad = width.saturating_sub(line.chars().count() + 2);
+                println!("| {line}{} |", " ".repeat(pad));
+            }
+            println!("+{}", "-".repeat(width + 2));
+            return;
+        }
+        let head = format!("── {title} ");
+        println!(
+            "  ╭{}{}╮",
+            head,
+            "─".repeat(width.saturating_sub(head.chars().count()))
+        );
+        for (kind, label, detail) in rows {
+            let icon = match kind {
+                'o' => self.green(self.icon('o')),
+                '!' => self.yellow(self.icon('!')),
+                'x' => self.red(self.icon('x')),
+                _ => self.dim(self.icon('i')),
+            };
+            let colored = match kind {
+                '!' => self.yellow(detail),
+                'x' => self.red(detail),
+                _ => detail.to_string(),
+            };
+            let label = format!("{label:<10}");
+            let raw = format!("{} {label} {detail}", self.icon(*kind));
+            let pad = width.saturating_sub(raw.chars().count());
+            println!(
+                "  │ {} {} {}{} │",
+                icon,
+                self.bold(&label),
+                colored,
+                " ".repeat(pad)
+            );
+        }
+        println!("  ╰{}╯", "─".repeat(width));
+    }
+
     pub(crate) fn banner(&self, subtitle: &str) {
         let title = format!("chai {}", env!("CARGO_PKG_VERSION"));
         if self.ascii {

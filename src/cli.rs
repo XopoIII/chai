@@ -9,6 +9,7 @@ pub(crate) enum Command {
     Check,
     Revert,
     Patch,
+    Web,
     Proxy,
     Version,
     Help,
@@ -26,6 +27,9 @@ pub(crate) struct Args {
     pub(crate) relay: Option<String>,
     pub(crate) patch_action: Option<String>,
     pub(crate) yes: bool,
+    pub(crate) dry_run: bool,
+    pub(crate) force: bool,
+    pub(crate) port: Option<u16>,
     pub(crate) no_proxy: bool,
     pub(crate) plain: bool,
     pub(crate) json: bool,
@@ -55,6 +59,23 @@ pub(crate) fn parse_args() -> Result<Args, String> {
                     args.patch_action = Some(next.clone());
                     index += 1;
                 }
+            }
+            "web" => args.command = Command::Web,
+            "--dry-run" => args.dry_run = true,
+            "--force" => args.force = true,
+            "--port" => {
+                index += 1;
+                match raw.get(index).and_then(|value| value.parse::<u16>().ok()) {
+                    Some(port) => args.port = Some(port),
+                    None => return Err("--port requires a number".to_owned()),
+                }
+            }
+            other if other.starts_with("--port=") => {
+                args.port = Some(
+                    other["--port=".len()..]
+                        .parse::<u16>()
+                        .map_err(|_| "--port requires a number".to_owned())?,
+                );
             }
             "yes" | "--yes" | "-y" => args.yes = true,
             "proxy" => args.command = Command::Proxy,
@@ -97,6 +118,9 @@ Usage:
   chai patch [action]      inspect, back up or restore the agy binary
                            actions: status (default), backup, restore, apply
                            restore needs --yes after closing agy
+  chai web                 browser access for Gemini, ChatGPT and Claude
+                           asks for sudo itself; Ctrl-C restores everything
+  chai web --dry-run       validate relays and DNS without changing files
   chai proxy               run only the proxy (for debugging)
   chai version             print the version
   chai help                print this help
