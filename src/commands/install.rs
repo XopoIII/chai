@@ -28,6 +28,7 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
     if !service::is_root() {
         let code = elevate(style, args, "install");
         if code == ExitCode::SUCCESS
+            && !env_present(&home, &config)
             && let Err(error) = write_env_block(style, &home, &config)
         {
             style.warn("shell", &error);
@@ -112,13 +113,7 @@ fn install_system(style: &Style, home: &Path, args: &Args) -> ExitCode {
     if target.exists() {
         style.info("config", &format!("kept {}", target.display()));
     } else {
-        let source = user_config_path(home);
-        let result = if source.exists() {
-            std::fs::copy(&source, &target).map(|_| ())
-        } else {
-            crate::config::write_template(&target)
-        };
-        match result {
+        match copy_user_config(home) {
             Ok(()) => style.ok("config", &target.display().to_string()),
             Err(error) => style.warn("config", &format!("cannot write the copy: {error}")),
         }
@@ -136,15 +131,47 @@ fn install_system(style: &Style, home: &Path, args: &Args) -> ExitCode {
     style.ok("service", "loaded");
     std::thread::sleep(std::time::Duration::from_millis(1500));
     if web::supported() && web::applied_count() == 0 {
-        style.warn(
+        style.info(
             "browser",
-            "rules appear within 30 seconds once port 53 is free",
+            "rules are being prepared; `chai status` shows when they are ready",
         );
     }
     if args.verbose {
         style.info("log", &service::log_path().display().to_string());
     }
     ExitCode::SUCCESS
+}
+
+/// Copies the invoking user's config to the system path.
+pub(crate) fn copy_user_config(home: &Path) -> Result<(), String> {
+    let target = crate::config::system_config_path();
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|error| format!("cannot create {}: {error}", parent.display()))?;
+    }
+    let source = user_config_path(home);
+    if source.exists() {
+        std::fs::copy(&source, &target)
+            .map(|_| ())
+            .map_err(|error| format!("cannot write {}: {error}", target.display()))
+    } else {
+        crate::config::write_template(&target)
+            .map_err(|error| format!("cannot write {}: {error}", target.display()))
+    }
+}
+
+/// Ensures the service has a system config after an update.
+pub(crate) fn ensure_system_config(style: &Style) {
+    if crate::config::system_config_path().exists() {
+        return;
+    }
+    match copy_user_config(&user_home()) {
+        Ok(()) => style.ok(
+            "config",
+            &crate::config::system_config_path().display().to_string(),
+        ),
+        Err(error) => style.warn("config", &error),
+    }
 }
 
 fn install_binary(target: &Path) -> Result<(), String> {
@@ -338,6 +365,17 @@ fn write_env_block(style: &Style, home: &Path, config: &Config) -> Result<(), St
     }
     style.ok("shell", &format!("{BEGIN} added to {}", path.display()));
     Ok(())
+}
+
+/// Returns true when the shell file already has our block for this port.
+fn env_present(home: &Path, config: &Config) -> bool {
+    let Some(path) = shell_env_path(home) else {
+        return true;
+    };
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return false;
+    };
+    text.contains(BEGIN) && text.contains(&format!("127.0.0.1:{}", config.proxy_port))
 }
 
 fn remove_env_block(home: &Path) -> Result<bool, String> {

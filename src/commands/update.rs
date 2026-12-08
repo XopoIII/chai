@@ -112,6 +112,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
         Ok(()) => {
             style.ok("installed", &target.display().to_string());
             if service::is_installed() {
+                crate::commands::install::ensure_system_config(style);
                 let _ = service::stop();
                 match service::start() {
                     Ok(()) => style.ok("service", "restarted on the new version"),
