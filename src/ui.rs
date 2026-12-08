@@ -140,7 +140,7 @@ fn enable_vt() -> bool {
     unsafe {
         let handle = GetStdHandle(STD_OUTPUT_HANDLE);
         let mut mode: u32 = 0;
-        if GetConsoleMode(handle, &mut mode) == 0 {
+        if GetConsoleMode(handle, &raw mut mode) == 0 {
             return false;
         }
         SetConsoleMode(handle, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING) != 0
