@@ -131,6 +131,9 @@ sh scripts/check-english.sh
 Git hooks: `lefthook install`. AI assistant files and agent instructions are excluded from
 the repository; see `.gitignore.ai` and `scripts/install-ai-excludes.sh`.
 
+Browser access to Gemini and AI Studio needs resolver-level rules; the plan and the
+requirements are in `docs/gemini-web.md`.
+
 ## License
 
 MIT. See `LICENSE`.
