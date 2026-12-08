@@ -17,7 +17,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
         style.hint("for example: chai exec claude");
         return ExitCode::from(2);
     };
-    if provider::which(&program).is_none() {
+    if provider::which(&program).is_none() && !std::path::Path::new(&program).is_file() {
         style.err("exec", &format!("{program} not found in PATH"));
         return ExitCode::from(1);
     }
