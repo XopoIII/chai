@@ -89,6 +89,14 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
 
     if !is_newer(&latest, current) {
         style.ok("version", &format!("v{current} is the latest release"));
+        if let Some(installed) = service::binary_version()
+            && installed != current
+        {
+            style.warn(
+                "service",
+                &format!("the installed service runs v{installed}; run `chai install`"),
+            );
+        }
         return ExitCode::SUCCESS;
     }
     style.info("version", &format!("v{current} → v{latest}"));

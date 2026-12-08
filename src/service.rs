@@ -70,6 +70,22 @@ pub(crate) fn log_path() -> PathBuf {
     }
 }
 
+/// Version reported by the installed service binary, if any.
+pub(crate) fn binary_version() -> Option<String> {
+    let path = binary_path();
+    if !path.exists() {
+        return None;
+    }
+    let output = Command::new(&path)
+        .arg("--version")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    let text = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    text.strip_prefix("chai ").map(str::to_owned)
+}
+
 /// Returns true when the platform has a service manager chai can drive.
 pub(crate) fn supported() -> bool {
     cfg!(any(target_os = "macos", target_os = "linux", windows))
