@@ -144,6 +144,11 @@ pub(crate) fn write_unit(binary: &Path) -> Result<(), String> {
     }
     std::fs::write(&unit, unit_text(binary))
         .map_err(|error| format!("cannot write {}: {error}", unit.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&unit, std::fs::Permissions::from_mode(0o644));
+    }
     Ok(())
 }
 
