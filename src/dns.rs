@@ -14,6 +14,13 @@ use std::time::Duration;
 /// DNS record type A.
 pub(crate) const TYPE_A: u16 = 1;
 
+/// DNS record type AAAA; answered with an empty record for routed names so
+/// clients fall back to the IPv4 relay instead of the blocked native address.
+pub(crate) const TYPE_AAAA: u16 = 28;
+
+/// DNS record type HTTPS (SVCB); suppressed for routed names for the same reason.
+pub(crate) const TYPE_HTTPS: u16 = 65;
+
 /// A parsed DNS question.
 #[derive(Debug, Clone)]
 pub(crate) struct Question {
@@ -77,8 +84,8 @@ pub(crate) fn parse_question(packet: &[u8]) -> Option<Question> {
     })
 }
 
-/// Builds a recursive A query for a name.
-pub(crate) fn build_query(id: u16, name: &str) -> Vec<u8> {
+/// Builds a recursive query of the given type for a name.
+pub(crate) fn build_query_type(id: u16, name: &str, qtype: u16) -> Vec<u8> {
     let mut out = Vec::new();
     out.extend_from_slice(&id.to_be_bytes());
     out.extend_from_slice(&0x0100u16.to_be_bytes());
@@ -91,7 +98,7 @@ pub(crate) fn build_query(id: u16, name: &str) -> Vec<u8> {
         out.extend_from_slice(label.as_bytes());
     }
     out.push(0);
-    out.extend_from_slice(&TYPE_A.to_be_bytes());
+    out.extend_from_slice(&qtype.to_be_bytes());
     out.extend_from_slice(&1u16.to_be_bytes());
     out
 }
@@ -216,11 +223,33 @@ pub(crate) fn start(
 
 fn answer(rules: &BTreeMap<String, Vec<Ipv4Addr>>, packet: &[u8]) -> Option<Vec<u8>> {
     let question = parse_question(packet)?;
-    if question.qtype != TYPE_A {
+    let addresses = lookup(rules, &question.name)?;
+    match question.qtype {
+        TYPE_A => build_response(packet, &question, &addresses, 60),
+        // NODATA: the name exists but has no record of this type. This keeps
+        // clients on the IPv4 relay and hides native AAAA and HTTPS hints.
+        TYPE_AAAA | TYPE_HTTPS => build_empty(packet, &question),
+        // Other record types are not used to reach a host; forward them.
+        _ => None,
+    }
+}
+
+/// Builds a NOERROR response with no answer records.
+pub(crate) fn build_empty(packet: &[u8], question: &Question) -> Option<Vec<u8>> {
+    if question.end > packet.len() {
         return None;
     }
-    let addresses = lookup(rules, &question.name)?;
-    build_response(packet, &question, &addresses, 60)
+    let request_flags = u16::from_be_bytes([packet[2], packet[3]]);
+    let flags = 0x8000 | (request_flags & 0x0100) | 0x0080;
+    let mut out = Vec::with_capacity(question.end);
+    out.extend_from_slice(&question.id.to_be_bytes());
+    out.extend_from_slice(&flags.to_be_bytes());
+    out.extend_from_slice(&1u16.to_be_bytes());
+    out.extend_from_slice(&0u16.to_be_bytes());
+    out.extend_from_slice(&0u16.to_be_bytes());
+    out.extend_from_slice(&0u16.to_be_bytes());
+    out.extend_from_slice(&packet[12..question.end]);
+    Some(out)
 }
 
 fn lookup(rules: &BTreeMap<String, Vec<Ipv4Addr>>, name: &str) -> Option<Vec<Ipv4Addr>> {
@@ -254,10 +283,15 @@ fn forward(upstream: Option<SocketAddr>, packet: &[u8]) -> Option<Vec<u8>> {
 
 /// Sends a query to a local relay and returns the A records.
 pub(crate) fn query(port: u16, name: &str) -> Option<Vec<Ipv4Addr>> {
+    query_type(port, name, TYPE_A)
+}
+
+/// Sends a query of the given type to a local relay and returns the A records.
+pub(crate) fn query_type(port: u16, name: &str, qtype: u16) -> Option<Vec<Ipv4Addr>> {
     let socket = UdpSocket::bind(("127.0.0.1", 0)).ok()?;
     socket.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
     let id = 0x4348;
-    let request = build_query(id, name);
+    let request = build_query_type(id, name, qtype);
     socket.send_to(&request, ("127.0.0.1", port)).ok()?;
     let mut buffer = [0u8; 4096];
     let length = socket.recv(&mut buffer).ok()?;
@@ -274,7 +308,7 @@ mod tests {
 
     #[test]
     fn query_and_question_round_trip() {
-        let query = build_query(7, "gemini.google.com");
+        let query = build_query_type(7, "gemini.google.com", TYPE_A);
         let question = parse_question(&query).unwrap();
         assert_eq!(question.id, 7);
         assert_eq!(question.name, "gemini.google.com");
@@ -283,7 +317,7 @@ mod tests {
 
     #[test]
     fn response_carries_the_answers() {
-        let query = build_query(9, "aistudio.google.com");
+        let query = build_query_type(9, "aistudio.google.com", TYPE_A);
         let question = parse_question(&query).unwrap();
         let addresses = vec![Ipv4Addr::new(45, 131, 64, 204)];
         let response = build_response(&query, &question, &addresses, 60).unwrap();
@@ -304,5 +338,44 @@ mod tests {
         assert_eq!(sub, vec![Ipv4Addr::new(2, 2, 2, 2)]);
         let other = lookup(&rules, "mail.google.com").unwrap();
         assert_eq!(other, vec![Ipv4Addr::new(1, 1, 1, 1)]);
+    }
+
+    #[test]
+    fn routed_names_answer_a_and_suppress_the_rest() {
+        let mut rules = BTreeMap::new();
+        rules.insert(
+            "gemini.google.com".to_owned(),
+            vec![Ipv4Addr::new(45, 131, 64, 204)],
+        );
+
+        let a = build_query_type(1, "gemini.google.com", TYPE_A);
+        let response = answer(&rules, &a).unwrap();
+        assert_eq!(
+            parse_answers(&response),
+            vec![Ipv4Addr::new(45, 131, 64, 204)]
+        );
+
+        for qtype in [TYPE_AAAA, TYPE_HTTPS] {
+            let query = build_query_type(2, "gemini.google.com", qtype);
+            let response = answer(&rules, &query).unwrap();
+            assert_eq!(parse_answers(&response), Vec::<Ipv4Addr>::new());
+            assert_eq!(response[3] & 0x0F, 0, "rcode must be NOERROR");
+        }
+    }
+
+    #[test]
+    fn other_names_are_forwarded() {
+        let rules = BTreeMap::new();
+        let query = build_query_type(3, "example.com", TYPE_A);
+        assert!(answer(&rules, &query).is_none());
+    }
+
+    #[test]
+    fn empty_response_keeps_the_question() {
+        let query = build_query_type(4, "chatgpt.com", TYPE_AAAA);
+        let question = parse_question(&query).unwrap();
+        let response = build_empty(&query, &question).unwrap();
+        assert_eq!(response.len(), question.end);
+        assert_eq!(parse_answers(&response), Vec::<Ipv4Addr>::new());
     }
 }

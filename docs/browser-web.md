@@ -27,6 +27,7 @@ ignore when it does not use its own secure DNS.
    | Group | Anchor | Domains |
    | --- | --- | --- |
    | Gemini | `gemini.google.com` | Gemini, AI Studio, NotebookLM, Jules, DeepMind, `generativelanguage`, `aiplatform` |
+   | Antigravity | `daily-cloudcode-pa.googleapis.com` | `daily-cloudcode-pa`, `aicode` (so `agy` also works without proxy variables) |
    | ChatGPT | `chatgpt.com` | `chatgpt.com`, `chat.openai.com`, `auth.openai.com`, `api.openai.com`, static and file hosts |
    | Claude | `claude.ai` | `claude.ai`, `claude.com`, `anthropic.com`, `api.anthropic.com`, `console.anthropic.com` |
 
@@ -39,9 +40,10 @@ ignore when it does not use its own secure DNS.
    ```
    ╭── chai web ────────────────────────────────────────────────╮
    │ ✓ Gemini    25 domains · 45.131.64.204 · 4109 ms           │
+   │ ✓ Antigravity 2 domains · 45.131.64.204 · 512 ms           │
    │ ✓ ChatGPT   10 domains · 45.131.64.204 · 2462 ms           │
    │ ✓ Claude     5 domains · 45.131.64.204 · 480 ms            │
-   │ · domains   40                                             │
+   │ · domains   42                                             │
    ╰────────────────────────────────────────────────────────────╯
    ```
 
@@ -49,7 +51,9 @@ ignore when it does not use its own secure DNS.
 
 3. **DNS relay.** `127.0.0.1:53` (UDP). Allowlisted names are answered with the validated
    relay address; every other nameserver query is forwarded to the resolver that was
-   active before the command started.
+   active before the command started. `AAAA` and `HTTPS` (SVCB) queries for allowlisted
+   names get an empty NOERROR answer, so clients stay on the IPv4 relay instead of
+   discovering the blocked native IPv6 address.
 
 4. **macOS resolver rules.** One `/etc/resolver/<domain>` file per name, with a `# chai`
    marker, `nameserver 127.0.0.1`, `port 53`, `search_order 1`, `timeout 5`. Every file is
@@ -71,8 +75,9 @@ ignore when it does not use its own secure DNS.
 `chai web --dry-run` passed with relay `45.131.64.204`:
 
 - TLS and HTTP for `gemini.google.com`, `chatgpt.com`, `claude.ai`;
-- DNS relay answers `45.131.64.204` for all three anchors;
-- 40 domains planned, no system files changed.
+- DNS relay answers `45.131.64.204` for all four anchors;
+- `AAAA` for those anchors comes back empty;
+- 42 domains planned, no system files changed.
 
 Applying needs root and is expected to refuse while the reference tool owns
 `/etc/resolver/gemini.google.com`; use `--force` to take over or remove the old rule first.
@@ -87,7 +92,8 @@ Applying needs root and is expected to refuse while the reference tool owns
   `chai web` binds the relay before writing resolver files, so a busy port changes
   nothing. An existing local DNS relay from another tool (for example `ag_dns`) must be
   stopped first.
-- IPv6: only A records are answered; prefer IPv4 in the browser.
+- IPv6: only A records are answered and `AAAA` is suppressed, so there is nothing to
+  prefer.
 
 ## Platform status
 

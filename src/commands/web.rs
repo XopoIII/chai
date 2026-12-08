@@ -218,6 +218,19 @@ fn dry_run(
                 failures += 1;
             }
         }
+        match dns::query_type(relay.port, status.anchor, dns::TYPE_AAAA) {
+            Some(addresses) if addresses.is_empty() => style.ok(
+                &format!("dns {} AAAA", status.anchor),
+                "empty: clients stay on the IPv4 relay",
+            ),
+            _ => {
+                style.err(
+                    &format!("dns {} AAAA", status.anchor),
+                    "IPv6 leaked through the relay",
+                );
+                failures += 1;
+            }
+        }
     }
     relay.stop();
     style.ok(

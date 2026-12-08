@@ -41,6 +41,18 @@ generativelanguage.googleapis.com -> relay
 every other host                  -> direct
 ```
 
+On macOS the background service also writes `/etc/resolver` rules for the Gemini,
+Antigravity, ChatGPT and Claude domains, so the browser uses the relay too. `AAAA` and
+`HTTPS` hints are suppressed for those names, which keeps clients on the IPv4 relay
+instead of the blocked native address.
+
+## Moving off another bypass
+
+chai can be installed next to the tool you use today; nothing is overwritten. When you are
+ready, turn the old tool off with its own uninstaller. Port 53 becomes free, chai's DNS
+relay binds it within 30 seconds, and `chai doctor` stops reporting leftovers. The full
+sequence is in [`docs/service.md`](docs/service.md#replacing-another-bypass-tool).
+
 ## Requirements
 
 - `agy` in `PATH` (Antigravity CLI).

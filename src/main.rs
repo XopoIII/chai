@@ -11,6 +11,7 @@ mod config;
 mod dns;
 mod egress;
 mod journal;
+mod legacy;
 mod patch;
 mod provider;
 mod proxy;

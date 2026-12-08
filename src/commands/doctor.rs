@@ -83,6 +83,15 @@ pub(crate) fn run(style: &Style, args: &crate::cli::Args) -> ExitCode {
         },
     });
 
+    let findings = crate::legacy::findings(&config.hosts);
+    if !findings.is_empty() {
+        checks.push(Check {
+            name: "other tools".to_owned(),
+            ok: true,
+            detail: findings.join("; "),
+        });
+    }
+
     checks.push(Check {
         name: "journal".to_owned(),
         ok: true,

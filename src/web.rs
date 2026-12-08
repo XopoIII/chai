@@ -43,6 +43,10 @@ const GEMINI: &[&str] = &[
     "s-aiplatform.googleapis.com",
 ];
 
+/// Antigravity CLI endpoints. Routing them through DNS as well means `agy`
+/// keeps working even in a shell that does not export the proxy variables.
+const ANTIGRAVITY: &[&str] = &["daily-cloudcode-pa.googleapis.com", "aicode.googleapis.com"];
+
 /// `ChatGPT` web surfaces.
 const CHATGPT: &[&str] = &[
     "chatgpt.com",
@@ -72,6 +76,11 @@ pub(crate) const GROUPS: &[Group] = &[
         name: "Gemini",
         anchor: "gemini.google.com",
         domains: GEMINI,
+    },
+    Group {
+        name: "Antigravity",
+        anchor: "daily-cloudcode-pa.googleapis.com",
+        domains: ANTIGRAVITY,
     },
     Group {
         name: "ChatGPT",

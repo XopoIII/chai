@@ -57,13 +57,31 @@ The block is idempotent: reinstalling replaces it instead of adding a second cop
 
 ## Browser access
 
-On macOS the service writes `/etc/resolver` rules for the same 40 domains as `chai web`
-and answers their A queries from the relay. Every other name is forwarded to the resolver
+On macOS the service writes `/etc/resolver` rules for the same browser domains as
+`chai web`, including the Antigravity CLI endpoints, and answers their A queries from the
+relay. `AAAA` and `HTTPS` hints are suppressed so nothing resolves to the blocked native
+address. Every other name is forwarded to the resolver
 that was active before chai started. Secure DNS (DoH) in the browser must stay off; HTTP/3
 needs relay support.
 
 Resolver files that belong to another tool are left alone and reported in the log. chai
 never overwrites them without `chai web --force`.
+
+## Replacing another bypass tool
+
+chai can run next to the tool you already use, then take over once that tool is gone.
+
+1. `chai install` while the old tool still works. Its DNS relay owns port 53, so chai
+   only starts the proxy part for now.
+2. Open a new terminal and run `agy models`. It now goes through chai's proxy.
+3. Turn the old tool off with **its own menu or uninstaller**. Do not delete files by hand:
+   well-made tools restore `/etc/hosts`, `/etc/resolver` and the shell profile themselves.
+4. Within 30 seconds chai's DNS relay binds port 53 and writes its resolver rules;
+   `chai status` shows the browser domain count.
+5. Open Gemini, AI Studio, ChatGPT and Claude in the browser.
+6. `chai doctor` should no longer show an `other tools` row. If it still reports pinned
+   names in `/etc/hosts`, remove those lines — they shadow chai's resolver rules.
+7. Delete the old tool's folder and repository when the browser works.
 
 ## Port 53 is busy
 

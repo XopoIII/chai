@@ -23,12 +23,12 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
         return ExitCode::from(1);
     }
     let home = user_home();
-    let port = user_config(&home).proxy_port;
+    let config = user_config(&home);
 
     if !service::is_root() {
         let code = elevate(style, args, "install");
         if code == ExitCode::SUCCESS
-            && let Err(error) = write_env_block(style, &home, port)
+            && let Err(error) = write_env_block(style, &home, &config)
         {
             style.warn("shell", &error);
         }
@@ -38,7 +38,7 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
     style.banner("install the background service");
     let code = install_system(style, &home, args);
     if code == ExitCode::SUCCESS {
-        match write_env_block(style, &home, port) {
+        match write_env_block(style, &home, &config) {
             Ok(()) => {}
             Err(error) => style.warn("shell", &error),
         }
@@ -167,10 +167,7 @@ fn install_binary(target: &Path) -> Result<(), String> {
 
 fn remove_system_files(style: &Style) {
     let binary = service::binary_path();
-    if let Ok(current) = std::env::current_exe()
-        && current != binary
-        && binary.exists()
-    {
+    if binary.exists() {
         match std::fs::remove_file(&binary) {
             Ok(()) => style.ok("binary", "removed"),
             Err(error) => style.warn("binary", &error.to_string()),
@@ -271,11 +268,16 @@ fn user_config(home: &Path) -> Config {
         .map_or_else(|_| Config::default(), |text| Config::parse(&text))
 }
 
-fn env_block(port: u16) -> String {
-    let url = format!("http://127.0.0.1:{port}");
+fn env_block(config: &Config) -> String {
+    let url = format!("http://127.0.0.1:{}", config.proxy_port);
+    let cloud = config
+        .cloud_code_url
+        .as_deref()
+        .unwrap_or("https://daily-cloudcode-pa.googleapis.com");
     format!(
         "{BEGIN}\n\
 # chai background proxy; `chai uninstall` removes this block\n\
+export CLOUD_CODE_URL=\"{cloud}\"\n\
 export HTTPS_PROXY=\"{url}\"\n\
 export HTTP_PROXY=\"{url}\"\n\
 export https_proxy=\"{url}\"\n\
@@ -296,7 +298,7 @@ fn shell_env_path(_home: &Path) -> Option<PathBuf> {
     None
 }
 
-fn write_env_block(style: &Style, home: &Path, port: u16) -> Result<(), String> {
+fn write_env_block(style: &Style, home: &Path, config: &Config) -> Result<(), String> {
     let Some(path) = shell_env_path(home) else {
         style.info(
             "shell",
@@ -304,7 +306,7 @@ fn write_env_block(style: &Style, home: &Path, port: u16) -> Result<(), String> 
         );
         return Ok(());
     };
-    let block = env_block(port);
+    let block = env_block(config);
     let existing = std::fs::read_to_string(&path).unwrap_or_default();
     let updated = upsert_block(&existing, &block);
     if updated == existing {
@@ -377,17 +379,23 @@ mod tests {
     #[test]
     fn adds_a_block_once() {
         let original = "export PATH=/bin\n";
-        let first = upsert_block(original, &env_block(8899));
+        let first = upsert_block(original, &env_block(&Config::default()));
         assert!(first.contains(BEGIN));
         assert!(first.starts_with(original));
-        let second = upsert_block(&first, &env_block(8899));
+        let second = upsert_block(&first, &env_block(&Config::default()));
         assert_eq!(first, second);
     }
 
     #[test]
     fn replaces_the_block_for_a_new_port() {
-        let first = upsert_block("export X=1\n", &env_block(8899));
-        let second = upsert_block(&first, &env_block(9000));
+        let first = upsert_block("export X=1\n", &env_block(&Config::default()));
+        let second = upsert_block(
+            &first,
+            &env_block(&Config {
+                proxy_port: 9000,
+                ..Config::default()
+            }),
+        );
         assert!(second.contains("127.0.0.1:9000"));
         assert!(!second.contains("127.0.0.1:8899"));
         assert_eq!(second.matches(BEGIN).count(), 1);
@@ -395,14 +403,14 @@ mod tests {
 
     #[test]
     fn strips_the_block_and_keeps_the_rest() {
-        let text = upsert_block("export X=1\n", &env_block(8899));
+        let text = upsert_block("export X=1\n", &env_block(&Config::default()));
         assert_eq!(strip_block(&text).unwrap(), "export X=1\n");
         assert!(strip_block("export X=1\n").is_none());
     }
 
     #[test]
     fn block_round_trips_through_a_missing_file() {
-        let text = upsert_block("", &env_block(8899));
+        let text = upsert_block("", &env_block(&Config::default()));
         assert!(text.starts_with(BEGIN));
         assert_eq!(strip_block(&text).unwrap(), "");
     }
