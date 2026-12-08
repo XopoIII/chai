@@ -97,6 +97,8 @@ chai service start        # start without rewriting the unit
 chai service stop
 chai service restart
 chai run -- -p "hello"    # agy through a session proxy, nothing installed
+chai exec claude          # any command through the same proxy
+chai exec codex --help
 chai -- --model gemini-4-neon-low
 chai doctor               # read-only diagnostics
 chai doctor --json
@@ -110,6 +112,10 @@ chai patch backup         # keep a copy before any manual patch
 chai patch restore --yes  # restore the newest backup after closing agy
 chai proxy                # run only the proxy (debugging)
 ```
+
+`chai exec` is the generic path: the child gets `HTTPS_PROXY`, `HTTP_PROXY`,
+`NO_PROXY` and `CLOUD_CODE_URL`, and pinned hosts go through the relay while everything
+else stays direct. Any CLI that honours the proxy variables works.
 
 The background service, its files and its logs are described in
 [`docs/service.md`](docs/service.md). Browser requirements and caveats are in

@@ -6,6 +6,7 @@ pub(crate) enum Command {
     #[default]
     Menu,
     Run,
+    Exec,
     Doctor,
     Check,
     Revert,
@@ -61,6 +62,7 @@ pub(crate) fn parse_args() -> Result<Args, String> {
             "check" => args.command = Command::Check,
             "status" => args.command = Command::Status,
             "run" => args.command = Command::Run,
+            "exec" | "x" => args.command = Command::Exec,
             "menu" => args.command = Command::Menu,
             "install" | "setup" => args.command = Command::Install,
             "uninstall" | "remove" => args.command = Command::Uninstall,
@@ -138,6 +140,7 @@ A menu, a background service and a session proxy for Antigravity CLI.
 Usage:
   chai                     open the menu: status, run agy, updates, uninstall
   chai run -- <agy args>   run agy directly through a session proxy
+  chai exec <cmd> [args]   run any command through the proxy (claude, codex, ...)
   chai install             install the background service (asks for sudo)
   chai uninstall           remove the service, resolver rules and shell block
   chai service [action]    status (default), start, stop, restart

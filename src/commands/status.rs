@@ -82,6 +82,9 @@ pub(crate) fn show(style: &Style) -> service::Status {
             "clean".to_owned()
         },
     ));
+    if let Some(version) = crate::commands::update::available() {
+        rows.push(('!', "update", format!("v{version} available · chai update")));
+    }
     rows.push((
         'i',
         "config",

@@ -41,6 +41,7 @@ fn main() -> ExitCode {
     match command {
         cli::Command::Menu => commands::menu::run(&style, &args),
         cli::Command::Run => commands::run::run(&style, &args),
+        cli::Command::Exec => commands::exec::run(&style, &args),
         cli::Command::Status => {
             commands::status::show(&style);
             ExitCode::SUCCESS

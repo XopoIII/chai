@@ -2,14 +2,75 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::cli::Args;
+use crate::config;
 use crate::service;
 use crate::sha256;
 use crate::ui::Style;
 
 const API: &str = "https://api.github.com/repos/XopoIII/chai/releases/latest";
 const DOWNLOADS: &str = "https://github.com/XopoIII/chai/releases/latest/download";
+
+/// How long a checked tag stays usable without touching the network.
+const CACHE_TTL_SECS: u64 = 6 * 60 * 60;
+
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |value| value.as_secs())
+}
+
+fn cache_file() -> PathBuf {
+    config::data_dir().join("latest-release.tsv")
+}
+
+fn write_cache(tag: &str) {
+    let path = cache_file();
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::write(&path, format!("{tag}\t{}\n", now()));
+}
+
+fn read_cache(path: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let line = text.lines().next()?;
+    let mut parts = line.trim().split('\t');
+    let tag = parts.next()?.trim().to_owned();
+    let stamp = parts.next()?.trim().parse::<u64>().ok()?;
+    if tag.is_empty() || now().saturating_sub(stamp) > CACHE_TTL_SECS {
+        return None;
+    }
+    Some(tag)
+}
+
+/// A newer version found by a previous check, without using the network.
+pub(crate) fn available() -> Option<String> {
+    for path in [
+        config::system_data_dir().join("latest-release.tsv"),
+        cache_file(),
+    ] {
+        if let Some(tag) = read_cache(&path) {
+            let version = tag.trim_start_matches(['v', 'V']).to_owned();
+            if is_newer(&version, env!("CARGO_PKG_VERSION")) {
+                return Some(version);
+            }
+        }
+    }
+    None
+}
+
+/// Refreshes the cached release when it is stale; used by the service.
+pub(crate) fn refresh_if_due() -> Option<String> {
+    if let Some(tag) = read_cache(&cache_file())
+        .or_else(|| read_cache(&config::system_data_dir().join("latest-release.tsv")))
+    {
+        return Some(tag);
+    }
+    latest_tag().ok()
+}
 
 /// Checks the latest release and installs it unless `--check` was passed.
 pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
@@ -241,7 +302,9 @@ fn latest_tag() -> Result<String, String> {
     let end = rest
         .find('"')
         .ok_or_else(|| "malformed release tag".to_owned())?;
-    Ok(rest[..end].to_owned())
+    let tag = rest[..end].to_owned();
+    write_cache(&tag);
+    Ok(tag)
 }
 
 fn asset_name() -> Result<&'static str, String> {
@@ -292,7 +355,7 @@ fn parts(version: &str) -> Vec<u64> {
         .collect()
 }
 
-fn is_newer(candidate: &str, current: &str) -> bool {
+pub(crate) fn is_newer(candidate: &str, current: &str) -> bool {
     let new = parts(candidate);
     let old = parts(current);
     for index in 0..new.len().max(old.len()) {

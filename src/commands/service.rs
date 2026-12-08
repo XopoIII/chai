@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use crate::cli::Args;
 use crate::commands::status;
+use crate::commands::update;
 use crate::commands::web;
 use crate::config::Config;
 use crate::dns::{self, DnsRelay};
@@ -90,6 +91,7 @@ fn daemon(style: &Style, args: &Args) -> ExitCode {
     let dns_port = args.port.unwrap_or(53);
     let mut proxy: Option<Proxy> = None;
     let mut resolver: Option<DnsRelay> = None;
+    let mut announced: Option<String> = None;
     let mut ticks: u32 = 0;
 
     loop {
@@ -101,6 +103,20 @@ fn daemon(style: &Style, args: &Args) -> ExitCode {
         }
         if resolver.is_none() && browser::supported() && ticks.is_multiple_of(RETRY_TICKS) {
             resolver = start_resolver(style, &config, &relays, dns_port);
+        }
+        if ticks.is_multiple_of(3600)
+            && let Some(tag) = update::refresh_if_due()
+        {
+            let version = tag.trim_start_matches(['v', 'V']).to_owned();
+            if update::is_newer(&version, env!("CARGO_PKG_VERSION"))
+                && announced.as_deref() != Some(version.as_str())
+            {
+                style.info(
+                    "update",
+                    &format!("v{version} is available; run `chai update`"),
+                );
+                announced = Some(version);
+            }
         }
         ticks = ticks.wrapping_add(1);
         sleep(TICK);
