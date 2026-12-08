@@ -170,6 +170,13 @@ fn start_resolver(
     relays: &[String],
     port: u16,
 ) -> Option<DnsRelay> {
+    if !dns::available(port) {
+        style.warn(
+            "dns",
+            &format!("127.0.0.1:{port} is busy; browser rules wait for it"),
+        );
+        return None;
+    }
     let plan = web::plan(relays, config.timeout);
     if plan.rules.is_empty() {
         style.warn("browser", "no relay serves a browser group; retrying");

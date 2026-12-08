@@ -188,6 +188,11 @@ impl DnsRelay {
     }
 }
 
+/// Returns true when the loopback port can be bound right now.
+pub(crate) fn available(port: u16) -> bool {
+    UdpSocket::bind(("127.0.0.1", port)).is_ok()
+}
+
 /// Starts the relay on `127.0.0.1:port` (0 picks a free port).
 pub(crate) fn start(
     port: u16,
