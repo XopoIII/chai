@@ -235,9 +235,23 @@ fn apply(
     rules: BTreeMap<String, Vec<Ipv4Addr>>,
     domains: BTreeSet<String>,
 ) -> ExitCode {
+    let port = args.port.unwrap_or(53);
+    let relay = match dns::start(port, rules, upstream_resolver()) {
+        Ok(relay) => relay,
+        Err(error) => {
+            style.err("dns", &format!("cannot bind 127.0.0.1:{port}: {error}"));
+            if let Some(owner) = port_owner(port) {
+                style.info("owner", &owner);
+            }
+            style.hint("stop the other DNS relay (for example ag_dns) and retry");
+            return ExitCode::from(1);
+        }
+    };
+
     match web::apply(&domains, args.force) {
         Ok(count) => style.ok("resolver", &format!("{count} files written")),
         Err(error) => {
+            relay.stop();
             style.err("resolver", &error);
             if error.contains("another tool") {
                 style.hint(
@@ -248,15 +262,6 @@ fn apply(
         }
     }
 
-    let port = args.port.unwrap_or(53);
-    let relay = match dns::start(port, rules, upstream_resolver()) {
-        Ok(relay) => relay,
-        Err(error) => {
-            style.err("dns", &format!("cannot bind 127.0.0.1:{port}: {error}"));
-            let _ = web::revert();
-            return ExitCode::from(1);
-        }
-    };
     signals::install();
     show_panel(style, statuses, domains.len());
     style.ok("dns", &format!("127.0.0.1:{}", relay.port));
@@ -283,6 +288,31 @@ fn apply(
         Err(error) => style.err("cleanup", &error),
     }
     ExitCode::SUCCESS
+}
+
+#[cfg(unix)]
+fn port_owner(port: u16) -> Option<String> {
+    use std::process::Command;
+    let output = Command::new("lsof")
+        .args(["-nP", &format!("-iUDP:{port}")])
+        .output()
+        .ok()?;
+    let text = String::from_utf8_lossy(&output.stdout);
+    let lines: Vec<&str> = text
+        .lines()
+        .skip(1)
+        .filter(|line| !line.trim().is_empty())
+        .take(3)
+        .collect();
+    if lines.is_empty() {
+        return None;
+    }
+    Some(lines.join(" | "))
+}
+
+#[cfg(not(unix))]
+fn port_owner(_port: u16) -> Option<String> {
+    None
 }
 
 fn upstream_resolver() -> Option<std::net::SocketAddr> {

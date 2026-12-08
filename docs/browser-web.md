@@ -84,6 +84,9 @@ Applying needs root and is expected to refuse while the reference tool owns
 - `accounts.google.com` and payment pages keep the normal path; only AI surfaces are
   steered.
 - Port 53 may be taken by a DNS filter or another VPN client; the command reports it.
+  `chai web` binds the relay before writing resolver files, so a busy port changes
+  nothing. An existing local DNS relay from another tool (for example `ag_dns`) must be
+  stopped first.
 - IPv6: only A records are answered; prefer IPv4 in the browser.
 
 ## Platform status
