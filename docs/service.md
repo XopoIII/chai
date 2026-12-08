@@ -24,7 +24,9 @@ chai service run
 ```
 
 The proxy is the same one used by the session mode. TLS is never terminated: the client
-performs its own handshake and chai only decides which TCP address to open.
+performs its own handshake and chai only decides which TCP address to open. The routing
+table is rebuilt every five minutes, so a relay that recovers (or dies) is picked up
+without a restart.
 
 ## Where the files go
 

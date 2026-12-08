@@ -7,8 +7,8 @@
 use std::collections::BTreeMap;
 use std::io::{Error, ErrorKind, Read, Write};
 use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, RwLock};
 use std::thread;
 use std::time::Duration;
 
@@ -21,6 +21,7 @@ pub(crate) struct Proxy {
     pub(crate) port: u16,
     pub(crate) connections: Arc<AtomicU64>,
     running: Arc<AtomicBool>,
+    routes: Arc<RwLock<Pins>>,
 }
 
 impl Proxy {
@@ -37,18 +38,26 @@ impl Proxy {
 
         let running = Arc::new(AtomicBool::new(true));
         let connections = Arc::new(AtomicU64::new(0));
-        let shared_pins = Arc::new(pins);
+        let routes = Arc::new(RwLock::new(pins));
 
         let stop = Arc::clone(&running);
         let accepted = Arc::clone(&connections);
-        let routes = Arc::clone(&shared_pins);
-        thread::spawn(move || serve(listener, stop, accepted, routes));
+        let shared = Arc::clone(&routes);
+        thread::spawn(move || serve(listener, stop, accepted, shared));
 
         Ok(Proxy {
             port,
             connections,
             running,
+            routes,
         })
+    }
+
+    /// Replaces the routing table without dropping the listening socket.
+    pub(crate) fn set_pins(&self, pins: Pins) {
+        if let Ok(mut table) = self.routes.write() {
+            *table = pins;
+        }
     }
 
     /// The proxy URL, ready for `HTTPS_PROXY`.
@@ -66,7 +75,7 @@ fn serve(
     listener: TcpListener,
     stop: Arc<AtomicBool>,
     accepted: Arc<AtomicU64>,
-    routes: Arc<Pins>,
+    routes: Arc<RwLock<Pins>>,
 ) {
     while stop.load(Ordering::Relaxed) {
         match listener.accept() {
@@ -84,12 +93,16 @@ fn serve(
     }
 }
 
-fn spawn_connection(stream: TcpStream, routes: &Arc<Pins>, accepted: &Arc<AtomicU64>) {
+fn spawn_connection(stream: TcpStream, routes: &Arc<RwLock<Pins>>, accepted: &Arc<AtomicU64>) {
     let routes = Arc::clone(routes);
     let accepted = Arc::clone(accepted);
     thread::spawn(move || {
         accepted.fetch_add(1, Ordering::Relaxed);
-        let _ = handle(stream, &routes);
+        let snapshot = routes
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        let _ = handle(stream, &snapshot);
     });
 }
 
@@ -263,6 +276,18 @@ mod tests {
         let proxy = Proxy::start(Pins::new()).unwrap();
         assert!(proxy.url().starts_with("http://127.0.0.1:"));
         assert!(proxy.port > 0);
+        proxy.stop();
+    }
+
+    #[test]
+    fn routes_can_be_replaced_while_running() {
+        let proxy = Proxy::start(Pins::new()).unwrap();
+        let mut pins = Pins::new();
+        pins.insert("example.com".to_owned(), vec!["127.0.0.1".to_owned()]);
+        proxy.set_pins(pins);
+        let table = proxy.routes.read().unwrap();
+        assert_eq!(table.get("example.com").map(Vec::len), Some(1));
+        drop(table);
         proxy.stop();
     }
 }

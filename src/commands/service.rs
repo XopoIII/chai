@@ -12,7 +12,7 @@ use crate::commands::web;
 use crate::config::Config;
 use crate::dns::{self, DnsRelay};
 use crate::egress;
-use crate::proxy::Proxy;
+use crate::proxy::{Pins, Proxy};
 use crate::service;
 use crate::signals;
 use crate::ui::Style;
@@ -20,6 +20,7 @@ use crate::web as browser;
 
 const TICK: Duration = Duration::from_secs(1);
 const RETRY_TICKS: u32 = 30;
+const REFRESH_TICKS: u32 = 300;
 
 /// Dispatches the service subcommands.
 pub(crate) fn run(style: &Style, action: Option<&str>, args: &Args) -> ExitCode {
@@ -92,6 +93,7 @@ fn daemon(style: &Style, args: &Args) -> ExitCode {
     let mut proxy: Option<Proxy> = None;
     let mut resolver: Option<DnsRelay> = None;
     let mut announced: Option<String> = None;
+    let mut routes = String::new();
     let mut ticks: u32 = 0;
 
     loop {
@@ -99,7 +101,25 @@ fn daemon(style: &Style, args: &Args) -> ExitCode {
             break;
         }
         if proxy.is_none() {
-            proxy = start_proxy(style, &config, &relays);
+            match healthy_pins(&config, &relays) {
+                Some((pins, summary)) => {
+                    proxy = start_proxy(style, &config, pins, &summary);
+                    if proxy.is_some() {
+                        routes = summary;
+                    }
+                }
+                None => style.warn("relay", "no relay passed the check; retrying"),
+            }
+        }
+        if ticks.is_multiple_of(REFRESH_TICKS)
+            && let Some(active) = &proxy
+            && let Some((pins, summary)) = healthy_pins(&config, &relays)
+        {
+            active.set_pins(pins);
+            if summary != routes {
+                style.info("routes", &format!("refreshed · relay {summary}"));
+                routes = summary;
+            }
         }
         if resolver.is_none() && browser::supported() && ticks.is_multiple_of(RETRY_TICKS) {
             resolver = start_resolver(style, &config, &relays, dns_port);
@@ -139,35 +159,34 @@ fn daemon(style: &Style, args: &Args) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn start_proxy(style: &Style, config: &Config, relays: &[String]) -> Option<Proxy> {
+/// Probes the relays and builds the routing table for the pinned hosts.
+fn healthy_pins(config: &Config, relays: &[String]) -> Option<(Pins, String)> {
     let host = config
         .hosts
         .first()
         .cloned()
         .unwrap_or_else(|| "daily-cloudcode-pa.googleapis.com".to_owned());
-    let mut healthy = Vec::new();
-    for relay in relays {
-        let probe = egress::probe(relay, &host, config.timeout);
-        if probe.ok {
-            healthy.push(probe);
-        }
-    }
-    healthy.sort_by_key(|check| check.latency_ms);
+    let mut healthy: Vec<_> = relays
+        .iter()
+        .map(|relay| egress::probe(relay, &host, config.timeout))
+        .filter(|probe| probe.ok)
+        .collect();
     if healthy.is_empty() {
-        style.warn("relay", "no relay passed the check; retrying");
         return None;
     }
-    let ordered: Vec<String> = healthy.into_iter().map(|check| check.ip).collect();
+    healthy.sort_by_key(|probe| probe.latency_ms);
+    let ordered: Vec<String> = healthy.into_iter().map(|probe| probe.ip).collect();
     let mut pins = BTreeMap::new();
     for name in &config.hosts {
         pins.insert(name.to_ascii_lowercase(), ordered.clone());
     }
+    Some((pins, ordered.join(", ")))
+}
+
+fn start_proxy(style: &Style, config: &Config, pins: Pins, summary: &str) -> Option<Proxy> {
     match Proxy::start_on(config.proxy_port, pins) {
         Ok(started) => {
-            style.ok(
-                "proxy",
-                &format!("{} · relay {}", started.url(), ordered.join(", ")),
-            );
+            style.ok("proxy", &format!("{} · relay {summary}", started.url()));
             Some(started)
         }
         Err(error) => {
