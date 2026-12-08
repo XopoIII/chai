@@ -18,7 +18,6 @@ pub(crate) struct Group {
 const GEMINI: &[&str] = &[
     "gemini.google.com",
     "gemini.google",
-    "gemini.gstatic.com",
     "bard.google.com",
     "generativeai.google",
     "aistudio.google.com",
@@ -55,10 +54,6 @@ const CHATGPT: &[&str] = &[
     "auth.openai.com",
     "auth0.openai.com",
     "api.openai.com",
-    "cdn.oaistatic.com",
-    "oaistatic.com",
-    "files.oaiusercontent.com",
-    "oaiusercontent.com",
 ];
 
 /// Claude web surfaces.
@@ -94,7 +89,9 @@ pub(crate) const GROUPS: &[Group] = &[
         name: "Claude",
         anchor: "claude.ai",
         domains: CLAUDE,
-        strict: true,
+        // Cloudflare answers 403 with a JS challenge for the relay address.
+        // A browser solves it; a direct connection is a hard region block.
+        strict: false,
     },
 ];
 

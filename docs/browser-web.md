@@ -31,6 +31,10 @@ ignore when it does not use its own secure DNS.
    | ChatGPT | `chatgpt.com` | `chatgpt.com`, `chat.openai.com`, `auth.openai.com`, `api.openai.com`, static and file hosts |
    | Claude | `claude.ai` | `claude.ai`, `claude.com`, `anthropic.com`, `api.anthropic.com`, `console.anthropic.com` |
 
+   Static asset hosts (`*.gstatic.com`, `*.oaistatic.com`, `*.oaiusercontent.com`) are
+   deliberately left on the normal resolver: they are reachable directly, and routing
+   multi-megabyte bundles through another country only slows the page down.
+
    A group is enabled only when the relay passes a real TLS handshake for that anchor. Web
    anchors (Gemini, ChatGPT, Claude) must also load with an HTTP status below 400, because
    a relay that Cloudflare rejects would break a page that works directly. API anchors
