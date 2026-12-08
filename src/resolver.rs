@@ -408,8 +408,25 @@ pub(crate) fn clear_state() {
 pub(crate) fn clear_state() {}
 
 /// Returns true when the system resolver lists chai for a domain.
+///
+/// mDNSResponder reloads resolver files asynchronously, so the check retries
+/// for a few seconds before reporting a failure.
 #[cfg(target_os = "macos")]
 pub(crate) fn registered(domain: &str) -> bool {
+    for attempt in 0..10 {
+        if registered_once(domain) {
+            return true;
+        }
+        if attempt < 9 {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+        }
+    }
+    false
+}
+
+/// One `scutil --dns` lookup.
+#[cfg(target_os = "macos")]
+fn registered_once(domain: &str) -> bool {
     let Ok(output) = std::process::Command::new("scutil").arg("--dns").output() else {
         return false;
     };
