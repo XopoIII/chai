@@ -25,6 +25,23 @@ trap 'rm -rf "$tmp"' EXIT
 
 echo "downloading $url"
 curl -fsSL "$url" -o "$tmp/chai.tar.gz"
+
+checksums_url="https://github.com/$REPO/releases/latest/download/checksums.txt"
+if curl -fsSL "$checksums_url" -o "$tmp/checksums.txt" 2>/dev/null; then
+    expected=$(awk -v file="$name.tar.gz" '$2 == file { print $1 }' "$tmp/checksums.txt" | head -1)
+    if [ -n "$expected" ]; then
+        if command -v shasum >/dev/null 2>&1; then
+            actual=$(shasum -a 256 "$tmp/chai.tar.gz" | awk '{print $1}')
+        else
+            actual=$(sha256sum "$tmp/chai.tar.gz" | awk '{print $1}')
+        fi
+        if [ "$expected" != "$actual" ]; then
+            echo "checksum mismatch for $name.tar.gz" >&2
+            exit 1
+        fi
+    fi
+fi
+
 tar -xzf "$tmp/chai.tar.gz" -C "$tmp"
 bin="$(find "$tmp" -type f -name chai -perm -u+x | head -1)"
 [ -n "$bin" ] || bin="$tmp/$name/chai"

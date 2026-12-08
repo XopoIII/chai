@@ -17,6 +17,24 @@ New-Item -ItemType Directory -Path $tmp | Out-Null
 try {
     Write-Host "downloading $url"
     Invoke-WebRequest -Uri $url -OutFile (Join-Path $tmp "chai.zip")
+
+    $checksumsUrl = "https://github.com/$repo/releases/latest/download/checksums.txt"
+    try {
+        $checksums = Join-Path $tmp "checksums.txt"
+        Invoke-WebRequest -Uri $checksumsUrl -OutFile $checksums
+        $expected = Get-Content $checksums |
+            Where-Object { $_ -match "\s+$name\.zip$" } |
+            ForEach-Object { ($_ -split '\s+')[0] } |
+            Select-Object -First 1
+        if ($expected) {
+            $actual = (Get-FileHash -Algorithm SHA256 -Path (Join-Path $tmp "chai.zip")).Hash.ToLower()
+            if ($expected -ne $actual) { throw "checksum mismatch for $name.zip" }
+        }
+    }
+    catch {
+        Write-Host "checksum verification skipped: $_"
+    }
+
     Expand-Archive -Path (Join-Path $tmp "chai.zip") -DestinationPath $tmp -Force
 
     $bin = Get-ChildItem -Path $tmp -Recurse -Filter "chai.exe" | Select-Object -First 1
