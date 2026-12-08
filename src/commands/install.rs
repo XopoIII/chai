@@ -133,6 +133,13 @@ fn install_system(style: &Style, home: &Path, args: &Args) -> ExitCode {
         return ExitCode::from(1);
     }
     style.ok("service", "loaded");
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+    if web::supported() && web::applied_count() == 0 {
+        style.warn(
+            "browser",
+            "rules appear within 30 seconds once port 53 is free",
+        );
+    }
     if args.verbose {
         style.info("log", &service::log_path().display().to_string());
     }
