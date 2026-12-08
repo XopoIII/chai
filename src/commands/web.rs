@@ -307,6 +307,7 @@ fn dry_run(
     }
 }
 
+#[cfg(not(windows))]
 fn elevate(style: &Style, args: &Args) -> ExitCode {
     let Ok(executable) = std::env::current_exe() else {
         style.err("sudo", "cannot resolve the current executable");
@@ -333,6 +334,13 @@ fn elevate(style: &Style, args: &Args) -> ExitCode {
             ExitCode::from(1)
         }
     }
+}
+
+#[cfg(windows)]
+fn elevate(style: &Style, _args: &Args) -> ExitCode {
+    style.err("admin", "browser rules need administrator rights");
+    style.hint("run `chai web` from an elevated terminal, or `chai install` once");
+    ExitCode::from(1)
 }
 
 fn apply(

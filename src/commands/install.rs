@@ -197,6 +197,7 @@ fn remove_system_files(style: &Style) {
     }
 }
 
+#[cfg(not(windows))]
 fn elevate(style: &Style, args: &Args, verb: &str) -> ExitCode {
     let Ok(executable) = std::env::current_exe() else {
         style.err("sudo", "cannot resolve the current executable");
@@ -219,6 +220,13 @@ fn elevate(style: &Style, args: &Args, verb: &str) -> ExitCode {
             ExitCode::from(1)
         }
     }
+}
+
+#[cfg(windows)]
+fn elevate(style: &Style, _args: &Args, _verb: &str) -> ExitCode {
+    style.err("admin", "installing the service needs administrator rights");
+    style.hint("open PowerShell as administrator and run `chai install` again");
+    ExitCode::from(1)
 }
 
 fn confirm(style: &Style, question: &str, forced: bool) -> bool {

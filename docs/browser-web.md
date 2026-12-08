@@ -61,11 +61,15 @@ ignore when it does not use its own secure DNS.
    names get an empty NOERROR answer, so clients stay on the IPv4 relay instead of
    discovering the blocked native IPv6 address.
 
-4. **macOS resolver rules.** One `/etc/resolver/<domain>` file per name, with a `# chai`
-   marker, `nameserver 127.0.0.1`, `port 53`, `search_order 1`, `timeout 5`. Every file is
-   journaled in `/var/tmp/chai-web`: a created file is removed on revert, a pre-existing
-   file is backed up and restored. The DNS cache is flushed with `dscacheutil` and
-   `mDNSResponder`.
+4. **System rules.**
+   - macOS: one `/etc/resolver/<domain>` file per name, with a `# chai` marker,
+     `nameserver 127.0.0.1`, `port 53`, `search_order 1`, `timeout 5`. Every file is
+     journaled in `/var/tmp/chai-web`: a created file is removed on revert, a pre-existing
+     file is backed up and restored. The cache is flushed with `dscacheutil` and
+     `mDNSResponder`.
+   - Windows: one NRPT rule per domain (`Add-DnsClientNrptRule -Namespace ".<domain>"
+     -NameServers 127.0.0.1 -Comment chai`). Revert removes every rule with that comment,
+     so no journal file is needed. The cache is flushed with `ipconfig /flushdns`.
 
 5. **Lifecycle.** SIGINT and SIGTERM are handled, so Ctrl-C restores the resolver files,
    stops the relay and flushes the cache. A hard kill leaves the journal behind; the next
@@ -104,5 +108,9 @@ Applying needs root and is expected to refuse while the reference tool owns
 
 ## Platform status
 
-macOS is implemented in this build. Windows NRPT and Linux `systemd-resolved` are the next
-platforms; `--dry-run` works everywhere.
+- **macOS**: scoped resolver files and a DNS relay; works in `chai web` and in the service.
+- **Windows**: NRPT rules and a DNS relay; run `chai web` from an elevated terminal, or let
+  the service (running as SYSTEM) apply and remove them. Windows 11 DNS over HTTPS must be
+  off.
+- **Linux**: not implemented yet. `systemd-resolved` has no per-domain API, and rewriting
+  the global resolver is too invasive for a default; `--dry-run` still validates relays.

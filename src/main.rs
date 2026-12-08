@@ -15,6 +15,7 @@ mod legacy;
 mod patch;
 mod provider;
 mod proxy;
+mod resolver;
 mod service;
 mod sha256;
 mod signals;

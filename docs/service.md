@@ -59,10 +59,10 @@ The block is idempotent: reinstalling replaces it instead of adding a second cop
 
 ## Browser access
 
-On macOS the service writes `/etc/resolver` rules for the same browser domains as
-`chai web`, including the Antigravity CLI endpoints, and answers their A queries from the
-relay. `AAAA` and `HTTPS` hints are suppressed so nothing resolves to the blocked native
-address. Every other name is forwarded to the resolver
+On macOS the service writes `/etc/resolver` rules and on Windows NRPT rules for the same
+browser domains as `chai web`, including the Antigravity CLI endpoints, and answers their A
+queries from the relay. `AAAA` and `HTTPS` hints are suppressed so nothing resolves to the
+blocked native address. Every other name is forwarded to the resolver
 that was active before chai started. Secure DNS (DoH) in the browser must stay off; HTTP/3
 needs relay support.
 

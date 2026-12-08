@@ -243,6 +243,7 @@ fn replace(source: &Path, target: &Path) -> Result<(), String> {
         .map_err(|error| format!("cannot replace {}: {error}", target.display()))
 }
 
+#[cfg(not(windows))]
 fn elevate(style: &Style, args: &Args) -> ExitCode {
     let Ok(executable) = std::env::current_exe() else {
         style.err("sudo", "cannot resolve the current executable");
@@ -262,6 +263,16 @@ fn elevate(style: &Style, args: &Args) -> ExitCode {
             ExitCode::from(1)
         }
     }
+}
+
+#[cfg(windows)]
+fn elevate(style: &Style, _args: &Args) -> ExitCode {
+    style.err(
+        "admin",
+        "replacing the installed binary needs administrator rights",
+    );
+    style.hint("open PowerShell as administrator and run `chai update` again");
+    ExitCode::from(1)
 }
 
 fn confirm(style: &Style) -> bool {
