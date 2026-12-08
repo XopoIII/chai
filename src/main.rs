@@ -34,6 +34,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         cli::Command::Doctor => commands::doctor::run(&style, &args),
+        cli::Command::Check => commands::check::run(&style, &args),
         cli::Command::Revert => commands::revert::run(&style),
         cli::Command::Proxy => commands::proxy::run(&style, &args),
         cli::Command::Run => commands::run::run(&style, &args),

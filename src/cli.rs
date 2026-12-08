@@ -6,6 +6,7 @@ pub(crate) enum Command {
     #[default]
     Run,
     Doctor,
+    Check,
     Revert,
     Proxy,
     Version,
@@ -41,6 +42,7 @@ pub(crate) fn parse_args() -> Result<Args, String> {
                 break;
             }
             "doctor" => args.command = Command::Doctor,
+            "check" => args.command = Command::Check,
             "revert" | "restore" => args.command = Command::Revert,
             "proxy" => args.command = Command::Proxy,
             "version" | "--version" | "-V" => args.command = Command::Version,
@@ -77,6 +79,7 @@ Usage:
   chai                     start an agy session through the proxy
   chai -- <agy args>       pass arguments to agy (for example -p "...")
   chai doctor [--json]     check the environment without changing anything
+  chai check [--json]      run agy models through the proxy and verify it works
   chai revert              restore files recorded in the journal
   chai proxy               run only the proxy (for debugging)
   chai version             print the version

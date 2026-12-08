@@ -73,6 +73,8 @@ chai -- -p "hello"        # pass arguments to agy
 chai -- --model gemini-4-neon-low
 chai doctor               # read-only diagnostics
 chai doctor --json
+chai check                # run agy models through the proxy, end to end
+chai check --json
 chai revert               # restore files recorded in the journal
 chai proxy                # run only the proxy (debugging)
 ```
