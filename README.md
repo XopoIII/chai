@@ -76,6 +76,9 @@ chai doctor --json
 chai check                # run agy models through the proxy, end to end
 chai check --json
 chai revert               # restore files recorded in the journal
+chai patch                # inspect the agy binary, its hash and backups
+chai patch backup         # keep a copy before any manual patch
+chai patch restore --yes  # restore the newest backup after closing agy
 chai proxy                # run only the proxy (debugging)
 ```
 

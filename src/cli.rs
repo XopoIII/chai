@@ -8,6 +8,7 @@ pub(crate) enum Command {
     Doctor,
     Check,
     Revert,
+    Patch,
     Proxy,
     Version,
     Help,
@@ -23,6 +24,8 @@ pub(crate) struct Args {
     pub(crate) command: Command,
     pub(crate) passthrough: Vec<String>,
     pub(crate) relay: Option<String>,
+    pub(crate) patch_action: Option<String>,
+    pub(crate) yes: bool,
     pub(crate) no_proxy: bool,
     pub(crate) plain: bool,
     pub(crate) json: bool,
@@ -44,6 +47,16 @@ pub(crate) fn parse_args() -> Result<Args, String> {
             "doctor" => args.command = Command::Doctor,
             "check" => args.command = Command::Check,
             "revert" | "restore" => args.command = Command::Revert,
+            "patch" => {
+                args.command = Command::Patch;
+                if let Some(next) = raw.get(index + 1)
+                    && !next.starts_with('-')
+                {
+                    args.patch_action = Some(next.clone());
+                    index += 1;
+                }
+            }
+            "yes" | "--yes" | "-y" => args.yes = true,
             "proxy" => args.command = Command::Proxy,
             "version" | "--version" | "-V" => args.command = Command::Version,
             "help" | "--help" | "-h" => args.command = Command::Help,
@@ -81,6 +94,9 @@ Usage:
   chai doctor [--json]     check the environment without changing anything
   chai check [--json]      run agy models through the proxy and verify it works
   chai revert              restore files recorded in the journal
+  chai patch [action]      inspect, back up or restore the agy binary
+                           actions: status (default), backup, restore, apply
+                           restore needs --yes after closing agy
   chai proxy               run only the proxy (for debugging)
   chai version             print the version
   chai help                print this help

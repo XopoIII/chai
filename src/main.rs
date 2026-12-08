@@ -9,8 +9,10 @@ mod commands;
 mod config;
 mod egress;
 mod journal;
+mod patch;
 mod provider;
 mod proxy;
+mod sha256;
 mod ui;
 
 use std::process::ExitCode;
@@ -36,6 +38,7 @@ fn main() -> ExitCode {
         cli::Command::Doctor => commands::doctor::run(&style, &args),
         cli::Command::Check => commands::check::run(&style, &args),
         cli::Command::Revert => commands::revert::run(&style),
+        cli::Command::Patch => commands::patch::run(&style, args.patch_action.as_deref(), args.yes),
         cli::Command::Proxy => commands::proxy::run(&style, &args),
         cli::Command::Run => commands::run::run(&style, &args),
     }
