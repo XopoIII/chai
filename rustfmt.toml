@@ -1,0 +1,7 @@
+# Stable rustfmt options only. Everything else keeps the default, which is already
+# the style this tree is formatted in.
+edition = "2024"
+style_edition = "2024"
+max_width = 100
+# LF everywhere, including on Windows checkouts.
+newline_style = "Unix"

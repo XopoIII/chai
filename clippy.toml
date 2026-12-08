@@ -1,0 +1,27 @@
+# Clippy reads the MSRV from Cargo.toml's rust-version, so it is not repeated here.
+
+# Product names that are not dictionary words. ".." keeps the built-in list.
+doc-valid-idents = ["Antigravity", "CloudCode", "SNI", "Win32", ".."]
+
+# Complexity thresholds. Lower them only after the current hits are fixed.
+cognitive-complexity-threshold = 15
+excessive-nesting-threshold = 5
+type-complexity-threshold = 150
+
+# Restriction lints are for production code. Tests may unwrap, panic and index fixtures.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+
+# Environment mutation is unsafe in a multi-threaded process since Rust 2024.
+disallowed-methods = [
+  { path = "std::env::set_var", reason = "Unsafe in a multi-threaded process since Rust 2024" },
+  { path = "std::env::remove_var", reason = "Unsafe in a multi-threaded process since Rust 2024" },
+]
+
+# Deterministic output is a product requirement: route tables must not depend on a random
+# hasher. Use BTreeMap, or an explicit hasher at a measured hot spot.
+disallowed-types = [
+  { path = "std::collections::HashMap", reason = "Use BTreeMap for deterministic output, or an explicit hasher" },
+]

@@ -2,7 +2,7 @@
 # chai installer: macOS / Linux
 set -eu
 
-REPO="${CHAI_REPO:-chipato/chai}"
+REPO="${CHAI_REPO:-XopoIII/chai}"
 INSTALL_DIR="${CHAI_INSTALL_DIR:-$HOME/.local/bin}"
 
 os="$(uname -s | tr '[:upper:]' '[:lower:]')"

@@ -2,10 +2,14 @@
 name = "chai"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.85"
-description = "One command to run Antigravity CLI through a session-only egress proxy"
+rust-version = "1.100"
+description = "Run Antigravity CLI through a session-only egress proxy"
 license = "MIT"
-authors = ["chipato"]
+authors = ["chai contributors"]
+repository = "https://github.com/XopoIII/chai"
+readme = "README.md"
+keywords = ["antigravity", "cli", "proxy", "region-lock", "no-vpn"]
+categories = ["command-line-utilities", "development-tools"]
 
 [[bin]]
 name = "chai"
@@ -17,3 +21,60 @@ lto = true
 codegen-units = 1
 strip = true
 panic = "abort"
+
+# Lints for the whole crate.
+#
+# 1. Error on all lints by default, then make clippy pedantic lints just warn.
+# 2. Selectively allow lints that do not pay for themselves.
+# 3. Suppressions must use `#[expect(..., reason = "...")]`, so a stale one warns.
+[lints.rust]
+unsafe_code = "deny"
+trivial_casts = "warn"
+trivial_numeric_casts = "warn"
+unused_qualifications = "warn"
+unreachable_pub = "warn"
+missing_debug_implementations = "warn"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "deny", priority = -3 }
+cargo = { level = "warn", priority = -2 }
+pedantic = { level = "warn", priority = -1 }
+
+allow_attributes = { level = "warn", priority = 0 }
+allow_attributes_without_reason = { level = "warn", priority = 0 }
+
+cognitive_complexity = { level = "warn", priority = 0 }
+dbg_macro = { level = "deny", priority = 0 }
+todo = { level = "deny", priority = 0 }
+unimplemented = { level = "deny", priority = 0 }
+unreachable = { level = "deny", priority = 0 }
+float_cmp = { level = "deny", priority = 0 }
+lossy_float_literal = { level = "warn", priority = 0 }
+str_to_string = { level = "warn", priority = 0 }
+clone_on_ref_ptr = { level = "warn", priority = 0 }
+get_unwrap = { level = "deny", priority = 0 }
+large_stack_frames = { level = "warn", priority = 0 }
+unwrap_used = { level = "deny", priority = 0 }
+expect_used = { level = "deny", priority = 0 }
+panic = { level = "deny", priority = 0 }
+panic_in_result_fn = { level = "deny", priority = 0 }
+
+cast_lossless = { level = "allow", priority = 1 }
+cast_possible_truncation = { level = "allow", priority = 1 }
+cast_possible_wrap = { level = "allow", priority = 1 }
+cast_precision_loss = { level = "allow", priority = 1 }
+cast_sign_loss = { level = "allow", priority = 1 }
+
+missing_errors_doc = { level = "allow", priority = 1 }
+missing_panics_doc = { level = "allow", priority = 1 }
+must_use_candidate = { level = "allow", priority = 1 }
+module_inception = { level = "allow", priority = 1 }
+module_name_repetitions = { level = "allow", priority = 1 }
+multiple_crate_versions = { level = "allow", priority = 1 }
+needless_pass_by_value = { level = "allow", priority = 1 }
+similar_names = { level = "allow", priority = 1 }
+unnecessary_wraps = { level = "allow", priority = 1 }
+unnested_or_patterns = { level = "allow", priority = 1 }
+unreadable_literal = { level = "allow", priority = 1 }
+wildcard_imports = { level = "allow", priority = 1 }

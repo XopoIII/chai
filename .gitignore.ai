@@ -1,0 +1,47 @@
+# AI assistant files and agent instructions.
+#
+# These are working notes that must never land in the repository. Keep this list in sync
+# with the AI block in .gitignore. Install it into .git/info/exclude with:
+#
+#   sh scripts/install-ai-excludes.sh
+#
+# The script also supports a global exclude file:
+#
+#   sh scripts/install-ai-excludes.sh --global
+
+AGENTS.md
+CLAUDE.md
+CLAUDE.local.md
+GEMINI.md
+QWEN.md
+.cursor/
+.cursorrules
+.claude/
+.claude-plugin/
+.opencode/
+.gemini/
+.codex/
+.aider*
+.continue/
+.specstory/
+.windsurf/
+.windsurfrules
+.kiro/
+.roo/
+.junie/
+.trae/
+.qwen/
+.iflow/
+.amazonq/
+.sourcegraph/
+.zed/
+.mcp.json
+.copilot/
+.github/copilot-instructions.md
+.github/instructions/
+.github/prompts/
+.github/agents/
+llms.txt
+llms-full.txt
+*.instructions.md
+*.prompt.md

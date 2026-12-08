@@ -1,0 +1,94 @@
+//! Command-line parsing and help text.
+
+/// Top-level command selected by the first argument.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum Command {
+    #[default]
+    Run,
+    Doctor,
+    Revert,
+    Proxy,
+    Version,
+    Help,
+}
+
+/// Parsed command-line arguments.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each flag mirrors one CLI switch"
+)]
+#[derive(Debug, Default)]
+pub(crate) struct Args {
+    pub(crate) command: Command,
+    pub(crate) passthrough: Vec<String>,
+    pub(crate) relay: Option<String>,
+    pub(crate) no_proxy: bool,
+    pub(crate) plain: bool,
+    pub(crate) json: bool,
+    pub(crate) verbose: bool,
+}
+
+/// Parses `std::env::args`, treating unknown arguments as `agy` arguments.
+pub(crate) fn parse_args() -> Result<Args, String> {
+    let mut args = Args::default();
+    let raw: Vec<String> = std::env::args().skip(1).collect();
+    let mut index = 0;
+    while index < raw.len() {
+        let value = raw[index].clone();
+        match value.as_str() {
+            "--" => {
+                args.passthrough = raw[index + 1..].to_vec();
+                break;
+            }
+            "doctor" => args.command = Command::Doctor,
+            "revert" | "restore" => args.command = Command::Revert,
+            "proxy" => args.command = Command::Proxy,
+            "version" | "--version" | "-V" => args.command = Command::Version,
+            "help" | "--help" | "-h" => args.command = Command::Help,
+            "--no-proxy" => args.no_proxy = true,
+            "--plain" | "--no-color" => args.plain = true,
+            "--json" => args.json = true,
+            "--verbose" | "-v" => args.verbose = true,
+            "--relay" => {
+                index += 1;
+                match raw.get(index) {
+                    Some(relay) => args.relay = Some(relay.clone()),
+                    None => return Err("--relay requires a value".to_owned()),
+                }
+            }
+            other if other.starts_with("--relay=") => {
+                args.relay = Some(other["--relay=".len()..].to_owned());
+            }
+            _ => args.passthrough.push(value),
+        }
+        index += 1;
+    }
+    Ok(args)
+}
+
+/// Prints the help screen.
+pub(crate) fn print_help() {
+    println!(
+        r#"chai {}
+
+One command: check the environment, proxy only Antigravity traffic, run agy.
+
+Usage:
+  chai                     start an agy session through the proxy
+  chai -- <agy args>       pass arguments to agy (for example -p "...")
+  chai doctor [--json]     check the environment without changing anything
+  chai revert              restore files recorded in the journal
+  chai proxy               run only the proxy (for debugging)
+  chai version             print the version
+  chai help                print this help
+
+Flags:
+  --relay <ip>    use a specific relay address
+  --no-proxy      run agy without the proxy
+  --plain         disable colours and symbols
+  --verbose       print route details
+
+Config: ~/.config/chai/config.conf"#,
+        env!("CARGO_PKG_VERSION")
+    );
+}

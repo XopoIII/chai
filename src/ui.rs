@@ -1,13 +1,17 @@
+//! Terminal styling: colours, symbols and plain-mode output.
+
 use std::io::{self, IsTerminal};
 
-#[derive(Clone, Copy)]
-pub struct Style {
+/// Output style chosen from the terminal and the environment.
+#[derive(Debug, Clone)]
+pub(crate) struct Style {
     color: bool,
     ascii: bool,
 }
 
 impl Style {
-    pub fn detect(force_plain: bool) -> Self {
+    /// Detects whether colour and Unicode symbols may be used.
+    pub(crate) fn detect(force_plain: bool) -> Self {
         let no_color = std::env::var_os("NO_COLOR").is_some();
         let tty = io::stdout().is_terminal();
         let base = tty && !no_color && !force_plain;
@@ -21,31 +25,31 @@ impl Style {
         }
     }
 
-    fn paint(&self, code: &str, s: &str) -> String {
+    fn paint(&self, code: &str, text: &str) -> String {
         if self.color {
-            format!("\x1b[{}m{}\x1b[0m", code, s)
+            format!("\x1b[{code}m{text}\x1b[0m")
         } else {
-            s.to_string()
+            text.to_owned()
         }
     }
 
-    pub fn green(&self, s: &str) -> String {
-        self.paint("32", s)
+    pub(crate) fn green(&self, text: &str) -> String {
+        self.paint("32", text)
     }
-    pub fn red(&self, s: &str) -> String {
-        self.paint("31", s)
+    pub(crate) fn red(&self, text: &str) -> String {
+        self.paint("31", text)
     }
-    pub fn yellow(&self, s: &str) -> String {
-        self.paint("33", s)
+    pub(crate) fn yellow(&self, text: &str) -> String {
+        self.paint("33", text)
     }
-    pub fn dim(&self, s: &str) -> String {
-        self.paint("2", s)
+    pub(crate) fn dim(&self, text: &str) -> String {
+        self.paint("2", text)
     }
-    pub fn bold(&self, s: &str) -> String {
-        self.paint("1", s)
+    pub(crate) fn bold(&self, text: &str) -> String {
+        self.paint("1", text)
     }
-    pub fn cyan(&self, s: &str) -> String {
-        self.paint("36", s)
+    pub(crate) fn cyan(&self, text: &str) -> String {
+        self.paint("36", text)
     }
 
     fn icon(&self, kind: char) -> &'static str {
@@ -78,32 +82,33 @@ impl Style {
         let detail = match kind {
             '!' => self.yellow(detail),
             'x' => self.red(detail),
-            _ => detail.to_string(),
+            _ => detail.to_owned(),
         };
-        let name = format!("{:<22}", name);
+        let name = format!("{name:<22}");
         println!("  {} {} {}", icon, self.bold(&name), detail);
     }
 
-    pub fn ok(&self, name: &str, detail: &str) {
+    pub(crate) fn ok(&self, name: &str, detail: &str) {
         self.row('o', name, detail);
     }
-    pub fn warn(&self, name: &str, detail: &str) {
+    pub(crate) fn warn(&self, name: &str, detail: &str) {
         self.row('!', name, detail);
     }
-    pub fn err(&self, name: &str, detail: &str) {
+    pub(crate) fn err(&self, name: &str, detail: &str) {
         self.row('x', name, detail);
     }
-    pub fn info(&self, name: &str, detail: &str) {
+    pub(crate) fn info(&self, name: &str, detail: &str) {
         self.row('i', name, detail);
     }
-    pub fn hint(&self, text: &str) {
+
+    pub(crate) fn hint(&self, text: &str) {
         println!("  {} {}", self.dim("→"), self.dim(text));
     }
 
-    pub fn banner(&self, subtitle: &str) {
+    pub(crate) fn banner(&self, subtitle: &str) {
         let title = format!("chai {}", env!("CARGO_PKG_VERSION"));
         if self.ascii {
-            println!("== {} == {}", title, subtitle);
+            println!("== {title} == {subtitle}");
             return;
         }
         println!();
@@ -120,8 +125,9 @@ impl Style {
     }
 }
 
-/// Включает ANSI/VT-режим в классической консоли Windows 10/11.
+/// Enables ANSI/VT processing in the classic Windows 10/11 console.
 #[cfg(windows)]
+#[expect(unsafe_code, reason = "Win32 console mode requires raw FFI calls")]
 fn enable_vt() -> bool {
     #[link(name = "kernel32")]
     unsafe extern "system" {

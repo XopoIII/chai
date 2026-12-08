@@ -1,35 +1,34 @@
-# chai — план работ
+# chai plan
 
-Краткая версия. Полный план: `~/.opencode/plan/agx-plan.md` (актуальное имя — chai).
+## Principle
 
-## Принцип
+One foreground command: preflight, proxy, `agy`, cleanup. No services, no system edits, no
+leftovers. The product is trustworthy because it is reversible and observable.
 
-Одна команда, foreground-only супервизор: preflight → прокси → `agy` → очистка.
-Никаких фоновых служб, правок системы и «навсегда».
+## Shipped in 0.1
 
-## Сделано (v0.1)
+- Rust, edition 2024, latest stable toolchain, zero external crates.
+- `chai` runs preflight, relay selection, loopback CONNECT proxy and `agy`.
+- `chai doctor` and `--json` for read-only diagnostics.
+- `chai revert` for journal-based restoration.
+- `chai proxy` for isolated proxy debugging.
+- Colours, symbols, `--plain`, `NO_COLOR`, ANSI on Windows.
+- Install scripts for Unix and Windows; CI matrix on three operating systems.
+- Strict gates: clippy pedantic, rustfmt, cargo-deny, cargo-machete, file-size, English-only.
 
-- Rust без внешних зависимостей, edition 2024, latest stable toolchain.
-- `chai` — preflight, выбор живого релея, CONNECT-прокси, запуск `agy`.
-- `chai doctor` / `--json` — диагностика без изменений.
-- `chai revert` — восстановление по журналу.
-- `chai proxy` — отдельный режим прокси для отладки.
-- Красивый вывод: цвета, статусы, `--plain`, `NO_COLOR`, ANSI на Windows.
-- Установщики `install.sh` / `install.ps1`, CI-матрица на 3 ОС.
+## Next
 
-## Дальше
+1. Relay discovery through public unblock DNS (DoH), with health checks and rotation.
+2. Optional `agy` patch manager: backup, idempotent apply, `--ephemeral`, revert.
+3. Re-check and re-patch after `agy` self-updates.
+4. Failure handling when a relay dies mid-session (retry and re-route).
+5. Provider profiles: `chai claude`, `chai codex`, and others sharing the egress layer.
+6. Releases: Homebrew tap, Scoop, winget; binary signing.
 
-1. **Автоподбор релеев через unblock-DNS** (DoH) с health-check и ротацией.
-2. **Патч-менеджер `agy`** (опционально): бэкап, идемпотентность, `--ephemeral`.
-3. **Проверка после самообновления `agy`** и автоповтор патча.
-4. **Устойчивость**: failover при падении релея в середине сессии.
-5. **Профили провайдеров**: `chai claude`, `chai codex`, ... с общим egress.
-6. **Релизы**: Homebrew tap, Scoop, winget; подпись бинарников.
+## Definition of done
 
-## Критерии готовности
-
-- `chai` запускает `agy`, модель отвечает.
-- После выхода нет процессов и изменённых системных файлов.
-- `kill -9` + повторный запуск восстанавливает состояние.
-- `doctor` объясняет причину ошибки словами.
-- Установка одной командой на macOS, Linux, Windows.
+- `chai` starts `agy` and the model answers.
+- After exit there are no processes and no changed system files.
+- `kill -9` followed by a restart restores state.
+- `doctor` explains failures in plain language.
+- One-command install on macOS, Linux and Windows.

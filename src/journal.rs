@@ -1,18 +1,23 @@
+//! Journal of changed files, used by `chai revert`.
+
+use std::fmt::Write as _;
 use std::path::PathBuf;
 
 use crate::config;
 
-#[derive(Clone)]
-pub struct Entry {
-    pub original: PathBuf,
-    pub backup: PathBuf,
+/// One recorded file change.
+#[derive(Debug, Clone)]
+pub(crate) struct Entry {
+    pub(crate) original: PathBuf,
+    pub(crate) backup: PathBuf,
 }
 
 fn journal_path() -> PathBuf {
     config::data_dir().join("journal.tsv")
 }
 
-pub fn load() -> Vec<Entry> {
+/// Loads journal entries from disk.
+pub(crate) fn load() -> Vec<Entry> {
     let Ok(text) = std::fs::read_to_string(journal_path()) else {
         return Vec::new();
     };
@@ -32,40 +37,44 @@ pub fn load() -> Vec<Entry> {
     entries
 }
 
-pub fn save(entries: &[Entry]) -> std::io::Result<()> {
+/// Writes journal entries atomically.
+pub(crate) fn save(entries: &[Entry]) -> std::io::Result<()> {
     std::fs::create_dir_all(config::data_dir())?;
     let path = journal_path();
-    let tmp = path.with_extension("tsv.tmp");
+    let temporary = path.with_extension("tsv.tmp");
     let mut text = String::new();
-    for e in entries {
-        text.push_str(&format!(
-            "{}\t{}\n",
-            e.original.display(),
-            e.backup.display()
-        ));
+    for entry in entries {
+        let _ = writeln!(
+            text,
+            "{}\t{}",
+            entry.original.display(),
+            entry.backup.display()
+        );
     }
-    std::fs::write(&tmp, text)?;
-    std::fs::rename(&tmp, &path)?;
+    std::fs::write(&temporary, text)?;
+    std::fs::rename(&temporary, &path)?;
     Ok(())
 }
 
-pub fn is_dirty() -> bool {
+/// Returns true when the journal still has entries.
+pub(crate) fn is_dirty() -> bool {
     !load().is_empty()
 }
 
-pub fn restore_all() -> std::io::Result<Vec<String>> {
+/// Restores every recorded file and clears the journal.
+pub(crate) fn restore_all() -> std::io::Result<Vec<String>> {
     let entries = load();
     let mut restored = Vec::new();
-    let mut left = Vec::new();
-    for e in entries {
-        if e.backup.exists() {
-            std::fs::copy(&e.backup, &e.original)?;
-            let _ = std::fs::remove_file(&e.backup);
-            restored.push(e.original.display().to_string());
+    let mut remaining = Vec::new();
+    for entry in entries {
+        if entry.backup.exists() {
+            std::fs::copy(&entry.backup, &entry.original)?;
+            let _ = std::fs::remove_file(&entry.backup);
+            restored.push(entry.original.display().to_string());
         } else {
-            left.push(e);
+            remaining.push(entry);
         }
     }
-    save(&left)?;
+    save(&remaining)?;
     Ok(restored)
 }

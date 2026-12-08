@@ -1,0 +1,114 @@
+//! `chai doctor`: read-only environment diagnostics.
+
+use std::process::ExitCode;
+
+use crate::checks::{self, Check};
+use crate::config::Config;
+use crate::journal;
+use crate::provider;
+use crate::ui::Style;
+use crate::{egress, egress::RelayCheck};
+
+/// Runs the diagnostics and never changes the system.
+pub(crate) fn run(style: &Style, args: &crate::cli::Args) -> ExitCode {
+    let config = Config::load();
+    if !args.json {
+        style.banner("environment check");
+    }
+    let mut checks = Vec::new();
+
+    checks.push(match provider::detect_agy() {
+        Ok(agy) => Check {
+            name: "agy".to_owned(),
+            ok: true,
+            detail: format!(
+                "v{} · {:.0} MB · {}",
+                agy.version,
+                agy.size as f64 / 1_000_000.0,
+                agy.path.display()
+            ),
+        },
+        Err(error) => Check {
+            name: "agy".to_owned(),
+            ok: false,
+            detail: error,
+        },
+    });
+
+    let has_curl = provider::has_cmd("curl");
+    checks.push(Check {
+        name: "curl".to_owned(),
+        ok: has_curl,
+        detail: if has_curl {
+            "found".to_owned()
+        } else {
+            "missing; relay checks are unavailable".to_owned()
+        },
+    });
+
+    checks.push(Check {
+        name: "config".to_owned(),
+        ok: true,
+        detail: crate::config::config_path().display().to_string(),
+    });
+
+    checks.push(Check {
+        name: "CLOUD_CODE_URL".to_owned(),
+        ok: true,
+        detail: std::env::var("CLOUD_CODE_URL").unwrap_or_else(|_| {
+            config
+                .cloud_code_url
+                .clone()
+                .unwrap_or_else(|| "unset".to_owned())
+        }),
+    });
+
+    let host = config
+        .hosts
+        .first()
+        .cloned()
+        .unwrap_or_else(|| "daily-cloudcode-pa.googleapis.com".to_owned());
+
+    if has_curl {
+        let relays: Vec<RelayCheck> = config
+            .relays
+            .iter()
+            .map(|relay| egress::probe(relay, &host, config.timeout))
+            .collect();
+        for check in relays {
+            checks.push(Check {
+                name: format!("relay {}", check.ip),
+                ok: check.ok,
+                detail: if check.ok {
+                    format!("TLS ok · HTTP {} · {} ms", check.code, check.latency_ms)
+                } else {
+                    check
+                        .error
+                        .unwrap_or_else(|| format!("HTTP {}", check.code))
+                },
+            });
+        }
+    }
+
+    checks.push(Check {
+        name: "journal".to_owned(),
+        ok: true,
+        detail: if journal::is_dirty() {
+            "unfinished changes found; run `chai revert`".to_owned()
+        } else {
+            "clean".to_owned()
+        },
+    });
+
+    checks::render(style, args.json, &checks);
+    let failed = checks.iter().any(|check| !check.ok);
+    if !args.json && !failed {
+        println!();
+        style.hint("everything is ready: run `chai` with no arguments");
+    }
+    if failed {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    }
+}

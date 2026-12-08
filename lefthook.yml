@@ -1,0 +1,49 @@
+# Git hooks. Install once with `lefthook install`.
+#
+# These are the same gates CI runs; running them here means a red build is found before the
+# push rather than after it. The tree is at zero: keep it there.
+#
+# Optional tools are skipped with an explicit message when they are not installed locally;
+# CI always installs and runs them.
+pre-commit:
+  parallel: true
+  commands:
+    rustfmt:
+      glob: "*.rs"
+      run: cargo fmt --all -- --check
+
+    clippy:
+      glob: "*.{rs,toml}"
+      run: cargo clippy --all-targets --locked -- -D warnings
+
+    file-size:
+      glob: "*.rs"
+      run: sh scripts/check-file-size.sh {staged_files}
+
+    english-only:
+      run: sh scripts/check-english.sh {staged_files}
+
+    taplo:
+      glob: "*.toml"
+      run: sh -c 'command -v taplo >/dev/null 2>&1 && taplo fmt --check || echo "taplo not installed, skipped"'
+
+    actionlint:
+      glob: ".github/workflows/*.{yml,yaml}"
+      run: sh -c 'command -v actionlint >/dev/null 2>&1 && actionlint || echo "actionlint not installed, skipped"'
+
+    shellcheck:
+      glob: "*.sh"
+      run: sh -c 'command -v shellcheck >/dev/null 2>&1 && shellcheck "$@" || echo "shellcheck not installed, skipped"' _ {staged_files}
+
+    cargo-deny:
+      glob: "{Cargo.lock,deny.toml,*Cargo.toml}"
+      run: sh -c 'command -v cargo-deny >/dev/null 2>&1 && cargo deny check || echo "cargo-deny not installed, skipped"'
+
+    cargo-machete:
+      glob: "{Cargo.lock,*Cargo.toml}"
+      run: sh -c 'command -v cargo-machete >/dev/null 2>&1 && cargo machete || echo "cargo-machete not installed, skipped"'
+
+pre-push:
+  commands:
+    tests:
+      run: sh -c 'command -v cargo-nextest >/dev/null 2>&1 && cargo nextest run --locked || cargo test --locked'

@@ -1,0 +1,6 @@
+* text=auto
+
+# Ensure Rust and shell sources use LF everywhere.
+*.rs   eol=lf
+*.sh   eol=lf
+*.toml eol=lf

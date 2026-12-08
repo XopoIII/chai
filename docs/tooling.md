@@ -1,0 +1,97 @@
+# Tooling
+
+Strict settings for the languages this project uses or may add. The principle: the
+toolchain is always current, the tree is at zero findings, and every suppression carries a
+reason.
+
+## Rust
+
+- Latest stable, pinned through `rust-toolchain.toml` (`channel = "stable"`).
+- Edition 2024.
+- Zero external crates by default; a new dependency must remove more code than it adds and
+  pass `cargo deny`.
+- Lints live in `Cargo.toml` (`[lints.rust]`, `[lints.clippy]`): clippy `all = deny`,
+  `pedantic = warn`, and restriction lints for `unwrap`, `expect`, `panic`, `dbg!`, `todo`,
+  `unimplemented`, `float_cmp`, `get_unwrap`.
+- `rustfmt.toml`: edition 2024, `max_width = 100`, LF.
+- `clippy.toml`: complexity thresholds, `BTreeMap` instead of `HashMap` for deterministic
+  output, no `std::env::set_var` or `remove_var`.
+- `deny.toml`: advisories, licenses, sources; unknown registries and git sources rejected.
+- `cargo machete` for unused dependencies.
+- Files are capped at 500 lines (`scripts/check-file-size.sh`).
+- Gaps that CI fills:
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked
+cargo deny check
+cargo machete
+```
+
+## Go (if a Go tool is added)
+
+- **Latest Go release, currently 1.27.4.** The `go` directive in `go.mod` matches it.
+- Formatting and imports: `gofumpt` and `goimports`, grouped by `gci`.
+- Static analysis: `staticcheck`, `go vet` with `shadow`, `govulncheck`.
+- Linting: `golangci-lint` v2 with a strict baseline:
+
+```yaml
+version: "2"
+run:
+  timeout: 5m
+linters:
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+    - bodyclose
+    - copyloopvar
+    - errorlint
+    - exhaustive
+    - gci
+    - gofumpt
+    - gosec
+    - misspell
+    - musttag
+    - nilerr
+    - noctx
+    - prealloc
+    - revive
+    - rowserrcheck
+    - sqlclosecheck
+    - usestdlibvars
+    - wastedassign
+  settings:
+    govet:
+      enable-all: true
+      disable:
+        - fieldalignment
+    revive:
+      rules:
+        - name: exported
+        - name: package-comments
+  exclusions:
+    generated: strict
+formatters:
+  enable:
+    - gofumpt
+    - gci
+```
+
+- Commands:
+
+```sh
+gofumpt -w .
+go vet ./...
+staticcheck ./...
+govulncheck ./...
+go test -race -shuffle=on -cover ./...
+golangci-lint run
+```
+
+- Tools are declared with the `tool` directive in `go.mod` (Go 1.24+) so versions travel
+  with the module.

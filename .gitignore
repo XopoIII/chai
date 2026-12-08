@@ -1,2 +1,44 @@
+# Build output
 /target
 .DS_Store
+*.log
+
+# AI assistants and agent instructions are working notes, never part of the project.
+# The same patterns live in .gitignore.ai and can be installed into the local exclude
+# file with scripts/install-ai-excludes.sh.
+AGENTS.md
+CLAUDE.md
+CLAUDE.local.md
+GEMINI.md
+QWEN.md
+.cursor/
+.cursorrules
+.claude/
+.claude-plugin/
+.opencode/
+.gemini/
+.codex/
+.aider*
+.continue/
+.specstory/
+.windsurf/
+.windsurfrules
+.kiro/
+.roo/
+.junie/
+.trae/
+.qwen/
+.iflow/
+.amazonq/
+.sourcegraph/
+.zed/
+.mcp.json
+.copilot/
+.github/copilot-instructions.md
+.github/instructions/
+.github/prompts/
+.github/agents/
+llms.txt
+llms-full.txt
+*.instructions.md
+*.prompt.md

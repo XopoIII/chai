@@ -1,7 +1,7 @@
 # chai installer: Windows
 $ErrorActionPreference = "Stop"
 
-$repo = if ($env:CHAI_REPO) { $env:CHAI_REPO } else { "chipato/chai" }
+$repo = if ($env:CHAI_REPO) { $env:CHAI_REPO } else { "XopoIII/chai" }
 $installDir = if ($env:CHAI_INSTALL_DIR) { $env:CHAI_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA "chai\bin" }
 
 $arch = switch ($env:PROCESSOR_ARCHITECTURE) {

@@ -1,67 +1,85 @@
 # chai
 
-Одна команда для запуска Google Antigravity CLI (`agy`) без системного VPN,
-без правок `/etc/hosts`, `/etc/resolver` и `~/.zshenv`. macOS, Linux, Windows.
+One command that runs Google Antigravity CLI (`agy`) through a session-only egress proxy.
 
-`chai` поднимает локальный HTTP CONNECT-прокси как дочерний процесс, гонит через
-него только хосты модели и запускает `agy` в том же терминале. Вышел из `agy` —
-прокси исчез. Никаких демонов, LaunchAgent и systemd-юнитов.
+No system VPN. No edits to `/etc/hosts`, `/etc/resolver` or `~/.zshenv`. No background
+service. `chai` starts a loopback proxy, points only the `agy` child process at it, stays in
+the foreground, and disappears when the session ends.
 
-## Установка
+macOS, Linux and Windows.
 
-macOS / Linux:
+## Why
 
-```bash
-curl -fsSL https://github.com/chipato/chai/releases/latest/download/install.sh | sh
+Antigravity checks the client region and the server checks the IP. Existing tools either
+rewrite system DNS and leave a daemon behind, or patch the binary and break on the next
+update. `chai` avoids both: it changes nothing outside its own process tree, and the relay
+choice lives only as long as the terminal.
+
+## How it works
+
+```
+chai
+  preflight: agy, curl, config, journal
+  pick a live relay (TLS check through curl --resolve)
+  loopback CONNECT proxy on 127.0.0.1:<port>
+      daily-cloudcode-pa.googleapis.com -> relay
+      aicode.googleapis.com             -> relay
+      generativelanguage.googleapis.com -> relay
+      every other host                  -> direct
+  environment for agy: HTTP(S)_PROXY, ALL_PROXY, NO_PROXY, CLOUD_CODE_URL
+  agy in the same terminal
+  exit: proxy stopped
+```
+
+TLS is never terminated. The client performs its own handshake with the real hostname and
+`chai` only picks the TCP address, so certificates are not replaced and the relay sees
+ciphertext.
+
+## Requirements
+
+- `agy` in `PATH` (Antigravity CLI).
+- `curl` in `PATH` (used for relay health checks; present on macOS, most Linux systems and
+  Windows 10+).
+- Rust 1.100+ to build from source; no runtime dependency beyond the two above.
+
+## Install
+
+From a release:
+
+```sh
+curl -fsSL https://github.com/XopoIII/chai/releases/latest/download/install.sh | sh
 ```
 
 Windows (PowerShell):
 
 ```powershell
-irm https://github.com/chipato/chai/releases/latest/download/install.ps1 | iex
+irm https://github.com/XopoIII/chai/releases/latest/download/install.ps1 | iex
 ```
 
-Из исходников (нужен Rust):
+From source:
 
-```bash
-git clone <repo> && cd chai
-cargo build --release
+```sh
+git clone https://github.com/XopoIII/chai
+cd chai
+cargo build --release --locked
 ./target/release/chai --version
 ```
 
-## Использование
+## Usage
 
-```bash
-chai                      # проверка + прокси + agy
-chai -- -p "привет"       # передать аргументы в agy
+```sh
+chai                      # check, start the proxy, run agy
+chai -- -p "hello"        # pass arguments to agy
 chai -- --model gemini-4-neon-low
-chai doctor               # только проверки, ничего не меняет
+chai doctor               # read-only diagnostics
 chai doctor --json
-chai revert               # откатить изменения по журналу
+chai revert               # restore files recorded in the journal
+chai proxy                # run only the proxy (debugging)
 ```
 
-## Как это работает
+## Configuration
 
-```
-chai
- ├─ preflight: agy, curl, конфиг, журнал
- ├─ выбор живого релея (TLS-проверка через curl --resolve)
- ├─ локальный CONNECT-прокси 127.0.0.1:<port>
- │    ├─ daily-cloudcode-pa.googleapis.com → релей
- │    ├─ aicode.googleapis.com             → релей
- │    ├─ generativelanguage.googleapis.com → релей
- │    └─ остальные хосты                  → напрямую
- ├─ env для agy: HTTP(S)_PROXY, ALL_PROXY, NO_PROXY, CLOUD_CODE_URL
- ├─ agy (тот же терминал)
- └─ выход → прокси остановлен
-```
-
-TLS не расшифровывается: клиент делает handshake с настоящим hostname, `chai`
-выбирает только IP. Сертификаты не подменяются.
-
-## Конфиг
-
-`~/.config/chai/config.conf` (на Windows — `%USERPROFILE%\.config\chai\config.conf`):
+`~/.config/chai/config.conf` (Windows: `%APPDATA%\chai\config.conf`):
 
 ```ini
 relay = 45.131.64.204
@@ -70,25 +88,44 @@ cloud_code_url = https://daily-cloudcode-pa.googleapis.com
 timeout = 12
 ```
 
-Можно указать несколько релеев через запятую — выбирается самый быстрый живой.
+Several relays may be comma-separated. The fastest healthy one is used first; if a relay
+dies mid-session, the proxy tries the next one.
 
-## Безопасность и обратимость
+## Safety
 
-- системные файлы не изменяются;
-- `CLOUD_CODE_URL` в оболочке не перезаписывается (используется только для дочернего процесса, если не задан);
-- журнал изменений — `~/.local/share/chai/journal.tsv`;
-- `chai revert` восстанавливает всё по журналу;
-- пароли и токены не читаются и не сохраняются.
+- system files are not changed;
+- `CLOUD_CODE_URL` in the shell is not rewritten; it is set only for the child process when
+  the shell does not define it;
+- the change journal lives in `~/.local/share/chai/journal.tsv`;
+- `chai revert` restores every recorded file;
+- passwords and tokens are never read or stored.
 
-## Политика версий
+## Version policy
 
-- Язык: **Rust, последний stable**, зафиксирован через `rust-toolchain.toml`;
-- edition: **2024** (актуальный);
-- внешние библиотеки: **нет вообще** — только стандартная библиотека, поэтому
-  обновлять нечего и нечему устаревать;
-- CI гоняет сборку и тесты на Ubuntu, macOS и Windows (`ci.yml`);
-- релизы собираются под darwin arm64/x86_64, linux x86_64/arm64, windows x86_64.
+- Rust is the **latest stable**, pinned through `rust-toolchain.toml`.
+- Rust **edition 2024**.
+- **Zero external crates**: only the standard library, so there is nothing to age out.
+- If a Go tool is ever added, it targets the **latest Go release, currently 1.27.4**; see
+  `docs/tooling.md`.
+- CI builds and tests on Ubuntu, macOS and Windows.
 
-## Лицензия
+## Development gates
 
-MIT.
+The tree stays at zero warnings.
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked
+cargo deny check
+cargo machete
+sh scripts/check-file-size.sh
+sh scripts/check-english.sh
+```
+
+Git hooks: `lefthook install`. AI assistant files and agent instructions are excluded from
+the repository; see `.gitignore.ai` and `scripts/install-ai-excludes.sh`.
+
+## License
+
+MIT. See `LICENSE`.
