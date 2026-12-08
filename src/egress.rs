@@ -35,6 +35,8 @@ pub(crate) fn probe(address: &str, host: &str, timeout_secs: u64) -> RelayCheck 
             "%{http_code} %{time_total}",
             "--max-time",
             timeout.as_str(),
+            "--noproxy",
+            "*",
             "--resolve",
             resolve.as_str(),
             url.as_str(),

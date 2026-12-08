@@ -236,6 +236,9 @@ fn start_resolver(
                     plan.skipped.len()
                 ),
             );
+            if !plan.skipped.is_empty() {
+                style.info("direct", &plan.skipped.join(", "));
+            }
             if let Some(first) = report.skipped.first() {
                 style.info("foreign", &format!("{first} belongs to another tool"));
             }

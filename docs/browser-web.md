@@ -49,11 +49,11 @@ ignore when it does not use its own secure DNS.
 
    ```
    ╭── chai web ────────────────────────────────────────────────╮
-   │ ✓ Gemini     18 of 25 domains · 45.131.64.204 · 2036 ms    │
-   │ ✓ Antigravity 2 of 2 domains · 45.131.64.204 · 536 ms      │
-   │ ✓ ChatGPT     9 of 10 domains · 45.131.64.204 · 2658 ms    │
-   │ ! Claude      relay answered HTTP 403 · left direct         │
-   │ · domains     29                                           │
+   │ ✓ Gemini      18 of 24 domains · 45.131.64.204 · 3469 ms   │
+   │ ✓ Antigravity  2 of 2 domains · 45.131.64.204 · 476 ms     │
+   │ ✓ ChatGPT      6 of 6 domains · 45.131.64.204 · 1793 ms    │
+   │ ✓ Claude       5 of 5 domains · 45.131.64.204 · 534 ms     │
+   │ · domains     31                                           │
    ╰────────────────────────────────────────────────────────────╯
    ```
 
@@ -91,8 +91,8 @@ ignore when it does not use its own secure DNS.
 - TLS and HTTP for `gemini.google.com`, `chatgpt.com`, `claude.ai`;
 - DNS relay answers `45.131.64.204` for every routed anchor;
 - `AAAA` for those anchors comes back empty;
-- 29 of 42 domains routed (the relay cannot serve the rest; Claude is left direct because
-  the relay answers `HTTP 403`), no system files changed.
+- 31 of 37 domains routed; the six the relay does not serve (`aiplatform`, `notebooklm`,
+  `ai.studio`) stay direct and answer there, no system files changed.
 
 Applying needs root and is expected to refuse while the reference tool owns
 `/etc/resolver/gemini.google.com`; use `--force` to take over or remove the old rule first.
