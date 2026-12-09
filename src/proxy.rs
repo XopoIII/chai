@@ -21,6 +21,7 @@ pub(crate) struct Proxy {
     pub(crate) port: u16,
     pub(crate) connections: Arc<AtomicU64>,
     running: Arc<AtomicBool>,
+    alive: Arc<AtomicBool>,
     routes: Arc<RwLock<Pins>>,
 }
 
@@ -41,20 +42,31 @@ impl Proxy {
         listener.set_nonblocking(true)?;
 
         let running = Arc::new(AtomicBool::new(true));
+        let alive = Arc::new(AtomicBool::new(true));
         let connections = Arc::new(AtomicU64::new(0));
         let routes = Arc::new(RwLock::new(pins));
 
         let stop = Arc::clone(&running);
         let accepted = Arc::clone(&connections);
         let shared = Arc::clone(&routes);
-        thread::spawn(move || serve(listener, stop, accepted, shared));
+        let living = Arc::clone(&alive);
+        thread::spawn(move || {
+            serve(listener, stop, accepted, shared);
+            living.store(false, Ordering::Relaxed);
+        });
 
         Ok(Proxy {
             port,
             connections,
             running,
+            alive,
             routes,
         })
+    }
+
+    /// Returns false when the accept loop stopped unexpectedly.
+    pub(crate) fn alive(&self) -> bool {
+        self.alive.load(Ordering::Relaxed)
     }
 
     /// Replaces the routing table without dropping the listening socket.
@@ -81,9 +93,11 @@ fn serve(
     accepted: Arc<AtomicU64>,
     routes: Arc<RwLock<Pins>>,
 ) {
+    let mut failures = 0;
     while stop.load(Ordering::Relaxed) {
         match listener.accept() {
             Ok((stream, peer)) => {
+                failures = 0;
                 if !allowed_peer(peer.ip()) {
                     continue;
                 }
@@ -95,7 +109,17 @@ fn serve(
             Err(error) if error.kind() == ErrorKind::WouldBlock => {
                 thread::sleep(Duration::from_millis(20));
             }
-            Err(_) => break,
+            // A signal can interrupt accept; never give up the listening socket
+            // for a transient error.
+            Err(error) if error.kind() == ErrorKind::Interrupted => {}
+            Err(error) => {
+                debug(&format!("accept failed: {error}"));
+                failures += 1;
+                if failures > 20 {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(50));
+            }
         }
     }
 }

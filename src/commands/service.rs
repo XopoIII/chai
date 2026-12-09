@@ -133,6 +133,7 @@ fn daemon(style: &Style, args: &Args) -> ExitCode {
         if signals::stopped() {
             break;
         }
+        ensure_alive(style, &mut proxy, &mut resolver);
         if proxy.is_none() {
             match healthy_pins(&config, &relays) {
                 Some((pins, summary)) => {
@@ -203,6 +204,22 @@ fn healthy_pins(config: &Config, relays: &[String]) -> Option<(Pins, String)> {
         pins.insert(name.to_ascii_lowercase(), ordered.clone());
     }
     Some((pins, ordered.join(", ")))
+}
+
+/// Drops sockets whose worker thread died so the loop recreates them.
+fn ensure_alive(style: &Style, proxy: &mut Option<Proxy>, resolver: &mut Option<DnsRelay>) {
+    if proxy.as_ref().is_some_and(|active| !active.alive()) {
+        style.warn("proxy", "listener stopped; restarting");
+        if let Some(active) = proxy.take() {
+            active.stop();
+        }
+    }
+    if resolver.as_ref().is_some_and(|active| !active.alive()) {
+        style.warn("dns", "relay stopped; restarting");
+        if let Some(active) = resolver.take() {
+            active.stop();
+        }
+    }
 }
 
 /// Daily self-update, or an availability note when it is disabled.

@@ -248,12 +248,18 @@ pub(crate) fn parse_answers(packet: &[u8]) -> Vec<Ipv4Addr> {
 pub(crate) struct DnsRelay {
     pub(crate) port: u16,
     running: Arc<AtomicBool>,
+    alive: Arc<AtomicBool>,
 }
 
 impl DnsRelay {
     /// Asks the relay loop to stop.
     pub(crate) fn stop(&self) {
         self.running.store(false, Ordering::Relaxed);
+    }
+
+    /// Returns false when the relay loop stopped unexpectedly.
+    pub(crate) fn alive(&self) -> bool {
+        self.alive.load(Ordering::Relaxed)
     }
 }
 
@@ -272,12 +278,16 @@ pub(crate) fn start(
     let port = socket.local_addr()?.port();
     socket.set_nonblocking(true)?;
     let running = Arc::new(AtomicBool::new(true));
+    let alive = Arc::new(AtomicBool::new(true));
     let stop = Arc::clone(&running);
+    let living = Arc::clone(&alive);
     thread::spawn(move || {
         let mut buffer = [0u8; 4096];
+        let mut failures = 0;
         while stop.load(Ordering::Relaxed) {
             match socket.recv_from(&mut buffer) {
                 Ok((length, peer)) => {
+                    failures = 0;
                     let packet = &buffer[..length];
                     if let Some(answer) =
                         respond(&rules, packet).or_else(|| forward(upstream, packet))
@@ -288,11 +298,23 @@ pub(crate) fn start(
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
                     thread::sleep(Duration::from_millis(20));
                 }
-                Err(_) => break,
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                Err(_) => {
+                    failures += 1;
+                    if failures > 20 {
+                        break;
+                    }
+                    thread::sleep(Duration::from_millis(50));
+                }
             }
         }
+        living.store(false, Ordering::Relaxed);
     });
-    Ok(DnsRelay { port, running })
+    Ok(DnsRelay {
+        port,
+        running,
+        alive,
+    })
 }
 
 fn respond(rules: &BTreeMap<String, Vec<Ipv4Addr>>, packet: &[u8]) -> Option<Vec<u8>> {
