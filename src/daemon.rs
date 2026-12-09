@@ -15,12 +15,17 @@ use crate::route;
 use crate::service;
 use crate::signals;
 use crate::ui::Style;
+use crate::watch::Watch;
 use crate::web as browser;
 
 const TICK: Duration = Duration::from_secs(1);
 const REFRESH_TICKS: u32 = 300;
+/// How often the routed browser surfaces are probed between plans.
+const WATCH_TICKS: u32 = 30;
 /// Shortest gap between two failure-driven rebuilds.
 const SWITCH_PAUSE: Duration = Duration::from_secs(30);
+/// Shortest gap between two watchdog-driven rebuilds.
+const WATCH_PAUSE: Duration = Duration::from_secs(60);
 
 /// Long-running mode started by the platform service manager.
 pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
@@ -50,6 +55,8 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     let mut ticks: u32 = 0;
     let mut failures = 0;
     let mut switched: Option<Instant> = None;
+    let mut watch = Watch::default();
+    let mut watched: Option<Instant> = None;
 
     loop {
         if signals::stopped() {
@@ -57,12 +64,17 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
         }
         ensure_alive(style, &mut proxy, &mut resolver);
         let switch = switch_due(proxy.as_ref(), &mut failures, &mut switched);
+        let broken = ticks.is_multiple_of(WATCH_TICKS) && watch.broken(config.timeout);
+        let rebuild = switch || watch_due(broken, &mut watched);
+        if rebuild && broken {
+            style.warn("watch", "a routed surface stopped answering; rebuilding");
+        }
         maintain_proxy(
             style,
             &config,
             &relays,
             allow_smart,
-            switch,
+            rebuild,
             &mut proxy,
             &mut routes,
             ticks,
@@ -74,6 +86,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
             planning,
             &mut resolver,
             &mut applied,
+            &mut watch,
         );
         if planning.is_none() {
             planning = schedule_plan(
@@ -83,7 +96,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
                 &relays,
                 resolver.as_ref(),
                 ticks,
-                switch,
+                rebuild,
             );
         }
 
@@ -121,7 +134,7 @@ fn maintain_proxy(
     config: &Config,
     relays: &[String],
     allow_smart: bool,
-    switch: bool,
+    rebuild: bool,
     proxy: &mut Option<Proxy>,
     routes: &mut String,
     ticks: u32,
@@ -137,7 +150,7 @@ fn maintain_proxy(
             None => style.warn("relay", "no relay passed the check; retrying"),
         }
     }
-    if (switch || ticks.is_multiple_of(REFRESH_TICKS))
+    if (rebuild || ticks.is_multiple_of(REFRESH_TICKS))
         && let Some(active) = proxy
         && let Some((pins, summary)) = healthy_pins(config, relays, allow_smart)
     {
@@ -170,6 +183,18 @@ fn switch_due(proxy: Option<&Proxy>, failures: &mut u64, switched: &mut Option<I
     pause
 }
 
+/// True when the watchdog should rebuild now, at most once per pause.
+fn watch_due(broken: bool, last: &mut Option<Instant>) -> bool {
+    if !broken {
+        return false;
+    }
+    let ready = last.is_none_or(|at| at.elapsed() >= WATCH_PAUSE);
+    if ready {
+        *last = Some(Instant::now());
+    }
+    ready
+}
+
 /// Starts a routing check when one is due and the port is free.
 fn schedule_plan(
     style: &Style,
@@ -178,9 +203,9 @@ fn schedule_plan(
     relays: &[String],
     resolver: Option<&DnsRelay>,
     ticks: u32,
-    switch: bool,
+    force: bool,
 ) -> Option<Planning> {
-    if !browser::supported() || !(switch || plan_slot(resolver, ticks)) {
+    if !browser::supported() || !(force || plan_slot(resolver, ticks)) {
         return None;
     }
     if resolver.is_none() && !dns::available(port) {
@@ -319,5 +344,13 @@ mod tests {
         let mut failures = 0;
         let mut switched = None;
         assert!(!switch_due(None, &mut failures, &mut switched));
+    }
+
+    #[test]
+    fn a_broken_surface_rebuilds_at_most_once_per_pause() {
+        let mut last = None;
+        assert!(!watch_due(false, &mut last));
+        assert!(watch_due(true, &mut last));
+        assert!(!watch_due(true, &mut last));
     }
 }

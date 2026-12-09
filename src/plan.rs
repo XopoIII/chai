@@ -239,25 +239,30 @@ fn evaluate(
                 .take(MAX_ADDRESSES)
                 .map(|address| (*address, 0)),
         );
-    } else {
-        for relay in relays {
-            let probe = egress::probe(relay, group.anchor, timeout);
-            if !probe.ok {
-                last_error = probe
-                    .error
-                    .unwrap_or_else(|| format!("HTTP {}", probe.code));
-                continue;
-            }
-            if group.strict && probe.code >= 400 {
-                last_error = format!("relay answered HTTP {}", probe.code);
-                continue;
-            }
-            let Ok(address) = relay.parse::<Ipv4Addr>() else {
-                last_error = format!("relay {relay} is not an IPv4 address");
-                continue;
-            };
-            healthy.push((address, probe.latency_ms));
+    }
+    // The configured relays are the fallback for every group, including the
+    // ones Smart DNS serves: a browser that gets the provider address and a
+    // relay address can fail over on its own, without waiting for a new plan.
+    for relay in relays {
+        if healthy.len() >= MAX_ADDRESSES {
+            break;
         }
+        let probe = egress::probe(relay, group.anchor, timeout);
+        if !probe.ok {
+            last_error = probe
+                .error
+                .unwrap_or_else(|| format!("HTTP {}", probe.code));
+            continue;
+        }
+        if group.strict && probe.code >= 400 {
+            last_error = format!("relay answered HTTP {}", probe.code);
+            continue;
+        }
+        let Ok(address) = relay.parse::<Ipv4Addr>() else {
+            last_error = format!("relay {relay} is not an IPv4 address");
+            continue;
+        };
+        healthy.push((address, probe.latency_ms));
     }
     healthy.sort_by_key(|(_, latency)| *latency);
     healthy.dedup_by_key(|(address, _)| *address);

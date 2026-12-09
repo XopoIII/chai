@@ -134,7 +134,8 @@ agy / browser
   connection, and the same hello is replayed on the next candidate. A relay that fails
   sinks behind the healthy ones, so the next connection starts with the working address.
 - The browser plan and the relay table are rebuilt every five minutes, and sooner when live
-  connections report failures, without dropping the proxy socket or the DNS relay. A plan
+  connections fail or when the watchdog finds a routed surface that stopped answering
+  (checked every half minute), without dropping the proxy socket or the DNS relay. A plan
   that finds nothing is discarded, so a working setup is never replaced by an empty one.
 - A relay that answers and then stalls mid-transfer is reported as throttling, not as a
   missing relay; `chai doctor` and `chai check --matrix` show the bytes received.

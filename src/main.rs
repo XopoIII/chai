@@ -40,6 +40,7 @@ mod signals;
 mod smartdns;
 mod tunnel;
 mod ui;
+mod watch;
 mod web;
 mod wsl;
 

@@ -17,9 +17,9 @@ use crate::web as browser;
 /// Retry period while the DNS relay is not running yet.
 const RETRY_TICKS: u32 = 30;
 
-/// Period between routing checks while the relay is healthy. Kept long so a
-/// normal service cycle stays quiet on the network and the CPU.
-const PLAN_TICKS: u32 = 600;
+/// Period between routing checks while the relay is healthy. The watchdog and
+/// live failures trigger an earlier check, so this only bounds the quiet case.
+const PLAN_TICKS: u32 = 300;
 
 /// A routing check that runs on its own thread.
 pub(crate) struct Planning {
@@ -86,10 +86,11 @@ pub(crate) fn settle_plan(
     job: Option<Planning>,
     resolver: &mut Option<DnsRelay>,
     applied: &mut BTreeSet<String>,
+    watch: &mut crate::watch::Watch,
 ) -> Option<Planning> {
     let job = job?;
     if let Some(fresh) = job.poll() {
-        apply_plan(style, port, fresh, resolver, applied);
+        apply_plan(style, port, fresh, resolver, applied, watch);
         return None;
     }
     if job.expired() {
@@ -116,6 +117,7 @@ fn apply_plan(
     fresh: Plan,
     resolver: &mut Option<DnsRelay>,
     applied: &mut BTreeSet<String>,
+    watch: &mut crate::watch::Watch,
 ) {
     if fresh.rules.is_empty() {
         report_empty(style, &fresh, resolver.is_some());
@@ -138,8 +140,10 @@ fn apply_plan(
         throttled,
         ..
     } = fresh;
+    let watched = crate::watch::targets(&rules);
     if let Some(active) = resolver {
         active.set_rules(rules);
+        watch.set(watched);
         if &domains == applied {
             return;
         }
@@ -163,6 +167,7 @@ fn apply_plan(
         match open_resolver(port, rules) {
             Ok(relay) => {
                 *resolver = Some(relay);
+                watch.set(watched);
                 match browser::apply_lenient(&domains) {
                     Ok(report) => {
                         *applied = domains;
