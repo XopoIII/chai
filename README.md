@@ -82,7 +82,7 @@ cargo build --release --locked
 | `chai run -- <agy args>` | run `agy` through a session proxy, nothing installed |
 | `chai exec <cmd>` | run any command through the same proxy (`claude`, `codex`, ...) |
 | `chai check` | live end-to-end test: `agy models` through the proxy |
-| `chai doctor` | read-only diagnostics, including foreign tools |
+| `chai doctor` | read-only diagnostics: relay, uplink, hosts pins, stale proxy, foreign tools |
 | `chai update [--check]` | install or check the latest release (sha256 verified) |
 | `chai web [--dry-run]` | browser rules for one session; Ctrl-C restores them |
 | `chai revert` | restore files recorded in the journal |
