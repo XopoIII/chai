@@ -3,8 +3,8 @@
 English · [Russian](README.ru.md)
 
 **Free and open source.** A menu, a background service and a session proxy for Google
-Antigravity CLI (`agy`) and the AI websites in a region-locked network. No VPN, no patched
-binaries, no paid tiers.
+Antigravity CLI (`agy`) and the AI websites in a region-locked network. No VPN, no paid
+tiers; TLS stays end to end and certificates are never replaced.
 
 > **Disclaimer.** chai is an independent research and interoperability project. It is not
 > affiliated with, endorsed by or supported by Google, OpenAI, Anthropic, Roblox or anyone
@@ -16,15 +16,19 @@ binaries, no paid tiers.
 
 ## What it does
 
-- `chai` opens a menu: status, run `agy`, updates, service, browser access, uninstall.
+- `chai` opens a grouped menu: status, run `agy`, browser access, service, updates,
+  diagnostics, patch, support, uninstall.
 - `chai install` adds a background service that starts at boot and keeps working after the
   terminal is closed:
   - loopback proxy on `127.0.0.1:8899` for `agy` and any other CLI;
   - on macOS `/etc/resolver`, on Windows NRPT: Gemini, AI Studio, Antigravity, ChatGPT and
     Claude open in a normal browser;
-  - a managed block in `~/.zshenv` so `agy` and other tools use the proxy automatically.
+  - a managed block in `~/.zshenv` so `agy` and other tools use the proxy automatically;
+  - one measurement of the network after the password: protocols, routing plan and the
+    domains that stay direct, so the first install already says what works.
 - `chai uninstall` removes the service, the DNS rules, the shell block, the binary, the
   configuration and the logs.
+- Verified on macOS and on Windows 11 with WSL2 (service, NRPT, firewall, WSL blocks).
 
 TLS is never terminated. The client performs its own handshake with the real hostname; chai
 only decides which TCP address to open, so certificates are not replaced.
@@ -35,19 +39,18 @@ macOS and Linux:
 
 ```sh
 curl -fsSL https://github.com/XopoIII/chai/releases/latest/download/install.sh | sh
-chai install
 ```
 
-Windows (PowerShell; `chai install` asks for administrator rights):
+Windows (PowerShell):
 
 ```powershell
 irm https://github.com/XopoIII/chai/releases/latest/download/install.ps1 | iex
-chai install
 ```
 
-The installer puts `chai` on the user PATH for the window it runs in and for new
-terminals, then offers to run `chai install` for you; answering no leaves the second
-command for later. Every native shell — PowerShell, cmd, Git Bash, MSYS2 and fish —
+Both installers put `chai` on the PATH for the current window and new terminals, then ask
+`Run "chai install" now to start chai at boot?`. Answer yes and there is nothing else to
+type; answer no to run `chai install` later yourself. `chai install` asks for sudo on macOS
+and Linux and for UAC on Windows. Every native shell — PowerShell, cmd, Git Bash, MSYS2 and fish —
 inherits that PATH; inside WSL a `chai` wrapper calls the Windows binary.
 
 On Windows the installer also turns off automatic DNS-over-HTTPS (Windows DNS plus Chrome
@@ -57,11 +60,11 @@ install` or `chai wsl remove` repeats or reverts just the WSL part; `chai uninst
 restores the registry values and removes the firewall rule.
 
 `chai install --dry-run` measures the network and prints what would change without touching
-the system. The real install asks for a password first and only then runs the same
-measurement once: every browser surface on every configured relay over HTTP/1.1, TLS 1.2 and
-TLS 1.3, followed by the panel of what works and which domains stay on the normal resolver.
-The grid is saved for a bug report, so the first install already answers "is my relay good
-enough for these sites".
+the system. The real install asks for a password first and only then runs the measurement
+once: every browser surface on every configured relay over HTTP/1.1, TLS 1.2 and TLS 1.3,
+followed by the panel of what works and which domains stay on the normal resolver. The grid
+is saved for a bug report. If a previous bypass left pinned names in the hosts file or DNS
+rules of its own, the installer shows them and offers to clean them up.
 
 `chai install` asks once whether chai may check for and install updates daily; answer no to
 keep updates manual with `chai update`. After that `chai` opens the menu, and `agy` works in
@@ -92,13 +95,14 @@ cargo build --release --locked
 | `chai exec <cmd>` | run any command through the same proxy (`claude`, `codex`, ...) |
 | `chai check` | live end-to-end test: `agy models` through the proxy |
 | `chai check --matrix` | probe every browser domain on every relay and protocol, save the grid |
-| `chai doctor` | read-only diagnostics: relay, uplink, hosts pins, stale proxy, foreign tools |
+| `chai doctor` | read-only diagnostics: relay, uplink, hosts pins, stale proxy, foreign rules |
 | `chai update [--check]` | install or check the latest release (sha256 verified) |
 | `chai web [--dry-run]` | browser rules for one session; Ctrl-C restores them |
 | `chai relay list\|update` | show or refresh extra relay addresses from `relay_list` |
 | `chai revert` | restore files recorded in the journal |
 | `chai support` | write `chai-support.txt` for a bug report (no secrets) |
 | `chai patch status\|apply\|restore` | optional eligibility patch, with backup and revert |
+| `chai wsl install\|remove` | repeat or revert the WSL2 proxy block and firewall rule |
 
 ## How it works
 
@@ -120,6 +124,8 @@ agy / browser
 - The browser plan and the relay table are rebuilt every five minutes without dropping the
   proxy socket or the DNS relay. A plan that finds nothing is discarded, so a working setup
   is never replaced by an empty one.
+- A relay that answers and then stalls mid-transfer is reported as throttling, not as a
+  missing relay; `chai doctor` and `chai check --matrix` show the bytes received.
 
 ## Configuration
 
@@ -165,7 +171,26 @@ distant image server.
 - `chai patch apply` is the only command that changes the `agy` binary; the original is
   backed up first and `chai patch restore` puts it back.
 - `chai uninstall` or the menu's Uninstall item removes everything; nothing is left behind.
+- The installer asks before touching a hosts line or DNS rule left by another tool; nothing
+  is removed without a yes.
 - Passwords and tokens are never read or stored.
+
+## Roadmap and known limits
+
+Implemented: macOS and Windows 11 with WSL2; relay failover with several addresses;
+five-minute plan rebuild; protocol matrix; environment diagnostics; daily self-update;
+optional `agy` patch; shared relay list; configurable ECS subnet.
+
+Still open:
+
+- Browser rules on Linux. `systemd-resolved` has no per-domain API, so it needs a separate
+  design.
+- Antigravity IDE: only the CLI is patched, not the Electron app.
+- macOS notarization and a Homebrew formula.
+- A public relay directory. `relay_list` accepts a URL, but there is no list to point it at
+  yet.
+- Some CloudFront distributions throttle a few domains (Roblox devforum assets) regardless
+  of DNS; no local fix exists.
 
 ## Documentation
 
