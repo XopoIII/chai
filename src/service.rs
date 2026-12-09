@@ -6,6 +6,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::Duration;
 
 /// Label or unit name used by the platform service manager.
 #[derive(Debug, Clone, Copy)]
@@ -187,12 +188,20 @@ pub(crate) fn load() -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
         let _ = exec("launchctl", &["bootout", "system/dev.chai.daemon"]);
+        wait_until_inactive();
         let plist = unit_path();
         let plist = plist
             .to_str()
             .ok_or_else(|| "the unit path is not valid UTF-8".to_owned())?;
-        if exec("launchctl", &["bootstrap", "system", plist]) {
-            return Ok(());
+        // launchd finishes removing a job asynchronously, so bootstrap can fail
+        // with an I/O error for a moment after bootout.
+        for attempt in 0..6 {
+            if exec("launchctl", &["bootstrap", "system", plist]) || is_active() {
+                return Ok(());
+            }
+            if attempt < 5 {
+                std::thread::sleep(Duration::from_millis(500));
+            }
         }
         Err("launchctl bootstrap failed; run `chai service status`".to_owned())
     }
@@ -228,6 +237,16 @@ pub(crate) fn load() -> Result<(), String> {
             return Ok(());
         }
         Err("schtasks failed; run the installer as administrator".to_owned())
+    }
+}
+
+/// Waits until the service manager reports the service as stopped.
+pub(crate) fn wait_until_inactive() {
+    for _ in 0..10 {
+        if !is_active() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(300));
     }
 }
 

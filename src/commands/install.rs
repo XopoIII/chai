@@ -186,6 +186,7 @@ fn install_binary(target: &Path) -> Result<(), String> {
     }
     if service::is_active() {
         let _ = service::stop();
+        service::wait_until_inactive();
     }
     let temporary = target.with_extension("new");
     std::fs::copy(&source, &temporary)

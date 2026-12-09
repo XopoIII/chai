@@ -29,9 +29,9 @@ pub(crate) fn run(style: &Style, action: Option<&str>, args: &Args) -> ExitCode 
             status::show(style);
             ExitCode::SUCCESS
         }
-        "start" => control(style, "start", service::start()),
+        "start" => control(style, "start", service::start),
         "stop" => {
-            let code = control(style, "stop", service::stop());
+            let code = control(style, "stop", service::stop);
             if code == ExitCode::SUCCESS {
                 style.warn(
                     "shell",
@@ -40,20 +40,7 @@ pub(crate) fn run(style: &Style, action: Option<&str>, args: &Args) -> ExitCode 
             }
             code
         }
-        "restart" => {
-            let stopped = service::stop();
-            let started = service::start();
-            match stopped.and(started) {
-                Ok(()) => {
-                    style.ok("service", "restarted");
-                    ExitCode::SUCCESS
-                }
-                Err(error) => {
-                    style.err("service", &error);
-                    ExitCode::from(1)
-                }
-            }
-        }
+        "restart" => control(style, "restart", restart),
         "run" => daemon(style, args),
         other => {
             style.err("service", &format!("unknown action: {other}"));
@@ -63,7 +50,51 @@ pub(crate) fn run(style: &Style, action: Option<&str>, args: &Args) -> ExitCode 
     }
 }
 
-fn control(style: &Style, verb: &str, result: Result<(), String>) -> ExitCode {
+fn restart() -> Result<(), String> {
+    service::stop()?;
+    service::wait_until_inactive();
+    service::start()
+}
+
+/// Runs a control action, escalating to root when the platform needs it.
+fn control(style: &Style, verb: &str, action: fn() -> Result<(), String>) -> ExitCode {
+    if !service::is_root() {
+        return elevate(style, verb);
+    }
+    report(style, verb, action())
+}
+
+#[cfg(not(windows))]
+fn elevate(style: &Style, verb: &str) -> ExitCode {
+    let Ok(executable) = std::env::current_exe() else {
+        style.err("sudo", "cannot resolve the current executable");
+        return ExitCode::from(1);
+    };
+    style.info("sudo", "the service manager needs administrator rights");
+    match std::process::Command::new("sudo")
+        .arg("--")
+        .arg(executable)
+        .arg("service")
+        .arg(verb)
+        .status()
+    {
+        Ok(status) if status.success() => ExitCode::SUCCESS,
+        Ok(_) => ExitCode::from(1),
+        Err(error) => {
+            style.err("sudo", &error.to_string());
+            ExitCode::from(1)
+        }
+    }
+}
+
+#[cfg(windows)]
+fn elevate(style: &Style, _verb: &str) -> ExitCode {
+    style.err("admin", "the service manager needs administrator rights");
+    style.hint("run this from an elevated terminal");
+    ExitCode::from(1)
+}
+
+fn report(style: &Style, verb: &str, result: Result<(), String>) -> ExitCode {
     match result {
         Ok(()) => {
             style.ok("service", verb);
