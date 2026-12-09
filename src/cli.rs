@@ -45,6 +45,7 @@ pub(crate) struct Args {
     pub(crate) verbose: bool,
     pub(crate) check: bool,
     pub(crate) system: bool,
+    pub(crate) no_patch: bool,
 }
 
 /// Parses `std::env::args`, treating unknown arguments as `agy` arguments.
@@ -110,6 +111,7 @@ pub(crate) fn parse_args() -> Result<Args, String> {
             "version" | "--version" | "-V" => args.command = Command::Version,
             "help" | "--help" | "-h" => args.command = Command::Help,
             "--no-proxy" => args.no_proxy = true,
+            "--no-patch" => args.no_patch = true,
             "--plain" | "--no-color" => args.plain = true,
             "--json" => args.json = true,
             "--check" => args.check = true,
@@ -168,6 +170,7 @@ Flags:
   --force         accept resolver files that belong to another tool
   --yes           do not ask for confirmation
   --no-proxy      run agy without the proxy
+  --no-patch      install without patching agy
   --plain         disable colours and symbols
   --verbose       print route details
   --check         only check for updates

@@ -26,11 +26,14 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
 
     if !service::is_root() {
         let code = elevate(style, args, "install");
-        if code == ExitCode::SUCCESS
-            && !crate::shellenv::present(&home, &config)
-            && let Err(error) = crate::shellenv::write(style, &home, &config)
-        {
-            style.warn("shell", &error);
+        if code == ExitCode::SUCCESS {
+            if !crate::shellenv::present(&home, &config)
+                && let Err(error) = crate::shellenv::write(style, &home, &config)
+            {
+                style.warn("shell", &error);
+            }
+            auto_patch(style, args);
+            report_clis(style);
         }
         return code;
     }
@@ -38,6 +41,11 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
     style.banner("install the background service");
     let code = install_system(style, &home, args);
     if code == ExitCode::SUCCESS {
+        if args.no_patch {
+            style.info("patch", "skipped by --no-patch");
+        } else {
+            style.info("patch", "run `chai patch apply` as your user to patch agy");
+        }
         match crate::shellenv::write(style, &home, &config) {
             Ok(()) => {}
             Err(error) => style.warn("shell", &error),
@@ -82,6 +90,7 @@ pub(crate) fn uninstall(style: &Style, args: &Args) -> ExitCode {
         }
     }
     web::clear_state();
+    restore_agy(style);
     match crate::shellenv::remove(&home) {
         Ok(true) => style.ok("shell", "proxy variables removed"),
         Ok(false) => {}
@@ -95,6 +104,72 @@ pub(crate) fn uninstall(style: &Style, args: &Args) -> ExitCode {
         ExitCode::SUCCESS
     } else {
         ExitCode::from(1)
+    }
+}
+
+/// Patches the CLI when a known signature matches; keeps a backup.
+fn auto_patch(style: &Style, args: &Args) {
+    if args.no_patch {
+        style.info("patch", "skipped by --no-patch");
+        return;
+    }
+    let Ok(agy) = crate::provider::detect_agy() else {
+        style.info("cli", "Antigravity CLI is not installed yet");
+        return;
+    };
+    match crate::patch::state() {
+        Ok(crate::patch::State::Patched) => {
+            style.ok("patch", &format!("agy v{} is already patched", agy.version));
+        }
+        Ok(crate::patch::State::Stock) => match crate::patch::apply() {
+            Ok(applied) => {
+                style.ok(
+                    "patch",
+                    &format!(
+                        "agy v{} patched · backup {}",
+                        applied.version,
+                        applied.backup.display()
+                    ),
+                );
+            }
+            Err(error) => style.warn("patch", &error),
+        },
+        Ok(crate::patch::State::Unsupported) => style.warn(
+            "patch",
+            &format!("no verified byte signature for agy v{}", agy.version),
+        ),
+        Err(error) => style.warn("patch", &error),
+    }
+}
+
+/// Lists other AI command-line tools that inherit the proxy automatically.
+fn report_clis(style: &Style) {
+    const CANDIDATES: &[&str] = &["claude", "codex", "gemini", "copilot", "cursor-agent"];
+    let found: Vec<&str> = CANDIDATES
+        .iter()
+        .copied()
+        .filter(|name| crate::provider::which(name).is_some())
+        .collect();
+    if !found.is_empty() {
+        style.ok(
+            "cli",
+            &format!("{} use the same proxy automatically", found.join(", ")),
+        );
+    }
+}
+
+/// Puts the original `agy` back so no patched binary is orphaned.
+fn restore_agy(style: &Style) {
+    if !matches!(crate::patch::state(), Ok(crate::patch::State::Patched)) {
+        return;
+    }
+    let Some(backup) = crate::patch::backups().pop() else {
+        style.warn("patch", "agy is patched but no backup was found");
+        return;
+    };
+    match crate::patch::restore(&backup) {
+        Ok(()) => style.ok("patch", "agy restored to the original binary"),
+        Err(error) => style.warn("patch", &error),
     }
 }
 

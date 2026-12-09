@@ -39,6 +39,10 @@ without a restart.
 | Unit | `/Library/LaunchDaemons/dev.chai.daemon.plist` | `/etc/systemd/system/chai.service` | `schtasks` task `chai` |
 | Shell | `~/.zshenv` managed block | `~/.zshenv` managed block | set `HTTPS_PROXY` by hand |
 
+With a known byte signature the installer also patches the Antigravity CLI eligibility flag
+(backup kept, ad hoc re-signed) and restores the original binary on `chai uninstall`.
+`--no-patch` leaves the binary untouched.
+
 `chai install` copies the configuration once; later edits to the user config are not
 picked up automatically. Edit the system copy and run `chai service restart`.
 `chai status` compares the two and shows a warning when they differ.

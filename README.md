@@ -43,9 +43,10 @@ irm https://github.com/XopoIII/chai/releases/latest/download/install.ps1 | iex
 chai install
 ```
 
-After that `chai` opens the menu, and `agy` works in any new terminal. If `agy` says the
-account "is not currently available in your location", run `chai patch apply` once; it
-patches four bytes of the binary, keeps a backup and is reverted by `chai patch restore`.
+After that `chai` opens the menu, and `agy` works in any new terminal. The installer also
+patches `agy` when a known signature matches (four bytes, backup kept, re-signed), and lists
+other AI CLIs it found: they inherit the same proxy automatically. `--no-patch` skips the
+patch; `chai patch restore --yes` reverts it, and `chai uninstall` restores it for you.
 
 From source:
 
