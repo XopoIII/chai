@@ -52,6 +52,20 @@ impl Style {
         self.paint("36", text)
     }
 
+    /// True in `--plain` mode or when stdout is not a terminal.
+    pub(crate) fn plain(&self) -> bool {
+        self.ascii
+    }
+
+    /// Keeps plain output to ASCII: a middle dot becomes a hyphen.
+    fn ascii_text(&self, text: &str) -> String {
+        if self.ascii {
+            text.replace('·', "-")
+        } else {
+            text.to_owned()
+        }
+    }
+
     fn icon(&self, kind: char) -> &'static str {
         if self.ascii {
             match kind {
@@ -72,17 +86,23 @@ impl Style {
         }
     }
 
-    fn row(&self, kind: char, name: &str, detail: &str) {
-        let icon = match kind {
+    /// A colorized mark: success, attention, failure or neutral.
+    pub(crate) fn mark(&self, kind: char) -> String {
+        match kind {
             'o' => self.green(self.icon('o')),
             '!' => self.yellow(self.icon('!')),
             'x' => self.red(self.icon('x')),
             _ => self.dim(self.icon('i')),
-        };
+        }
+    }
+
+    fn row(&self, kind: char, name: &str, detail: &str) {
+        let icon = self.mark(kind);
+        let detail = self.ascii_text(detail);
         let detail = match kind {
-            '!' => self.yellow(detail),
-            'x' => self.red(detail),
-            _ => detail.to_owned(),
+            '!' => self.yellow(&detail),
+            'x' => self.red(&detail),
+            _ => detail,
         };
         let name = format!("{name:<22}");
         println!("  {} {} {}", icon, self.bold(&name), detail);
@@ -102,7 +122,8 @@ impl Style {
     }
 
     pub(crate) fn hint(&self, text: &str) {
-        println!("  {} {}", self.dim("→"), self.dim(text));
+        let arrow = if self.ascii { "->" } else { "→" };
+        println!("  {} {}", self.dim(arrow), self.dim(text));
     }
 
     /// Draws a bordered status panel with one row per checked item.
@@ -115,6 +136,7 @@ impl Style {
                 "-".repeat(width.saturating_sub(head.chars().count()))
             );
             for (kind, label, detail) in rows {
+                let detail = self.ascii_text(detail);
                 let line = format!("{} {:<10} {}", self.icon(*kind), label, detail);
                 let pad = width.saturating_sub(line.chars().count() + 2);
                 println!("| {line}{} |", " ".repeat(pad));
@@ -129,16 +151,12 @@ impl Style {
             "─".repeat(width.saturating_sub(head.chars().count()))
         );
         for (kind, label, detail) in rows {
-            let icon = match kind {
-                'o' => self.green(self.icon('o')),
-                '!' => self.yellow(self.icon('!')),
-                'x' => self.red(self.icon('x')),
-                _ => self.dim(self.icon('i')),
-            };
+            let detail = self.ascii_text(detail);
+            let icon = self.mark(*kind);
             let colored = match kind {
-                '!' => self.yellow(detail),
-                'x' => self.red(detail),
-                _ => detail.to_string(),
+                '!' => self.yellow(&detail),
+                'x' => self.red(&detail),
+                _ => detail.clone(),
             };
             let label = format!("{label:<10}");
             let raw = format!("{} {label} {detail}", self.icon(*kind));
@@ -171,6 +189,47 @@ impl Style {
             self.dim("────────────────────────────────────────────")
         );
         println!();
+    }
+
+    /// One-line heading: the product name and a short state on the right.
+    pub(crate) fn title(&self, text: &str, detail: &str) {
+        let detail = self.ascii_text(detail);
+        if detail.is_empty() {
+            println!("  {}", self.cyan(&self.bold(text)));
+        } else {
+            println!("  {}  {}", self.cyan(&self.bold(text)), detail);
+        }
+        println!();
+    }
+
+    /// A dim section label above a group of rows or items.
+    pub(crate) fn section(&self, title: &str) {
+        println!("  {}", self.dim(title));
+    }
+
+    /// A menu line: a right-aligned key and its label.
+    pub(crate) fn item(&self, key: &str, text: &str) {
+        let key = format!("{key:>2}");
+        println!("   {}  {}", self.bold(&key), text);
+    }
+
+    /// Rows sharing one label column; only attention rows tint their value.
+    pub(crate) fn rows(&self, width: usize, rows: &[(char, &str, &str)]) {
+        for (kind, label, value) in rows {
+            let icon = self.mark(*kind);
+            let value = self.ascii_text(value);
+            let value = match kind {
+                '!' => self.yellow(&value),
+                'x' => self.red(&value),
+                _ => value,
+            };
+            println!(
+                "  {} {} {}",
+                icon,
+                self.dim(&format!("{label:<width$}")),
+                value
+            );
+        }
     }
 }
 

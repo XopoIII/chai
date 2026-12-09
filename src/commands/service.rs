@@ -11,7 +11,7 @@ use crate::ui::Style;
 pub(crate) fn run(style: &Style, action: Option<&str>, args: &Args) -> ExitCode {
     match action.unwrap_or("status") {
         "status" => {
-            status::show(style);
+            status::show(style, args.verbose);
             ExitCode::SUCCESS
         }
         "start" => control(style, "start", service::start),

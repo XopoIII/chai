@@ -171,7 +171,7 @@ than six hours) and only logs that a new version exists; `chai update` installs 
 
 ## Full removal
 
-`chai uninstall` (menu item 9) is the complete path:
+`chai uninstall` (the menu's Uninstall item) is the complete path:
 
 1. stops and unloads the service, removes its unit;
 2. restores every `/etc/resolver` file chai changed;

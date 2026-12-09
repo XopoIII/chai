@@ -55,7 +55,7 @@ fn main() -> ExitCode {
         cli::Command::Run => commands::run::run(&style, &args),
         cli::Command::Exec => commands::exec::run(&style, &args),
         cli::Command::Status => {
-            commands::status::show(&style);
+            commands::status::show(&style, args.verbose);
             ExitCode::SUCCESS
         }
         cli::Command::Support => commands::support::run(&style),

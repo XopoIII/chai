@@ -12,7 +12,7 @@ doctor output, the environment (proxy values redacted) and the end of the servic
 
 ## The browser part waits forever
 
-`chai status` shows `browser: no resolver rules applied` and the log repeats
+`chai status` shows `browser  no rules yet` and the log repeats
 `127.0.0.1:53 is busy`.
 
 Something else owns the DNS port. Find it:
@@ -56,8 +56,8 @@ chai status
 chai check          # live: runs agy models through the proxy
 ```
 
-- `proxy: not listening` means the service is installed but not running:
-  `chai service start`.
+- `proxy  not listening on 127.0.0.1:8899` means the service is installed but the proxy
+  is down: `chai service restart`.
 - `relay` failing means the network or the relay is down; the service retries and rebuilds
   the routing table every five minutes. `chai doctor` adds an `uplink` row when every relay
   fails: if it says the network works, the relay address is probably blocked, not broken.

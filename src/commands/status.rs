@@ -1,4 +1,11 @@
-//! Status panel shared by `chai status`, `chai service status` and the menu.
+//! Status screen shared by `chai status`, `chai service status` and the menu.
+//!
+//! The default view is short: what works now, the tools chai looked for and the
+//! files it keeps. Full paths and secondary details appear with `--verbose`.
+
+use std::net::{SocketAddr, TcpStream};
+use std::path::Path;
+use std::time::Duration;
 
 use crate::config::Config;
 use crate::journal;
@@ -7,139 +14,207 @@ use crate::service;
 use crate::ui::Style;
 use crate::web;
 
-/// Draws the current state and returns the service status.
-fn proxy_row(config: &Config, active: bool) -> (char, &'static str, String) {
-    if !active {
-        return ('i', "proxy", "off".to_owned());
-    }
-    let address = std::net::SocketAddr::from(([127, 0, 0, 1], config.proxy_port));
-    let listening =
-        std::net::TcpStream::connect_timeout(&address, std::time::Duration::from_millis(300))
-            .is_ok();
-    if listening {
-        (
-            'o',
-            "proxy",
-            format!("127.0.0.1:{} · HTTPS_PROXY ready", config.proxy_port),
-        )
+const PROBE: Duration = Duration::from_millis(300);
+
+/// One status row: mark, label and value.
+type Row = (char, &'static str, String);
+
+/// A titled group of rows.
+type Section = (&'static str, Vec<Row>);
+
+/// Probes the loopback proxy and returns its row.
+fn proxy_row(config: &Config) -> (char, String) {
+    let address = SocketAddr::from(([127, 0, 0, 1], config.proxy_port));
+    if TcpStream::connect_timeout(&address, PROBE).is_ok() {
+        ('o', format!("127.0.0.1:{}", config.proxy_port))
     } else {
         (
             '!',
-            "proxy",
             format!("not listening on 127.0.0.1:{}", config.proxy_port),
         )
     }
 }
 
-fn config_drift(user: &Config) -> bool {
-    let system = crate::config::system_config_path();
-    let Ok(text) = std::fs::read_to_string(&system) else {
-        return false;
-    };
-    !user.same_settings(&Config::parse(&text))
+/// Shortens the home and data directories so paths fit beside their label.
+fn display_path(path: &Path) -> String {
+    let text = path.display().to_string();
+    #[cfg(windows)]
+    for (variable, prefix) in [("APPDATA", "%APPDATA%"), ("ProgramData", "%ProgramData%")] {
+        if let Some(value) = std::env::var_os(variable) {
+            let value = value.to_string_lossy();
+            if let Some(rest) = text.strip_prefix(value.as_ref()) {
+                return format!("{prefix}{rest}");
+            }
+        }
+    }
+    let home = crate::config::home().display().to_string();
+    if let Some(rest) = text.strip_prefix(&home) {
+        return format!("~{rest}");
+    }
+    text
 }
 
-pub(crate) fn show(style: &Style) -> service::Status {
-    let config = Config::load();
-    let service = service::status();
-    let version = env!("CARGO_PKG_VERSION");
+/// Draws the status screen and returns the service state for the caller.
+pub(crate) fn show(style: &Style, verbose: bool) -> service::Status {
+    let user = Config::load();
+    let state = service::status();
+    let system = std::fs::read_to_string(crate::config::system_config_path())
+        .ok()
+        .map(|text| Config::parse(&text));
+    // The service reads the system copy; before installation the user copy is
+    // the only one that exists.
+    let active = if state.installed {
+        system.as_ref().unwrap_or(&user)
+    } else {
+        &user
+    };
+    let newest = crate::commands::update::available();
+    let sections = [
+        ("NOW", now_rows(active, state, newest.as_deref())),
+        ("TOOLS", tool_rows(active, verbose)),
+        ("FILES", file_rows(&user, system.as_ref(), verbose)),
+    ];
 
-    let mut rows: Vec<(char, &str, String)> = Vec::new();
+    style.title(&format!("chai {}", env!("CARGO_PKG_VERSION")), "");
+    print_rows(style, &sections);
+    if let Some(action) = next_action(state) {
+        println!();
+        style.hint(action);
+    }
+    state
+}
+
+fn now_rows(config: &Config, state: service::Status, newest: Option<&str>) -> Vec<Row> {
+    let mut rows = Vec::new();
     rows.push((
-        'o',
-        "chai",
-        if service.installed {
-            format!("v{version} · installed")
-        } else {
-            format!("v{version} · not installed")
+        match (state.installed, state.active) {
+            (true, true) => 'o',
+            (true, false) => '!',
+            (false, _) => 'i',
+        },
+        "service",
+        match (state.installed, state.active) {
+            (true, true) => "running · starts at boot".to_owned(),
+            (true, false) => "installed · not serving".to_owned(),
+            (false, _) => "not installed".to_owned(),
         },
     ));
-    rows.push(match (service.installed, service.active) {
-        (true, true) => ('o', "service", "running · starts at boot".to_owned()),
-        (true, false) => ('!', "service", "installed but stopped".to_owned()),
-        (false, _) => (
-            'i',
-            "service",
-            "not installed · run `chai install`".to_owned(),
-        ),
+    if state.installed {
+        let (kind, detail) = proxy_row(config);
+        rows.push((kind, "proxy", detail));
+    }
+    let applied = web::applied_count();
+    rows.push(if applied > 0 {
+        ('o', "browser", format!("{applied} domains routed"))
+    } else {
+        ('i', "browser", "no rules yet".to_owned())
     });
-
-    if service.installed {
-        let enabled = std::fs::read_to_string(crate::config::system_config_path())
-            .is_ok_and(|text| Config::parse(&text).auto_update);
+    if state.installed {
         rows.push((
             'i',
             "updates",
-            if enabled {
-                "checked daily and installed".to_owned()
+            if config.auto_update {
+                "daily".to_owned()
             } else {
-                "manual · `chai update`".to_owned()
+                "manual · chai update".to_owned()
             },
         ));
     }
-
-    rows.push(proxy_row(&config, service.active));
-    if service.installed && config_drift(&config) {
-        rows.push((
-            '!',
-            "config",
-            format!(
-                "system copy differs · edit {}",
-                crate::config::system_config_path().display()
-            ),
-        ));
-    }
-
-    let applied = web::applied_count();
-    if applied > 0 {
-        rows.push((
-            'o',
-            "browser",
-            format!("{applied} domains routed through chai"),
-        ));
-    } else {
-        rows.push(('i', "browser", "no resolver rules applied".to_owned()));
-    }
-
-    rows.push(match provider::detect_agy() {
-        Ok(agy) => (
-            'o',
-            "agy",
-            format!(
-                "v{} · {:.0} MB · {}",
-                agy.version,
-                agy.size as f64 / 1_000_000.0,
-                agy.path.display()
-            ),
-        ),
-        Err(error) => ('!', "agy", error),
-    });
-
-    rows.push(relay_row(&config));
-    rows.push((
-        'i',
-        "journal",
-        if journal::is_dirty() {
-            "unfinished changes; run `chai revert`".to_owned()
-        } else {
-            "clean".to_owned()
-        },
-    ));
-    if let Some(version) = crate::commands::update::available() {
+    if let Some(version) = newest {
         rows.push(('!', "update", format!("v{version} available · chai update")));
     }
-    rows.push((
-        'i',
-        "config",
-        crate::config::config_path().display().to_string(),
-    ));
+    rows
+}
 
-    let borrowed: Vec<(char, &str, &str)> = rows
+fn tool_rows(config: &Config, verbose: bool) -> Vec<Row> {
+    let mut rows = Vec::new();
+    match provider::detect_agy() {
+        Ok(agy) => rows.push((
+            'o',
+            "agy",
+            if verbose {
+                format!(
+                    "v{} · {:.0} MB · {}",
+                    agy.version,
+                    agy.size as f64 / 1_000_000.0,
+                    agy.path.display()
+                )
+            } else {
+                format!("v{} · {:.0} MB", agy.version, agy.size as f64 / 1_000_000.0)
+            },
+        )),
+        Err(error) => rows.push(('!', "agy", error)),
+    }
+    rows.push(relay_row(config));
+    rows
+}
+
+fn file_rows(
+    user: &Config,
+    system: Option<&Config>,
+    verbose: bool,
+) -> Vec<(char, &'static str, String)> {
+    let mut rows = Vec::new();
+    let drift = system.is_some_and(|system| !user.same_settings(system));
+    if verbose || drift {
+        rows.push((
+            if drift { '!' } else { 'i' },
+            "config",
+            if drift {
+                format!(
+                    "system copy differs · edit {}",
+                    display_path(&crate::config::system_config_path())
+                )
+            } else {
+                display_path(&crate::config::config_path())
+            },
+        ));
+    }
+    rows.push(if journal::is_dirty() {
+        (
+            '!',
+            "journal",
+            "unfinished changes · chai revert".to_owned(),
+        )
+    } else {
+        ('i', "journal", "clean".to_owned())
+    });
+    rows
+}
+
+/// Prints sections with one shared label column across all of them.
+fn print_rows(style: &Style, sections: &[Section]) {
+    let width = sections
         .iter()
-        .map(|(kind, label, detail)| (*kind, *label, detail.as_str()))
-        .collect();
-    style.panel(&format!("chai {version}"), &borrowed);
-    service
+        .flat_map(|(_, rows)| rows.iter())
+        .map(|(_, label, _)| label.chars().count())
+        .max()
+        .unwrap_or(0);
+    for (index, (title, rows)) in sections.iter().enumerate() {
+        if index > 0 {
+            println!();
+        }
+        style.section(title);
+        let borrowed: Vec<(char, &str, &str)> = rows
+            .iter()
+            .map(|(kind, label, value)| (*kind, *label, value.as_str()))
+            .collect();
+        style.rows(width, &borrowed);
+    }
+}
+
+/// The one thing worth doing next, when something is off.
+fn next_action(state: service::Status) -> Option<&'static str> {
+    if !state.installed {
+        return Some("chai install");
+    }
+    if !state.active {
+        return Some("chai service restart");
+    }
+    if journal::is_dirty() {
+        return Some("chai revert");
+    }
+    None
 }
 
 /// Explains how many relays the service can use and how to add a fallback.
