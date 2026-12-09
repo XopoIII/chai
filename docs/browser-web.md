@@ -40,10 +40,15 @@ ignore when it does not use its own secure DNS.
    a relay that Cloudflare rejects would break a page that works directly. API anchors
    (Antigravity) answer 404 for `/` and count as reachable.
 
-   After the anchor, **every domain is probed individually**. Only the names the relay
-   actually serves are routed; the rest are left on the normal resolver. Routing a name
-   that works directly through a relay that cannot serve it would be a regression, not a
-   fix.
+   After the anchor, **every domain is probed individually** on every healthy relay. Only
+   the names a relay actually serves are routed; the rest are left on the normal resolver.
+   Routing a name that works directly through a relay that cannot serve it would be a
+   regression, not a fix.
+
+   When more than one relay answers, its address is added to the same DNS answer, up to
+   four. The answer carries a 60-second TTL, so a browser that cannot reach the first
+   address retries the next one shortly after. The service repeats the whole check every
+   five minutes and swaps the table in place.
 
 2. **Status panel.** Before doing anything it prints what works:
 

@@ -8,6 +8,7 @@ mod checks;
 mod cli;
 mod commands;
 mod config;
+mod daemon;
 mod dns;
 mod egress;
 #[cfg(windows)]
@@ -16,6 +17,7 @@ mod geo;
 mod journal;
 mod legacy;
 mod patch;
+mod plan;
 mod provider;
 mod proxy;
 #[cfg(windows)]

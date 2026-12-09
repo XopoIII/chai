@@ -150,23 +150,57 @@ fn local_dns_check(config: &Config) -> Option<Check> {
 }
 
 fn relay_checks(config: &Config, host: &str) -> Vec<Check> {
-    let relays: Vec<RelayCheck> = config
-        .relays
-        .iter()
-        .map(|relay| egress::probe(relay, host, config.timeout))
-        .collect();
-    relays
+    let mut relays = probe_all(&config.relays, host, config.timeout);
+    relays.sort_by_key(|check| check.latency_ms);
+    let healthy = relays.iter().any(|check| check.ok);
+    let mut checks: Vec<Check> = relays
         .into_iter()
         .map(|check| Check {
             name: format!("relay {}", check.ip),
             ok: check.ok,
             detail: if check.ok {
                 format!("TLS ok · HTTP {} · {} ms", check.code, check.latency_ms)
+            } else if check.throttled {
+                format!(
+                    "answered and then stalled · {}",
+                    check.error.unwrap_or_default()
+                )
             } else {
                 check
                     .error
                     .unwrap_or_else(|| format!("HTTP {}", check.code))
             },
         })
-        .collect()
+        .collect();
+    if !healthy {
+        let online = egress::network_ok();
+        checks.push(Check {
+            name: "uplink".to_owned(),
+            ok: online,
+            detail: if online {
+                "the network works but no relay answered; the relays may be blocked".to_owned()
+            } else {
+                "no resolver answers; the machine looks offline".to_owned()
+            },
+        });
+    }
+    checks
+}
+
+/// Probes every relay at the same time.
+fn probe_all(relays: &[String], host: &str, timeout: u64) -> Vec<RelayCheck> {
+    use std::sync::Mutex;
+    let found = Mutex::new(Vec::new());
+    std::thread::scope(|scope| {
+        for relay in relays {
+            let found = &found;
+            scope.spawn(move || {
+                let probe = egress::probe(relay, host, timeout);
+                if let Ok(mut all) = found.lock() {
+                    all.push(probe);
+                }
+            });
+        }
+    });
+    found.into_inner().unwrap_or_default()
 }

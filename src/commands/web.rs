@@ -9,90 +9,12 @@ use std::time::Duration;
 use crate::cli::Args;
 use crate::config::Config;
 use crate::dns;
-use crate::egress;
+use crate::plan::{self, GroupStatus, Plan};
 use crate::signals;
 use crate::ui::Style;
 use crate::web;
 
 const POLL: Duration = Duration::from_millis(200);
-
-pub(crate) struct GroupStatus {
-    pub(crate) name: &'static str,
-    pub(crate) anchor: &'static str,
-    pub(crate) domains: &'static [&'static str],
-    pub(crate) address: Option<Ipv4Addr>,
-    pub(crate) latency_ms: u128,
-    pub(crate) error: Option<String>,
-    pub(crate) usable: usize,
-}
-
-/// Everything the browser path needs: per-group health and the DNS rules.
-pub(crate) struct Plan {
-    pub(crate) statuses: Vec<GroupStatus>,
-    pub(crate) rules: BTreeMap<String, Vec<Ipv4Addr>>,
-    pub(crate) domains: BTreeSet<String>,
-    pub(crate) skipped: Vec<String>,
-}
-
-/// Probes every group anchor, then every domain, and keeps what the relay serves.
-///
-/// A domain that the relay cannot serve is left alone: routing it there would
-/// break a name that may work directly.
-pub(crate) fn plan(relays: &[String], timeout: u64) -> Plan {
-    let mut statuses = evaluate_groups(relays, timeout);
-    let mut rules: BTreeMap<String, Vec<Ipv4Addr>> = BTreeMap::new();
-    let mut domains: BTreeSet<String> = BTreeSet::new();
-    let mut skipped: Vec<String> = Vec::new();
-    for status in &mut statuses {
-        let Some(address) = status.address else {
-            continue;
-        };
-        let usable = reachable(address, status.domains, timeout.min(6));
-        status.usable = usable.len();
-        let keep: BTreeSet<&str> = usable.iter().map(String::as_str).collect();
-        for domain in status.domains {
-            if keep.contains(domain) {
-                rules.insert((*domain).to_owned(), vec![address]);
-                domains.insert((*domain).to_owned());
-            } else {
-                skipped.push((*domain).to_owned());
-            }
-        }
-    }
-    for suffix in crate::geo::SUFFIXES {
-        domains.insert((*suffix).to_owned());
-    }
-    Plan {
-        statuses,
-        rules,
-        domains,
-        skipped,
-    }
-}
-
-/// Probes each domain through the relay in parallel; the relay must answer TLS.
-fn reachable(address: Ipv4Addr, domains: &[&str], timeout: u64) -> Vec<String> {
-    let relay = address.to_string();
-    let found = std::sync::Mutex::new(Vec::new());
-    let chunk = domains.len().div_ceil(8).max(1);
-    std::thread::scope(|scope| {
-        for slice in domains.chunks(chunk) {
-            scope.spawn(|| collect(slice, &relay, timeout, &found));
-        }
-    });
-    found.into_inner().unwrap_or_default()
-}
-
-fn collect(slice: &[&str], relay: &str, timeout: u64, found: &std::sync::Mutex<Vec<String>>) {
-    let local: Vec<String> = slice
-        .iter()
-        .filter(|domain| egress::probe(relay, domain, timeout).ok)
-        .map(|domain| (*domain).to_owned())
-        .collect();
-    if let Ok(mut all) = found.lock() {
-        all.extend(local);
-    }
-}
 
 /// Plans or applies browser rules and reports what works.
 pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
@@ -131,7 +53,9 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
         rules,
         domains,
         skipped,
-    } = plan(&relays, config.timeout);
+        throttled,
+        ..
+    } = plan::plan(&relays, config.timeout);
 
     show_panel(style, &statuses, domains.len());
     if !skipped.is_empty() {
@@ -146,6 +70,18 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
             style.info("list", &skipped.join(", "));
         }
     }
+    if !throttled.is_empty() {
+        style.warn(
+            "throttled",
+            &format!(
+                "{} domains answered and then stalled; that looks like network throttling",
+                throttled.len()
+            ),
+        );
+        if args.verbose {
+            style.info("list", &throttled.join(", "));
+        }
+    }
     if rules.is_empty() {
         style.err(
             "relays",
@@ -156,7 +92,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     }
 
     if args.dry_run {
-        return dry_run(style, &rules, &statuses, &domains);
+        return dry_run(style, &rules, &statuses, &domains, &throttled);
     }
 
     if !web::is_root() {
@@ -164,49 +100,6 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     }
 
     apply(style, args, &statuses, rules, domains)
-}
-
-fn evaluate_groups(relays: &[String], timeout: u64) -> Vec<GroupStatus> {
-    let mut statuses = Vec::new();
-    for group in web::GROUPS {
-        let mut best: Option<(Ipv4Addr, u128)> = None;
-        let mut last_error = String::from("no relay responded");
-        for relay in relays {
-            let probe = egress::probe(relay, group.anchor, timeout);
-            if !probe.ok {
-                last_error = probe
-                    .error
-                    .unwrap_or_else(|| format!("HTTP {}", probe.code));
-                continue;
-            }
-            if group.strict && probe.code >= 400 {
-                last_error = format!("relay answered HTTP {}", probe.code);
-                continue;
-            }
-            let Ok(address) = relay.parse::<Ipv4Addr>() else {
-                last_error = format!("relay {relay} is not an IPv4 address");
-                continue;
-            };
-            if best
-                .as_ref()
-                .is_none_or(|(_, latency)| probe.latency_ms < *latency)
-            {
-                best = Some((address, probe.latency_ms));
-            }
-        }
-        statuses.push(GroupStatus {
-            name: group.name,
-            anchor: group.anchor,
-            domains: group.domains,
-            address: best.as_ref().map(|(address, _)| *address),
-            latency_ms: best.as_ref().map_or(0, |(_, latency)| *latency),
-            error: best
-                .is_none()
-                .then(|| format!("{}: {last_error}", group.anchor)),
-            usable: 0,
-        });
-    }
-    statuses
 }
 
 fn show_panel(style: &Style, statuses: &[GroupStatus], domains: usize) {
@@ -217,9 +110,14 @@ fn show_panel(style: &Style, statuses: &[GroupStatus], domains: usize) {
                 'o',
                 status.name,
                 format!(
-                    "{} of {} domains · {address} · {} ms",
+                    "{} of {} domains · {address}{} · {} ms",
                     status.usable,
                     status.domains.len(),
+                    if status.relays.len() > 1 {
+                        format!(" +{}", status.relays.len() - 1)
+                    } else {
+                        String::new()
+                    },
                     status.latency_ms
                 ),
             )),
@@ -257,6 +155,7 @@ fn dry_run(
     rules: &BTreeMap<String, Vec<Ipv4Addr>>,
     statuses: &[GroupStatus],
     domains: &BTreeSet<String>,
+    throttled: &[String],
 ) -> ExitCode {
     let relay = match dns::start(0, rules.clone(), None) {
         Ok(relay) => relay,
@@ -314,6 +213,15 @@ fn dry_run(
                 "no answer with a client subnet; images may not load",
             ),
         }
+    }
+    if !throttled.is_empty() {
+        style.warn(
+            "throttled",
+            &format!(
+                "{} domains stopped after a few bytes; this looks like throttling",
+                throttled.len()
+            ),
+        );
     }
     relay.stop();
     style.ok(

@@ -59,7 +59,10 @@ chai check          # live: runs agy models through the proxy
 - `proxy: not listening` means the service is installed but not running:
   `chai service start`.
 - `relay` failing means the network or the relay is down; the service retries and rebuilds
-  the routing table every five minutes.
+  the routing table every five minutes. `chai doctor` adds an `uplink` row when every relay
+  fails: if it says the network works, the relay address is probably blocked, not broken.
+- A relay that answers and then stops mid-transfer is throttling, not a DNS problem. The
+  log and `chai doctor` report how many bytes arrived before the stall.
 - To rule the service out entirely, run `chai run -- models`. It starts its own proxy in
   the foreground and touches nothing.
 

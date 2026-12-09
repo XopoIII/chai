@@ -9,6 +9,9 @@ pub(crate) struct RelayCheck {
     pub(crate) code: u16,
     pub(crate) latency_ms: u128,
     pub(crate) ok: bool,
+    /// TLS and HTTP completed but the body stopped arriving. That is the shape
+    /// of throttling, not of a relay that refuses the name.
+    pub(crate) throttled: bool,
     pub(crate) error: Option<String>,
 }
 
@@ -32,7 +35,7 @@ pub(crate) fn probe(address: &str, host: &str, timeout_secs: u64) -> RelayCheck 
             "-o",
             DEV_NULL,
             "-w",
-            "%{http_code} %{time_total}",
+            "%{http_code} %{time_total} %{size_download}",
             "--max-time",
             timeout.as_str(),
             "--noproxy",
@@ -55,13 +58,20 @@ pub(crate) fn probe(address: &str, host: &str, timeout_secs: u64) -> RelayCheck 
                 .next()
                 .and_then(|value| value.parse::<f64>().ok())
                 .unwrap_or(0.0);
+            let download = parts
+                .next()
+                .and_then(|value| value.parse::<u64>().ok())
+                .unwrap_or(0);
             let latency_ms = (seconds * 1000.0).round() as u128;
             let ok = output.status.success() && (100..600).contains(&code);
+            let throttled = is_throttled(ok, code, latency_ms, timeout_secs);
             let error = if ok {
                 None
             } else {
                 let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-                Some(if stderr.is_empty() {
+                Some(if throttled {
+                    format!("stopped after {download} bytes")
+                } else if stderr.is_empty() {
                     format!("HTTP {code}")
                 } else {
                     stderr
@@ -72,6 +82,7 @@ pub(crate) fn probe(address: &str, host: &str, timeout_secs: u64) -> RelayCheck 
                 code,
                 latency_ms,
                 ok,
+                throttled,
                 error,
             }
         }
@@ -80,7 +91,72 @@ pub(crate) fn probe(address: &str, host: &str, timeout_secs: u64) -> RelayCheck 
             code: 0,
             latency_ms: 0,
             ok: false,
+            throttled: false,
             error: Some(format!("curl: {error}")),
         },
+    }
+}
+
+/// Returns true when the transfer stalled at the timeout after a valid reply.
+///
+/// A refused SNI or an unreachable address produces no status line at all, so
+/// this only fires when the server did answer and then went silent.
+fn is_throttled(ok: bool, code: u16, latency_ms: u128, timeout_secs: u64) -> bool {
+    !ok && code != 0 && latency_ms.saturating_add(500) >= u128::from(timeout_secs) * 1000
+}
+
+/// Returns true when the machine can resolve a name through a public resolver.
+///
+/// This answers "is the uplink alive at all", which is what separates a blocked
+/// relay from a disconnected machine.
+pub(crate) fn network_ok() -> bool {
+    use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
+    use std::time::Duration;
+
+    let query = crate::dns::build_query_type(0x4349, "example.com", crate::dns::TYPE_A);
+    let servers = [
+        SocketAddr::from((Ipv4Addr::new(8, 8, 8, 8), 53)),
+        SocketAddr::from((Ipv4Addr::new(1, 1, 1, 1), 53)),
+    ];
+    for server in servers {
+        let Ok(socket) = UdpSocket::bind(("0.0.0.0", 0)) else {
+            continue;
+        };
+        if socket
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .is_err()
+        {
+            continue;
+        }
+        if socket.send_to(&query, server).is_err() {
+            continue;
+        }
+        let mut buffer = [0u8; 2048];
+        if matches!(socket.recv_from(&mut buffer), Ok((length, _)) if length > 12) {
+            return true;
+        }
+    }
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_throttled_transfer_is_not_a_refusal() {
+        // Answered, then stalled until the timeout.
+        assert!(is_throttled(false, 200, 12_000, 12));
+        // A refused SNI has no status at all.
+        assert!(!is_throttled(false, 0, 12_000, 12));
+        // A fast error is a real error.
+        assert!(!is_throttled(false, 502, 300, 12));
+        // Success is never throttling.
+        assert!(!is_throttled(true, 200, 12_000, 12));
+    }
+
+    #[test]
+    fn a_timeout_without_a_reply_is_not_throttling() {
+        assert!(!is_throttled(false, 0, 15_000, 12));
     }
 }

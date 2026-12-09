@@ -104,7 +104,11 @@ agy / browser
   IPv4.
 - `rbxcdn.com` (Roblox thumbnails) needs an EDNS Client Subnet; chai resolves it with one
   and answers directly, without the relay.
-- The relay table is rebuilt every five minutes without dropping the proxy socket.
+- With several relays configured, every healthy one is written into the DNS answer. A
+  browser can fail over to the next address in a minute without waiting for a restart.
+- The browser plan and the relay table are rebuilt every five minutes without dropping the
+  proxy socket or the DNS relay. A plan that finds nothing is discarded, so a working setup
+  is never replaced by an empty one.
 
 ## Configuration
 
@@ -119,7 +123,15 @@ proxy_port = 8899
 ```
 
 `chai install` copies this file to the system location the service reads. Several relays may
-be comma-separated; the fastest healthy one wins.
+be comma-separated:
+
+```ini
+relay = 45.131.64.204, 203.0.113.10
+```
+
+The fastest healthy relay wins for the CLI proxy, which already retries the whole list when
+a connection fails. For browsers every healthy relay is written into the DNS answer, so one
+blocked address does not take the page down.
 
 ## Safety
 

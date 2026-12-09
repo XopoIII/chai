@@ -115,11 +115,7 @@ pub(crate) fn show(style: &Style) -> service::Status {
         Err(error) => ('!', "agy", error),
     });
 
-    rows.push((
-        'i',
-        "relay",
-        format!("{} · checked with curl", config.relays.join(", ")),
-    ));
+    rows.push(relay_row(&config));
     rows.push((
         'i',
         "journal",
@@ -144,4 +140,21 @@ pub(crate) fn show(style: &Style) -> service::Status {
         .collect();
     style.panel(&format!("chai {version}"), &borrowed);
     service
+}
+
+/// Explains how many relays the service can use and how to add a fallback.
+fn relay_row(config: &Config) -> (char, &'static str, String) {
+    let detail = if config.relays.len() > 1 {
+        format!(
+            "{} relays · failover by latency · {}",
+            config.relays.len(),
+            config.relays.join(", ")
+        )
+    } else {
+        format!(
+            "{} · add more with `relay =` for failover",
+            config.relays.join(", ")
+        )
+    };
+    ('i', "relay", detail)
 }

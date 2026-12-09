@@ -16,17 +16,32 @@ chai uninstall          # remove the service and every file it wrote
 
 ```
 chai service run
-  relay check (TLS handshake through every configured relay)
+  relay check (TLS handshake through every configured relay, in parallel)
   loopback CONNECT proxy on 127.0.0.1:<proxy_port>   # default 8899
   macOS only: scoped DNS relay on 127.0.0.1:53
   macOS only: /etc/resolver rules for Gemini, ChatGPT and Claude domains
+  routing check in a worker thread, every five minutes
   sleeps, re-checks, restarts the DNS relay if port 53 was busy
 ```
 
 The proxy is the same one used by the session mode. TLS is never terminated: the client
-performs its own handshake and chai only decides which TCP address to open. The routing
-table is rebuilt every five minutes, so a relay that recovers (or dies) is picked up
-without a restart.
+performs its own handshake and chai only decides which TCP address to open.
+
+The browsing plan is rebuilt every five minutes on a separate thread with a hard budget, so
+a slow or dead relay never stalls the service loop. A finished plan replaces the DNS table
+in place; an empty plan is thrown away and the previous rules keep serving.
+
+## Relays
+
+`relay =` accepts a comma-separated list.
+
+- The CLI proxy orders the healthy relays by measured latency and retries the next address
+  when a connection fails.
+- Browser answers carry every healthy relay for that domain, up to four, so a browser can
+  fail over on its own.
+- A relay that answers and then stalls mid-transfer is reported as throttling, not as a
+  missing relay: `chai doctor` names it, and the plan says how many domains behaved that
+  way.
 
 ## Where the files go
 
@@ -149,7 +164,9 @@ than six hours) and only logs that a new version exists; `chai update` installs 
   socket really accepts connections, not just that launchd loaded the unit.
 - After writing resolver rules the service runs `scutil --dns` and logs whether the system
   picked up the `127.0.0.1` nameserver for an anchor domain.
-- `chai doctor` asks `127.0.0.1:53` for an Antigravity host when rules are present.
+- `chai doctor` asks `127.0.0.1:53` for an Antigravity host when rules are present, probes
+  every relay in parallel and adds an `uplink` row when none answers: that row separates a
+  blocked relay from an offline machine.
 - The launchd log is truncated at service start once it passes 1 MB.
 
 ## Full removal
