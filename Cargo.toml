@@ -1,6 +1,6 @@
 [package]
 name = "chai"
-version = "0.7.1"
+version = "0.7.2"
 edition = "2024"
 rust-version = "1.100"
 description = "Free and open source menu, background service and session proxy for Antigravity CLI and AI websites"
