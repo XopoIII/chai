@@ -16,6 +16,8 @@ mod legacy;
 mod patch;
 mod provider;
 mod proxy;
+#[cfg(windows)]
+mod registry;
 mod resolver;
 mod service;
 mod sha256;

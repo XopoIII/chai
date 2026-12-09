@@ -75,12 +75,21 @@ needs relay support.
 Resolver files that belong to another tool are left alone and reported in the log. chai
 never overwrites them without `chai web --force`.
 
+## Secure DNS on Windows
+
+NRPT is only consulted when nothing bypasses the system resolver. `chai install` sets
+`EnableAutoDoh=0` for the DNS client and `DnsOverHttpsMode=off` policies for Chrome and
+Edge (only for browsers that are installed), journaling the previous values under
+`%ProgramData%\chai\data\registry.tsv`. `chai uninstall` puts them back or deletes the
+values that did not exist before. Restart the browsers once after installing.
+
 ## Windows and WSL2
 
 WSL2 runs in its own virtual network, so `127.0.0.1` inside a distribution is not the
 Windows host. On Windows the service listens on all interfaces but accepts only loopback
 and the `172.16.0.0/12` range WSL2 uses, and `chai install` adds one firewall rule for the
-proxy port, scoped to that range. The distribution block exports:
+proxy port, scoped to that range. The block is written to `~/.bashrc`, `~/.zshrc`, `~/.profile` and
+`~/.config/fish/config.fish` (when present), and exports:
 
 ```sh
 chai_host="$(ip route show default | awk '{print $3}')"

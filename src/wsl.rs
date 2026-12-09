@@ -33,11 +33,35 @@ CHAI_BLOCK
 add "$HOME/.bashrc"
 add "$HOME/.zshrc"
 add "$HOME/.profile"
+add_fish() {
+  directory="$HOME/.config/fish"
+  file="$directory/config.fish"
+  [ -d "$directory" ] || return 0
+  [ -f "$file" ] || : > "$file"
+  grep -q '^# >>> chai >>>' "$file" && return 0
+  cat >> "$file" <<'CHAI_FISH'
+
+# >>> chai >>>
+# chai: Windows service proxy; the host address changes on reboot
+set -l chai_host (ip route show default 2>/dev/null | awk '{print $3}')
+if test -n "$chai_host"
+    set -gx CLOUD_CODE_URL "https://daily-cloudcode-pa.googleapis.com"
+    set -gx HTTPS_PROXY "http://$chai_host:8899"
+    set -gx HTTP_PROXY "http://$chai_host:8899"
+    set -gx https_proxy "$HTTPS_PROXY"
+    set -gx http_proxy "$HTTP_PROXY"
+    set -gx NO_PROXY "localhost,127.0.0.1,::1"
+    set -gx no_proxy "$NO_PROXY"
+end
+# <<< chai <<<
+CHAI_FISH
+}
+add_fish
 "#;
 
 /// Removes the block from the same files.
 const REMOVE_SCRIPT: &str = r#"set -eu
-for file in "$HOME/.bashrc" "$HOME/.zshrc" "$HOME/.profile"; do
+for file in "$HOME/.bashrc" "$HOME/.zshrc" "$HOME/.profile" "$HOME/.config/fish/config.fish"; do
   [ -f "$file" ] || continue
   sed -i '/^# >>> chai >>>$/,/^# <<< chai <<<$/d' "$file"
 done

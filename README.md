@@ -43,9 +43,11 @@ irm https://github.com/XopoIII/chai/releases/latest/download/install.ps1 | iex
 chai install
 ```
 
-On Windows the installer also writes the proxy block into every WSL2 distribution and opens
-the proxy port to the WSL subnet, so tools inside WSL reach the same service through the
-host address. `chai wsl install` or `chai wsl remove` repeats or reverts just that part.
+On Windows the installer also turns off automatic DNS-over-HTTPS (Windows DNS plus Chrome
+and Edge policies) while chai is installed, writes the proxy block into every WSL2
+distribution (bash, zsh and fish) and opens the proxy port to the WSL subnet. `chai wsl
+install` or `chai wsl remove` repeats or reverts just the WSL part; `chai uninstall`
+restores the registry values and removes the firewall rule.
 
 After that `chai` opens the menu, and `agy` works in any new terminal. The installer also
 patches `agy` when a known signature matches (four bytes, backup kept, re-signed), and lists

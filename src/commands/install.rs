@@ -50,6 +50,7 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
         {
             auto_patch(style, args);
             report_clis(style);
+            crate::registry::apply(style);
             if crate::wsl::available()
                 && let Err(error) = crate::wsl::install(style)
             {
@@ -119,10 +120,13 @@ pub(crate) fn uninstall(style: &Style, args: &Args) -> ExitCode {
         }
     }
     #[cfg(windows)]
-    if crate::wsl::available()
-        && let Err(error) = crate::wsl::remove(style)
     {
-        style.warn("wsl", &error);
+        crate::registry::restore(style);
+        if crate::wsl::available()
+            && let Err(error) = crate::wsl::remove(style)
+        {
+            style.warn("wsl", &error);
+        }
     }
     remove_system_files(style);
     if failures == 0 {
