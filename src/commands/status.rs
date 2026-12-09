@@ -219,16 +219,17 @@ fn next_action(state: service::Status) -> Option<&'static str> {
 
 /// Explains how many relays the service can use and how to add a fallback.
 fn relay_row(config: &Config) -> (char, &'static str, String) {
-    let detail = if config.relays.len() > 1 {
+    let relays = crate::relaylist::merged(config);
+    let detail = if relays.len() > 1 {
         format!(
             "{} relays · failover by latency · {}",
-            config.relays.len(),
-            config.relays.join(", ")
+            relays.len(),
+            relays.join(", ")
         )
     } else {
         format!(
             "{} · add more with `relay =` for failover",
-            config.relays.join(", ")
+            relays.join(", ")
         )
     };
     ('i', "relay", detail)

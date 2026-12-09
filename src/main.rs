@@ -20,10 +20,12 @@ mod legacy;
 mod matrix;
 mod patch;
 mod plan;
+mod planner;
 mod provider;
 mod proxy;
 #[cfg(windows)]
 mod registry;
+mod relaylist;
 mod replace;
 mod resolver;
 mod service;
@@ -82,5 +84,6 @@ fn main() -> ExitCode {
         cli::Command::Patch => commands::patch::run(&style, args.patch_action.as_deref(), args.yes),
         cli::Command::Web => commands::web::run(&style, &args),
         cli::Command::Proxy => commands::proxy::run(&style, &args),
+        cli::Command::Relay => relaylist::run(&style, args.relay_action.as_deref(), &args),
     }
 }

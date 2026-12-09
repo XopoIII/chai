@@ -6,6 +6,7 @@
 //! directly. Nothing here goes through the relay: only DNS is repaired.
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use crate::dns::{self, TYPE_A};
@@ -20,9 +21,56 @@ const RESOLVER: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(8, 8, 8, 8
 const AUTHORITATIVE: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(128, 116, 64, 1)), 53);
 
 /// Client subnet advertised to the authoritative servers (the relay's country).
-const SUBNET: Ipv4Addr = Ipv4Addr::new(45, 131, 64, 0);
-const PREFIX: u8 = 24;
+const DEFAULT_SUBNET: (Ipv4Addr, u8) = (Ipv4Addr::new(45, 131, 64, 0), 24);
+
+/// The configured subnet, set once at startup.
+static SUBNET: OnceLock<(Ipv4Addr, u8)> = OnceLock::new();
 const MAX_HOPS: usize = 6;
+
+/// Installs the ECS subnet from the config; the default stays when absent.
+pub(crate) fn configure(subnet: Option<&str>) -> Result<(), String> {
+    let value = match subnet {
+        Some(text) => parse_subnet(text)?,
+        None => DEFAULT_SUBNET,
+    };
+    let _ = SUBNET.set(value);
+    Ok(())
+}
+
+/// Parses `a.b.c.d/prefix` or a bare IPv4 address with a /24 prefix.
+fn parse_subnet(text: &str) -> Result<(Ipv4Addr, u8), String> {
+    let (address, prefix) = match text.split_once('/') {
+        Some((address, prefix)) => {
+            let prefix: u8 = prefix
+                .parse()
+                .map_err(|_| format!("invalid ECS prefix in {text}"))?;
+            (address, Some(prefix))
+        }
+        None => (text, None),
+    };
+    let address: Ipv4Addr = address
+        .parse()
+        .map_err(|_| format!("invalid ECS subnet {text}"))?;
+    let prefix = prefix.unwrap_or(24);
+    if prefix > 32 {
+        return Err(format!("invalid ECS prefix in {text}"));
+    }
+    Ok((masked(address, prefix), prefix))
+}
+
+/// Clears the host bits so the advertised subnet is canonical.
+fn masked(address: Ipv4Addr, prefix: u8) -> Ipv4Addr {
+    if prefix == 0 {
+        return Ipv4Addr::UNSPECIFIED;
+    }
+    let bits = u32::from(address);
+    let mask = u32::MAX << (32 - prefix);
+    Ipv4Addr::from(bits & mask)
+}
+
+fn subnet() -> (Ipv4Addr, u8) {
+    *SUBNET.get().unwrap_or(&DEFAULT_SUBNET)
+}
 
 /// Returns true when a name belongs to a domain that needs ECS.
 pub(crate) fn matches(name: &str) -> bool {
@@ -91,14 +139,15 @@ fn build_query(name: &str) -> Vec<u8> {
     out.extend_from_slice(&41u16.to_be_bytes());
     out.extend_from_slice(&1232u16.to_be_bytes());
     out.extend_from_slice(&0u32.to_be_bytes());
-    let octets = SUBNET.octets();
-    let address_len = usize::from(PREFIX).div_ceil(8);
+    let (subnet, prefix) = subnet();
+    let octets = subnet.octets();
+    let address_len = usize::from(prefix).div_ceil(8);
     let option_data = 4 + address_len;
     out.extend_from_slice(&((4 + option_data) as u16).to_be_bytes());
     out.extend_from_slice(&8u16.to_be_bytes());
     out.extend_from_slice(&(option_data as u16).to_be_bytes());
     out.extend_from_slice(&1u16.to_be_bytes());
-    out.push(PREFIX);
+    out.push(prefix);
     out.push(0);
     out.extend_from_slice(&octets[..address_len]);
     out
@@ -115,6 +164,24 @@ mod tests {
         assert!(matches("images.rbxcdn.com"));
         assert!(!matches("notrbxcdn.com"));
         assert!(!matches("example.com"));
+    }
+
+    #[test]
+    fn a_subnet_is_masked_and_validated() {
+        assert_eq!(
+            parse_subnet("45.131.64.77/24").ok(),
+            Some((Ipv4Addr::new(45, 131, 64, 0), 24))
+        );
+        assert_eq!(
+            parse_subnet("8.8.8.8").ok(),
+            Some((Ipv4Addr::new(8, 8, 8, 0), 24))
+        );
+        assert_eq!(
+            parse_subnet("10.1.2.3/16").ok(),
+            Some((Ipv4Addr::new(10, 1, 0, 0), 16))
+        );
+        assert!(parse_subnet("10.1.2.3/33").is_err());
+        assert!(parse_subnet("nope").is_err());
     }
 
     #[test]

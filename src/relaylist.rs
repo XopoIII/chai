@@ -1,0 +1,223 @@
+//! Extra relay addresses from a shared list.
+//!
+//! `relay_list` may point at an HTTPS URL or a local file. Every entry is
+//! validated as a public IPv4 address, cached in the state directory, and
+//! merged with the relays named in the config. A broken or empty list never
+//! removes the addresses the user already has.
+
+use std::net::Ipv4Addr;
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use crate::cli::Args;
+use crate::config::Config;
+use crate::ui::Style;
+
+/// Upper bound on relays taken from any source.
+const MAX_RELAYS: usize = 8;
+
+/// Upper bound on a downloaded list.
+const MAX_BYTES: usize = 65_536;
+
+/// Returns the configured relays followed by the cached list entries.
+pub(crate) fn merged(config: &Config) -> Vec<String> {
+    let mut all: Vec<String> = config.relays.clone();
+    for address in cached() {
+        if !all.iter().any(|known| known == &address) {
+            all.push(address);
+        }
+    }
+    all.truncate(MAX_RELAYS);
+    all
+}
+
+/// Refreshes the list into a specific state directory; failures only warn.
+pub(crate) fn sync_to(style: &Style, config: &Config, dir: &std::path::Path) {
+    let Some(source) = config.relay_list.as_deref() else {
+        return;
+    };
+    match fetch(style, source) {
+        Ok(addresses) => {
+            if addresses.is_empty() {
+                style.warn("relay list", "the list has no usable IPv4 address");
+                return;
+            }
+            if let Err(error) = store_in(dir, &addresses) {
+                style.warn("relay list", &error);
+                return;
+            }
+            style.ok(
+                "relay list",
+                &format!("{} addresses from {}", addresses.len(), source),
+            );
+        }
+        Err(error) => style.warn("relay list", &format!("keeping the cached list: {error}")),
+    }
+}
+
+/// Handles `chai relay list|update`.
+pub(crate) fn run(style: &Style, action: Option<&str>, args: &Args) -> ExitCode {
+    let config = Config::load();
+    match action.unwrap_or("list") {
+        "list" => {
+            let relays = merged(&config);
+            for relay in &relays {
+                style.info("relay", relay);
+            }
+            if relays.len() < 2 {
+                style.hint("add a second address with `relay =` or `relay_list =`");
+            }
+            ExitCode::SUCCESS
+        }
+        "update" => update(style, &config, args.verbose),
+        other => {
+            style.err("relay", &format!("unknown action: {other}"));
+            style.hint("use list or update");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn update(style: &Style, config: &Config, verbose: bool) -> ExitCode {
+    let Some(source) = config.relay_list.as_deref() else {
+        style.warn("relay list", "relay_list is not set in the config");
+        style.hint("add `relay_list = https://...` and run this again");
+        return ExitCode::from(1);
+    };
+    match fetch(style, source) {
+        Ok(addresses) if addresses.is_empty() => {
+            style.err("relay list", "the list has no usable public IPv4 address");
+            ExitCode::from(1)
+        }
+        Ok(addresses) => {
+            if let Err(error) = store(&addresses) {
+                style.err("relay list", &error);
+                return ExitCode::from(1);
+            }
+            style.ok(
+                "relay list",
+                &format!("{} addresses saved", addresses.len()),
+            );
+            if verbose {
+                style.info("list", &addresses.join(", "));
+            }
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            style.err("relay list", &error);
+            ExitCode::from(1)
+        }
+    }
+}
+
+fn fetch(style: &Style, source: &str) -> Result<Vec<String>, String> {
+    let text = if source.starts_with("https://") {
+        crate::ui::spin(style, "downloading the relay list", || download(source))?
+    } else if source.starts_with("http://") {
+        return Err("only https URLs or local paths are accepted".to_owned());
+    } else {
+        std::fs::read_to_string(source).map_err(|error| format!("cannot read {source}: {error}"))?
+    };
+    if text.len() > MAX_BYTES {
+        return Err(format!("{source} is larger than {MAX_BYTES} bytes"));
+    }
+    Ok(text.lines().filter_map(parse_relay).collect())
+}
+
+fn download(url: &str) -> Result<String, String> {
+    let output = std::process::Command::new("curl")
+        .args([
+            "--fail",
+            "--silent",
+            "--show-error",
+            "--max-time",
+            "15",
+            "--noproxy",
+            "*",
+            url,
+        ])
+        .output()
+        .map_err(|error| format!("cannot run curl: {error}"))?;
+    if !output.status.success() {
+        let error = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        return Err(if error.is_empty() {
+            "download failed".to_owned()
+        } else {
+            error
+        });
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// Accepts one public IPv4 address per line; comments start with `#`.
+fn parse_relay(line: &str) -> Option<String> {
+    let value = line.split('#').next()?.trim();
+    if value.is_empty() {
+        return None;
+    }
+    let address: Ipv4Addr = value.parse().ok()?;
+    if address.is_private()
+        || address.is_loopback()
+        || address.is_link_local()
+        || address.is_multicast()
+        || address.is_unspecified()
+        || address.is_broadcast()
+    {
+        return None;
+    }
+    Some(address.to_string())
+}
+
+fn cached() -> Vec<String> {
+    std::fs::read_to_string(cache_path()).map_or_else(
+        |_| Vec::new(),
+        |text| text.lines().filter_map(parse_relay).collect(),
+    )
+}
+
+fn store(addresses: &[String]) -> Result<(), String> {
+    store_in(&crate::config::data_dir(), addresses)
+}
+
+fn store_in(dir: &std::path::Path, addresses: &[String]) -> Result<(), String> {
+    let path = dir.join("relays.list");
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|error| format!("cannot create {}: {error}", parent.display()))?;
+    }
+    let mut text = String::from("# chai relay list\n");
+    for address in addresses.iter().take(MAX_RELAYS) {
+        text.push_str(address);
+        text.push('\n');
+    }
+    let temporary = path.with_extension("list.tmp");
+    std::fs::write(&temporary, text)
+        .map_err(|error| format!("cannot write {}: {error}", temporary.display()))?;
+    std::fs::rename(&temporary, &path)
+        .map_err(|error| format!("cannot replace {}: {error}", path.display()))
+}
+
+fn cache_path() -> PathBuf {
+    crate::config::data_dir().join("relays.list")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_public_addresses_are_accepted() {
+        assert_eq!(
+            parse_relay(" 45.131.64.204 # frankfurt"),
+            Some("45.131.64.204".to_owned())
+        );
+        assert_eq!(parse_relay("127.0.0.1"), None);
+        assert_eq!(parse_relay("10.0.0.1"), None);
+        assert_eq!(parse_relay("192.168.1.1"), None);
+        assert_eq!(parse_relay("169.254.1.1"), None);
+        assert_eq!(parse_relay("0.0.0.0"), None);
+        assert_eq!(parse_relay("example.com"), None);
+        assert_eq!(parse_relay(""), None);
+        assert_eq!(parse_relay("# only a comment"), None);
+    }
+}

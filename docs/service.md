@@ -42,6 +42,10 @@ in place; an empty plan is thrown away and the previous rules keep serving.
 - A relay that answers and then stalls mid-transfer is reported as throttling, not as a
   missing relay: `chai doctor` names it, and the plan says how many domains behaved that
   way.
+- `relay_list` in the config points at an HTTPS URL or a local file with extra addresses.
+  `chai relay update` refreshes it, `chai relay list` shows the merged set, and `chai install`
+  refreshes it into the system state directory. Entries must be public IPv4 addresses, so a
+  malformed list cannot point the service at a loopback or LAN address.
 
 ## Where the files go
 

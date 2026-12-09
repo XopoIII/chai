@@ -70,7 +70,7 @@ pub(crate) fn run(style: &Style, args: &crate::cli::Args) -> ExitCode {
         .unwrap_or_else(|| "daily-cloudcode-pa.googleapis.com".to_owned());
 
     if has_curl {
-        checks.extend(relay_checks(&config, &host));
+        checks.extend(relay_checks(style, &config, &host));
     }
 
     checks.push(Check {
@@ -155,8 +155,10 @@ fn local_dns_check(config: &Config) -> Option<Check> {
     })
 }
 
-fn relay_checks(config: &Config, host: &str) -> Vec<Check> {
-    let mut relays = probe_all(&config.relays, host, config.timeout);
+fn relay_checks(style: &Style, config: &Config, host: &str) -> Vec<Check> {
+    let mut relays = crate::ui::spin(style, "probing relays", || {
+        probe_all(&config.relays, host, config.timeout)
+    });
     relays.sort_by_key(|check| check.latency_ms);
     let healthy = relays.iter().any(|check| check.ok);
     let mut checks: Vec<Check> = relays

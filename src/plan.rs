@@ -6,7 +6,7 @@
 //! next plan.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::net::Ipv4Addr;
+use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Mutex;
 
 use crate::egress;
@@ -47,6 +47,8 @@ pub(crate) struct Plan {
     pub(crate) rules: BTreeMap<String, Vec<Ipv4Addr>>,
     pub(crate) domains: BTreeSet<String>,
     pub(crate) skipped: Vec<String>,
+    /// Domains that work on the direct path and are left alone on purpose.
+    pub(crate) direct: Vec<String>,
     /// Domains that answered and then stalled: the shape of throttling.
     pub(crate) throttled: Vec<String>,
     /// False when nothing was routed and the uplink looks dead as well.
@@ -116,11 +118,15 @@ pub(crate) fn panel(style: &Style, title: &str, plan: &Plan) {
 }
 
 /// Probes every group anchor, then every domain on every healthy relay.
-pub(crate) fn plan(relays: &[String], timeout: u64) -> Plan {
+///
+/// With `adaptive`, a domain that already works on the direct path is left
+/// there, so only blocked names go through a relay.
+pub(crate) fn plan(relays: &[String], timeout: u64, adaptive: bool) -> Plan {
     let mut statuses = evaluate_groups(relays, timeout);
     let mut rules: BTreeMap<String, Vec<Ipv4Addr>> = BTreeMap::new();
     let mut domains: BTreeSet<String> = BTreeSet::new();
     let mut skipped: Vec<String> = Vec::new();
+    let mut direct: Vec<String> = Vec::new();
     let mut throttled: Vec<String> = Vec::new();
 
     for status in &mut statuses {
@@ -128,13 +134,21 @@ pub(crate) fn plan(relays: &[String], timeout: u64) -> Plan {
             skipped.extend(status.domains.iter().map(|domain| (*domain).to_owned()));
             continue;
         }
-        let found = reachable(&status.relays, status.domains, timeout.min(DOMAIN_TIMEOUT));
+        let found = reachable(
+            &status.relays,
+            status.domains,
+            timeout.min(DOMAIN_TIMEOUT),
+            adaptive,
+        );
         status.usable = found
             .values()
             .filter(|result| !result.relays.is_empty())
             .count();
         for domain in status.domains {
             match found.get(*domain) {
+                Some(result) if !result.relays.is_empty() && result.direct => {
+                    direct.push((*domain).to_owned());
+                }
                 Some(result) if !result.relays.is_empty() => {
                     rules.insert((*domain).to_owned(), result.relays.clone());
                     domains.insert((*domain).to_owned());
@@ -159,6 +173,7 @@ pub(crate) fn plan(relays: &[String], timeout: u64) -> Plan {
         rules,
         domains,
         skipped,
+        direct,
         throttled,
         online,
     }
@@ -229,6 +244,8 @@ struct DomainResult {
     /// True when a retry could plausibly succeed: no status line at all, or a
     /// transfer that stalled. A refused name is never retried.
     retryable: bool,
+    /// True when the direct path already works, so a relay is unnecessary.
+    direct: bool,
 }
 
 /// Probes each domain on every candidate relay, in parallel across domains.
@@ -236,6 +253,7 @@ fn reachable(
     candidates: &[Ipv4Addr],
     domains: &[&str],
     timeout: u64,
+    adaptive: bool,
 ) -> BTreeMap<String, DomainResult> {
     let found: Mutex<BTreeMap<String, DomainResult>> = Mutex::new(BTreeMap::new());
     let chunk = domains.len().div_ceil(PROBE_THREADS).max(1);
@@ -244,7 +262,7 @@ fn reachable(
             let found = &found;
             scope.spawn(move || {
                 for domain in slice {
-                    let result = probe_domain(candidates, domain, timeout);
+                    let result = probe_domain(candidates, domain, timeout, adaptive);
                     record(found, domain, result);
                 }
             });
@@ -260,18 +278,23 @@ fn record(found: &Mutex<BTreeMap<String, DomainResult>>, domain: &str, result: D
     }
 }
 
-fn probe_domain(candidates: &[Ipv4Addr], domain: &str, timeout: u64) -> DomainResult {
-    let first = attempt(candidates, domain, timeout);
+fn probe_domain(
+    candidates: &[Ipv4Addr],
+    domain: &str,
+    timeout: u64,
+    adaptive: bool,
+) -> DomainResult {
+    let first = attempt(candidates, domain, timeout, adaptive);
     if !first.relays.is_empty() || !first.retryable {
         return first;
     }
     // A single slow probe under load must not remove a working domain for five
     // minutes, so give a transient failure one more chance.
     std::thread::sleep(RETRY_PAUSE);
-    attempt(candidates, domain, timeout)
+    attempt(candidates, domain, timeout, adaptive)
 }
 
-fn attempt(candidates: &[Ipv4Addr], domain: &str, timeout: u64) -> DomainResult {
+fn attempt(candidates: &[Ipv4Addr], domain: &str, timeout: u64, adaptive: bool) -> DomainResult {
     let mut relays = Vec::new();
     let mut throttled = false;
     let mut retryable = false;
@@ -284,11 +307,47 @@ fn attempt(candidates: &[Ipv4Addr], domain: &str, timeout: u64) -> DomainResult 
             retryable |= check.code == 0 || check.throttled;
         }
     }
+    let direct = adaptive && !relays.is_empty() && reachable_directly(domain, timeout);
     DomainResult {
         relays,
         throttled,
         retryable,
+        direct,
     }
+}
+
+/// Returns true when the name loads over its real address without a relay.
+fn reachable_directly(domain: &str, timeout: u64) -> bool {
+    let Some(server) = upstream_resolver() else {
+        return false;
+    };
+    let Some(addresses) = crate::dns::resolve_via(server, domain) else {
+        return false;
+    };
+    for address in addresses.iter().take(2) {
+        let check = egress::probe(&address.to_string(), domain, timeout.min(5));
+        if check.ok && check.code < 400 {
+            return true;
+        }
+    }
+    false
+}
+
+/// The resolver that was active before chai, used only for the direct check.
+fn upstream_resolver() -> Option<SocketAddr> {
+    use std::net::IpAddr;
+    if let Ok(text) = std::fs::read_to_string("/etc/resolv.conf") {
+        for line in text.lines() {
+            if let Some(value) = line.trim().strip_prefix("nameserver ")
+                && let Ok(ip) = value.trim().parse::<IpAddr>()
+            {
+                return Some(SocketAddr::new(ip, 53));
+            }
+        }
+    }
+    // A public resolver is a safe fallback: if it is blocked, the direct check
+    // fails and the domain is routed, which is the conservative outcome.
+    Some(SocketAddr::new(IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1)), 53))
 }
 
 #[cfg(test)]
@@ -297,9 +356,10 @@ mod tests {
 
     #[test]
     fn a_domain_without_candidates_stays_direct() {
-        let result = probe_domain(&[], "gemini.google.com", 1);
+        let result = probe_domain(&[], "gemini.google.com", 1, true);
         assert_eq!(result.relays.len(), 0);
         assert!(!result.retryable);
+        assert!(!result.direct);
         assert!(!result.throttled);
     }
 

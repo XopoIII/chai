@@ -1,19 +1,17 @@
 //! The long-running service: proxy, DNS relay and the routing plan.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::net::Ipv4Addr;
 use std::process::ExitCode;
 use std::sync::Mutex;
-use std::sync::mpsc::{self, Receiver};
 use std::thread::sleep;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::cli::Args;
 use crate::commands::update;
 use crate::config::Config;
 use crate::dns::{self, DnsRelay};
 use crate::egress;
-use crate::plan::{self, Plan};
+use crate::planner::{Planning, plan_slot, settle_plan};
 use crate::proxy::{Pins, Proxy};
 use crate::service;
 use crate::signals;
@@ -21,49 +19,14 @@ use crate::ui::Style;
 use crate::web as browser;
 
 const TICK: Duration = Duration::from_secs(1);
-const RETRY_TICKS: u32 = 30;
 const REFRESH_TICKS: u32 = 300;
-const PLAN_TICKS: u32 = 300;
-
-/// A routing check that runs on its own thread.
-struct Planning {
-    receiver: Receiver<Plan>,
-    started: Instant,
-    warned: bool,
-}
-
-impl Planning {
-    fn start(relays: Vec<String>, timeout: u64) -> Planning {
-        let (sender, receiver) = mpsc::channel();
-        std::thread::spawn(move || {
-            let _ = sender.send(plan::plan(&relays, timeout));
-        });
-        Planning {
-            receiver,
-            started: Instant::now(),
-            warned: false,
-        }
-    }
-
-    fn poll(&self) -> Option<Plan> {
-        self.receiver.try_recv().ok()
-    }
-
-    /// True when the check outlives any expected probe budget.
-    fn overdue(&self, timeout: u64) -> bool {
-        let budget = timeout.saturating_mul(20).clamp(60, 300);
-        self.started.elapsed() > Duration::from_secs(budget)
-    }
-
-    /// True when the worker is considered lost and should not block new checks.
-    fn expired(&self) -> bool {
-        self.started.elapsed() > Duration::from_secs(3600)
-    }
-}
 
 /// Long-running mode started by the platform service manager.
 pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     let config = Config::load();
+    if let Err(error) = crate::geo::configure(config.ecs_subnet.as_deref()) {
+        style.warn("ecs", &error);
+    }
     signals::install();
     rotate_log();
     service::cleanup_old_binary();
@@ -71,7 +34,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
 
     let relays = match &args.relay {
         Some(relay) => vec![relay.clone()],
-        None => config.relays.clone(),
+        None => crate::relaylist::merged(&config),
     };
     let dns_port = args.port.unwrap_or(53);
     let mut proxy: Option<Proxy> = None;
@@ -87,28 +50,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
             break;
         }
         ensure_alive(style, &mut proxy, &mut resolver);
-        if proxy.is_none() {
-            match healthy_pins(&config, &relays) {
-                Some((pins, summary)) => {
-                    proxy = start_proxy(style, &config, pins, &summary);
-                    if proxy.is_some() {
-                        routes = summary;
-                    }
-                }
-                None => style.warn("relay", "no relay passed the check; retrying"),
-            }
-        }
-        if ticks.is_multiple_of(REFRESH_TICKS)
-            && let Some(active) = &proxy
-            && let Some((pins, summary)) = healthy_pins(&config, &relays)
-        {
-            active.set_pins(pins);
-            if summary != routes {
-                style.info("routes", &format!("refreshed · relay {summary}"));
-                routes = summary;
-            }
-        }
-
+        maintain_proxy(style, &config, &relays, &mut proxy, &mut routes, ticks);
         planning = settle_plan(
             style,
             &config,
@@ -117,16 +59,8 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
             &mut resolver,
             &mut applied,
         );
-        let slot = plan_slot(resolver.as_ref(), ticks);
-        if planning.is_none() && slot && browser::supported() {
-            if resolver.is_none() && !dns::available(dns_port) {
-                style.warn(
-                    "dns",
-                    &format!("127.0.0.1:{dns_port} is busy; browser rules wait for it"),
-                );
-            } else {
-                planning = Some(Planning::start(relays.clone(), config.timeout));
-            }
+        if planning.is_none() {
+            planning = schedule_plan(style, &config, dns_port, &relays, resolver.as_ref(), ticks);
         }
 
         if ticks.is_multiple_of(600) {
@@ -153,164 +87,62 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// Returns true on the tick when a new routing check should start.
-fn plan_slot(resolver: Option<&DnsRelay>, ticks: u32) -> bool {
-    if resolver.is_none() {
-        return ticks.is_multiple_of(RETRY_TICKS);
+/// Keeps the CLI proxy running and refreshes its relay order.
+fn maintain_proxy(
+    style: &Style,
+    config: &Config,
+    relays: &[String],
+    proxy: &mut Option<Proxy>,
+    routes: &mut String,
+    ticks: u32,
+) {
+    if proxy.is_none() {
+        match healthy_pins(config, relays) {
+            Some((pins, summary)) => {
+                if let Some(started) = start_proxy(style, config, pins, &summary) {
+                    *routes = summary;
+                    *proxy = Some(started);
+                }
+            }
+            None => style.warn("relay", "no relay passed the check; retrying"),
+        }
     }
-    ticks.is_multiple_of(PLAN_TICKS)
+    if ticks.is_multiple_of(REFRESH_TICKS)
+        && let Some(active) = proxy
+        && let Some((pins, summary)) = healthy_pins(config, relays)
+    {
+        active.set_pins(pins);
+        if summary != *routes {
+            style.info("routes", &format!("refreshed · relay {summary}"));
+            *routes = summary;
+        }
+    }
 }
 
-/// Collects a finished plan, or abandons one that can no longer be trusted.
-fn settle_plan(
+/// Starts a routing check when one is due and the port is free.
+fn schedule_plan(
     style: &Style,
     config: &Config,
     port: u16,
-    job: Option<Planning>,
-    resolver: &mut Option<DnsRelay>,
-    applied: &mut BTreeSet<String>,
+    relays: &[String],
+    resolver: Option<&DnsRelay>,
+    ticks: u32,
 ) -> Option<Planning> {
-    let job = job?;
-    if let Some(fresh) = job.poll() {
-        apply_plan(style, port, fresh, resolver, applied);
+    if !browser::supported() || !plan_slot(resolver, ticks) {
         return None;
     }
-    if job.expired() {
-        style.err("browser", "the routing check hung; retrying");
+    if resolver.is_none() && !dns::available(port) {
+        style.warn(
+            "dns",
+            &format!("127.0.0.1:{port} is busy; browser rules wait for it"),
+        );
         return None;
     }
-    if job.overdue(config.timeout) && !job.warned {
-        style.warn(
-            "browser",
-            "the routing check is slow; keeping the current rules",
-        );
-        return Some(Planning {
-            warned: true,
-            ..job
-        });
-    }
-    Some(job)
-}
-
-/// Applies a fresh plan without ever dropping rules that still work.
-fn apply_plan(
-    style: &Style,
-    port: u16,
-    fresh: Plan,
-    resolver: &mut Option<DnsRelay>,
-    applied: &mut BTreeSet<String>,
-) {
-    if fresh.rules.is_empty() {
-        report_empty(style, &fresh, resolver.is_some());
-        return;
-    }
-    // Check registration on a name that is really routed: an anchor can be
-    // skipped while the rest of its group works.
-    let anchor = fresh
-        .rules
-        .keys()
-        .next()
-        .cloned()
-        .unwrap_or_else(|| "gemini.google.com".to_owned());
-    let relays = fresh.relay_count();
-    let Plan {
-        rules,
-        domains,
-        skipped,
-        throttled,
-        ..
-    } = fresh;
-    if let Some(active) = resolver {
-        active.set_rules(rules);
-        if &domains == applied {
-            return;
-        }
-        match browser::apply_lenient(&domains) {
-            Ok(report) => {
-                *applied = domains;
-                style.ok(
-                    "plan",
-                    &format!(
-                        "{} domains routed · {} relays · {} left direct",
-                        report.written,
-                        relays,
-                        skipped.len()
-                    ),
-                );
-            }
-            Err(error) => style.err("resolver", &error),
-        }
-    } else {
-        match open_resolver(port, rules) {
-            Ok(relay) => {
-                *resolver = Some(relay);
-                match browser::apply_lenient(&domains) {
-                    Ok(report) => {
-                        *applied = domains;
-                        style.ok(
-                            "resolver",
-                            &format!(
-                                "{} files written, {} left alone, {} domains not served by the relay",
-                                report.written,
-                                report.skipped.len(),
-                                skipped.len()
-                            ),
-                        );
-                        if !skipped.is_empty() {
-                            style.info("direct", &skipped.join(", "));
-                        }
-                        if let Some(first) = report.skipped.first() {
-                            style.info("foreign", &format!("{first} belongs to another tool"));
-                        }
-                    }
-                    Err(error) => {
-                        style.err("resolver", &error);
-                        if let Some(active) = resolver.take() {
-                            active.stop();
-                        }
-                        return;
-                    }
-                }
-                if browser::registered(&anchor) {
-                    style.ok("system dns", &format!("{anchor} -> 127.0.0.1"));
-                } else {
-                    style.warn("system dns", &format!("{anchor} is not routed yet"));
-                }
-                style.ok("dns", &format!("127.0.0.1:{port}"));
-            }
-            Err(error) => style.warn("dns", &format!("cannot bind 127.0.0.1:{port}: {error}")),
-        }
-    }
-    if !throttled.is_empty() {
-        style.warn(
-            "throttled",
-            &format!("{} domains stopped after a few bytes", throttled.len()),
-        );
-    }
-}
-
-fn report_empty(style: &Style, plan: &Plan, active: bool) {
-    if !plan.online {
-        style.warn("browser", "no internet and no relay answered; retrying");
-    } else if active {
-        style.warn(
-            "browser",
-            "no relay serves a browser group; keeping the current rules",
-        );
-    } else {
-        style.warn("browser", "no relay serves a browser group; retrying");
-    }
-    if !plan.throttled.is_empty() {
-        style.warn(
-            "throttled",
-            &format!("{} domains stopped after a few bytes", plan.throttled.len()),
-        );
-    }
-}
-
-fn open_resolver(port: u16, rules: BTreeMap<String, Vec<Ipv4Addr>>) -> Result<DnsRelay, String> {
-    dns::start(port, rules, upstream_resolver())
-        .map_err(|error| format!("cannot bind 127.0.0.1:{port}: {error}"))
+    Some(Planning::start(
+        relays.to_vec(),
+        config.timeout,
+        config.direct_first,
+    ))
 }
 
 /// Probes the relays at the same time and builds the routing table for the CLI.
@@ -432,31 +264,5 @@ fn rotate_log() {
         && let Ok(file) = std::fs::OpenOptions::new().write(true).open(&path)
     {
         let _ = file.set_len(0);
-    }
-}
-
-fn upstream_resolver() -> Option<std::net::SocketAddr> {
-    use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-    if let Ok(text) = std::fs::read_to_string("/etc/resolv.conf") {
-        for line in text.lines() {
-            if let Some(value) = line.trim().strip_prefix("nameserver ")
-                && let Ok(ip) = value.trim().parse::<IpAddr>()
-            {
-                return Some(SocketAddr::new(ip, 53));
-            }
-        }
-    }
-    Some(SocketAddr::new(IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1)), 53))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_missing_relay_is_retried_every_thirty_seconds() {
-        assert!(plan_slot(None, 0));
-        assert!(!plan_slot(None, 1));
-        assert!(plan_slot(None, RETRY_TICKS));
     }
 }

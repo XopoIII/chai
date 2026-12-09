@@ -1,6 +1,6 @@
 //! DNS wire format: parsing queries, building answers, and client lookups.
 
-use std::net::{Ipv4Addr, UdpSocket};
+use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
 use std::time::Duration;
 
 use super::{TYPE_A, TYPE_CNAME};
@@ -240,6 +240,22 @@ pub(crate) fn build_empty(packet: &[u8], question: &Question) -> Option<Vec<u8>>
     out.extend_from_slice(&0u16.to_be_bytes());
     out.extend_from_slice(&packet[12..question.end]);
     Some(out)
+}
+
+/// Asks a specific resolver and returns the A records.
+pub(crate) fn resolve_via(server: SocketAddr, name: &str) -> Option<Vec<Ipv4Addr>> {
+    let socket = UdpSocket::bind(("0.0.0.0", 0)).ok()?;
+    socket.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
+    let id = 0x434a;
+    let request = build_query_type(id, name, TYPE_A);
+    socket.send_to(&request, server).ok()?;
+    let mut buffer = [0u8; 4096];
+    let length = socket.recv(&mut buffer).ok()?;
+    let response = &buffer[..length];
+    if response.len() < 2 || u16::from_be_bytes([response[0], response[1]]) != id {
+        return None;
+    }
+    Some(parse_answers(response))
 }
 
 /// Sends a query to a local relay and returns the A records.

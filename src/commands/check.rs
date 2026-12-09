@@ -11,7 +11,7 @@ use crate::commands::session;
 use crate::config::Config;
 use crate::provider;
 use crate::proxy::Proxy;
-use crate::ui::Style;
+use crate::ui::{self, Style};
 
 const LIVE_TIMEOUT: Duration = Duration::from_secs(90);
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
@@ -56,7 +56,9 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
         }
     };
 
-    let outcome = match run_models(&agy.path, &config, proxy.as_ref()) {
+    let outcome = match ui::spin(style, "running agy models", || {
+        run_models(&agy.path, &config, proxy.as_ref())
+    }) {
         Ok(outcome) => outcome,
         Err(error) => {
             if let Some(active) = &proxy {

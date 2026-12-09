@@ -12,7 +12,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use crate::config::Config;
 use crate::egress::{self, RelayCheck, Variant, Verdict};
 use crate::plan::{self, Plan};
-use crate::ui::Style;
+use crate::ui::{self, Style};
 use crate::web;
 
 /// Domains probed at the same time.
@@ -82,7 +82,10 @@ pub(crate) fn run(style: &Style, config: &Config) -> ExitCode {
             Variant::ALL.len()
         ),
     );
-    let rows = measure(&relays, &domains, MATRIX_TIMEOUT.min(config.timeout));
+    let timeout = MATRIX_TIMEOUT.min(config.timeout);
+    let rows = ui::spin(style, "probing protocols", || {
+        measure(&relays, &domains, timeout)
+    });
     render(style, &rows);
     note(style, &rows);
     ranking(style, &rows);
@@ -116,12 +119,18 @@ pub(crate) fn assess(style: &Style, config: &Config) {
         return;
     }
     let anchors: Vec<&str> = web::GROUPS.iter().map(|group| group.anchor).collect();
-    let rows = measure(&relays, &anchors, MATRIX_TIMEOUT.min(config.timeout));
+    let timeout = MATRIX_TIMEOUT.min(config.timeout);
+    let rows = ui::spin(style, "probing protocols", || {
+        measure(&relays, &anchors, timeout)
+    });
     render(style, &rows);
     note(style, &rows);
     ranking(style, &rows);
 
-    let plan = plan::plan(&config.relays, config.timeout);
+    let relays = crate::relaylist::merged(config);
+    let plan = ui::spin(style, "checking browser surfaces", || {
+        plan::plan(&relays, config.timeout, config.direct_first)
+    });
     plan::panel(style, "what works", &plan);
     report(style, &plan);
     if let Some(path) = save(&rows) {
@@ -130,14 +139,23 @@ pub(crate) fn assess(style: &Style, config: &Config) {
 }
 
 fn relay_addresses(config: &Config) -> Vec<Ipv4Addr> {
-    config
-        .relays
+    crate::relaylist::merged(config)
         .iter()
         .filter_map(|relay| relay.parse::<Ipv4Addr>().ok())
         .collect()
 }
 
 fn report(style: &Style, plan: &Plan) {
+    if !plan.direct.is_empty() {
+        style.info(
+            "direct",
+            &format!(
+                "{} domains already work directly: {}",
+                plan.direct.len(),
+                plan.direct.join(", ")
+            ),
+        );
+    }
     if !plan.skipped.is_empty() {
         style.info(
             "direct",

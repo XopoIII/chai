@@ -11,7 +11,7 @@ use crate::config::Config;
 use crate::dns;
 use crate::plan::{self, GroupStatus, Plan};
 use crate::signals;
-use crate::ui::Style;
+use crate::ui::{self, Style};
 use crate::web;
 
 const POLL: Duration = Duration::from_millis(200);
@@ -19,6 +19,9 @@ const POLL: Duration = Duration::from_millis(200);
 /// Plans or applies browser rules and reports what works.
 pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     let config = Config::load();
+    if let Err(error) = crate::geo::configure(config.ecs_subnet.as_deref()) {
+        style.warn("ecs", &error);
+    }
     Config::write_default_if_missing();
     style.banner("browser access through a scoped DNS relay");
 
@@ -33,7 +36,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
 
     let relays = match &args.relay {
         Some(relay) => vec![relay.clone()],
-        None => config.relays.clone(),
+        None => crate::relaylist::merged(&config),
     };
 
     if !args.dry_run && crate::service::is_active() && web::applied_count() > 0 {
@@ -48,13 +51,16 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
-    let plan = plan::plan(&relays, config.timeout);
+    let plan = ui::spin(style, "checking browser surfaces", || {
+        plan::plan(&relays, config.timeout, config.direct_first)
+    });
     plan::panel(style, "chai web", &plan);
     let Plan {
         statuses,
         rules,
         domains,
         skipped,
+        direct,
         throttled,
         ..
     } = plan;
@@ -68,6 +74,18 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
         );
         if args.verbose {
             style.info("list", &skipped.join(", "));
+        }
+    }
+    if !direct.is_empty() {
+        style.info(
+            "direct",
+            &format!(
+                "{} domains already work directly and are left alone",
+                direct.len()
+            ),
+        );
+        if args.verbose {
+            style.info("list", &direct.join(", "));
         }
     }
     if !throttled.is_empty() {

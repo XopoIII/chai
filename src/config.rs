@@ -13,6 +13,13 @@ pub(crate) struct Config {
     pub(crate) timeout: u64,
     pub(crate) proxy_port: u16,
     pub(crate) auto_update: bool,
+    /// ECS subnet advertised for CDNs that need one; `None` keeps the default.
+    pub(crate) ecs_subnet: Option<String>,
+    /// When true, domains that load directly are left there. Off by default:
+    /// a front page can load while the APIs behind it stay blocked.
+    pub(crate) direct_first: bool,
+    /// Optional URL or path with extra relay addresses.
+    pub(crate) relay_list: Option<String>,
 }
 
 impl Default for Config {
@@ -28,6 +35,9 @@ impl Default for Config {
             timeout: 12,
             proxy_port: 8899,
             auto_update: false,
+            ecs_subnet: None,
+            direct_first: false,
+            relay_list: None,
         }
     }
 }
@@ -185,6 +195,28 @@ impl Config {
                         "1" | "yes" | "true" | "on"
                     );
                 }
+                "ecs_subnet" => {
+                    if !value.is_empty() {
+                        config.ecs_subnet = Some(value);
+                    }
+                }
+                "direct_first" | "route_all" => {
+                    config.direct_first = match key.as_str() {
+                        "route_all" => !matches!(
+                            value.to_ascii_lowercase().as_str(),
+                            "1" | "yes" | "true" | "on"
+                        ),
+                        _ => matches!(
+                            value.to_ascii_lowercase().as_str(),
+                            "1" | "yes" | "true" | "on"
+                        ),
+                    };
+                }
+                "relay_list" | "relay_source" => {
+                    if !value.is_empty() {
+                        config.relay_list = Some(value);
+                    }
+                }
                 "proxy_port" | "port" => {
                     if let Ok(port) = value.parse::<u16>()
                         && port >= 1024
@@ -222,6 +254,9 @@ impl Config {
             && self.cloud_code_url == other.cloud_code_url
             && self.proxy_port == other.proxy_port
             && self.timeout == other.timeout
+            && self.ecs_subnet == other.ecs_subnet
+            && self.direct_first == other.direct_first
+            && self.relay_list == other.relay_list
     }
 
     /// Writes a commented default file when none exists.
@@ -323,6 +358,14 @@ mod tests {
                 "generativelanguage.googleapis.com".to_owned(),
             ]
         );
+    }
+
+    #[test]
+    fn direct_first_is_opt_in() {
+        assert!(!Config::default().direct_first);
+        assert!(Config::parse("direct_first = yes\n").direct_first);
+        assert!(!Config::parse("route_all = yes\n").direct_first);
+        assert!(Config::parse("route_all = no\n").direct_first);
     }
 
     #[test]

@@ -1,6 +1,10 @@
 //! Terminal styling: colours, symbols and plain-mode output.
 
-use std::io::{self, IsTerminal};
+use std::io::{self, IsTerminal, Write as _};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
 
 /// Output style chosen from the terminal and the environment.
 #[derive(Debug, Clone)]
@@ -23,6 +27,11 @@ impl Style {
             color,
             ascii: force_plain || !tty,
         }
+    }
+
+    /// True when the output can be redrawn in place.
+    pub(crate) fn animated(&self) -> bool {
+        !self.ascii
     }
 
     fn paint(&self, code: &str, text: &str) -> String {
@@ -253,4 +262,75 @@ fn enable_vt() -> bool {
         }
         SetConsoleMode(handle, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING) != 0
     }
+}
+
+/// A single-line activity indicator for a long check.
+///
+/// The animation lives on its own thread and is removed on drop, so a panic in
+/// the work still leaves the terminal clean. Plain and piped output stays quiet.
+pub(crate) struct Spinner {
+    stop: Option<Arc<AtomicBool>>,
+    handle: Option<JoinHandle<()>>,
+}
+
+impl Spinner {
+    /// Starts the indicator when the output is a terminal.
+    pub(crate) fn start(style: &Style, label: &str) -> Spinner {
+        if !style.animated() {
+            return Spinner {
+                stop: None,
+                handle: None,
+            };
+        }
+        let stop = Arc::new(AtomicBool::new(false));
+        let signal = Arc::clone(&stop);
+        let label = label.to_owned();
+        let ascii = style.ascii;
+        let handle = thread::spawn(move || animate(&signal, &label, ascii));
+        Spinner {
+            stop: Some(stop),
+            handle: Some(handle),
+        }
+    }
+
+    fn finish(&mut self) {
+        if let Some(stop) = self.stop.take() {
+            stop.store(true, Ordering::Relaxed);
+        }
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+impl Drop for Spinner {
+    fn drop(&mut self) {
+        self.finish();
+    }
+}
+
+fn animate(stop: &AtomicBool, label: &str, ascii: bool) {
+    let frames: &[&str] = if ascii {
+        &["|", "/", "-", "\\"]
+    } else {
+        &[
+            "\u{280b}", "\u{2819}", "\u{2839}", "\u{2838}", "\u{283c}", "\u{2834}", "\u{2826}",
+            "\u{2827}", "\u{2807}", "\u{280f}",
+        ]
+    };
+    let mut index = 0;
+    while !stop.load(Ordering::Relaxed) {
+        print!("\r  {} {label}", frames[index % frames.len()]);
+        let _ = io::stdout().flush();
+        index += 1;
+        thread::sleep(Duration::from_millis(90));
+    }
+    print!("\r{}\r", " ".repeat(label.chars().count() + 6));
+    let _ = io::stdout().flush();
+}
+
+/// Runs `work` behind an indicator and returns its value.
+pub(crate) fn spin<T>(style: &Style, label: &str, work: impl FnOnce() -> T) -> T {
+    let _spinner = Spinner::start(style, label);
+    work()
 }

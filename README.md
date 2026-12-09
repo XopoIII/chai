@@ -93,6 +93,7 @@ cargo build --release --locked
 | `chai doctor` | read-only diagnostics: relay, uplink, hosts pins, stale proxy, foreign tools |
 | `chai update [--check]` | install or check the latest release (sha256 verified) |
 | `chai web [--dry-run]` | browser rules for one session; Ctrl-C restores them |
+| `chai relay list\|update` | show or refresh extra relay addresses from `relay_list` |
 | `chai revert` | restore files recorded in the journal |
 | `chai support` | write `chai-support.txt` for a bug report (no secrets) |
 | `chai patch status\|apply\|restore` | optional eligibility patch, with backup and revert |
@@ -128,6 +129,9 @@ hosts = daily-cloudcode-pa.googleapis.com, aicode.googleapis.com, generativelang
 cloud_code_url = https://daily-cloudcode-pa.googleapis.com
 timeout = 12
 proxy_port = 8899
+direct_first = no
+ecs_subnet = 45.131.64.0/24
+# relay_list = https://example.com/chai-relays.txt
 ```
 
 `chai install` copies this file to the system location the service reads. Several relays may
@@ -139,7 +143,18 @@ relay = 45.131.64.204, 203.0.113.10
 
 The fastest healthy relay wins for the CLI proxy, which already retries the whole list when
 a connection fails. For browsers every healthy relay is written into the DNS answer, so one
-blocked address does not take the page down.
+blocked address does not take the page down. `relay_list` can add addresses from an HTTPS
+URL or a local file; every entry must be a public IPv4 address and the last good list is
+kept when a download fails.
+
+`direct_first` is off on purpose. Turning it on keeps a domain on the direct path when its
+front page loads, which is not the same as the app working: Gemini and ChatGPT can serve a
+200 page while the APIs behind it stay blocked. The conservative default routes every name
+the relay serves.
+
+`ecs_subnet` is the client subnet chai advertises for Roblox CDN names. It defaults to the
+relay's country; set it to your own network when the relay is far away and thumbnails pick a
+distant image server.
 
 ## Safety
 

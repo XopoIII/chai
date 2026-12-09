@@ -162,19 +162,21 @@ fn auto_patch(style: &Style, args: &Args) {
         Ok(crate::patch::State::Patched) => {
             style.ok("patch", &format!("agy v{} is already patched", agy.version));
         }
-        Ok(crate::patch::State::Stock) => match crate::patch::apply() {
-            Ok(applied) => {
-                style.ok(
-                    "patch",
-                    &format!(
-                        "agy v{} patched · backup {}",
-                        applied.version,
-                        applied.backup.display()
-                    ),
-                );
+        Ok(crate::patch::State::Stock) => {
+            match crate::ui::spin(style, "patching agy", crate::patch::apply) {
+                Ok(applied) => {
+                    style.ok(
+                        "patch",
+                        &format!(
+                            "agy v{} patched · backup {}",
+                            applied.version,
+                            applied.backup.display()
+                        ),
+                    );
+                }
+                Err(error) => style.warn("patch", &error),
             }
-            Err(error) => style.warn("patch", &error),
-        },
+        }
         Ok(crate::patch::State::Unsupported) => style.warn(
             "patch",
             &format!("no verified byte signature for agy v{}", agy.version),
@@ -216,7 +218,8 @@ fn restore_agy(style: &Style) {
 
 fn install_system(style: &Style, home: &Path, args: &Args, auto_update: bool) -> ExitCode {
     let binary = service::binary_path();
-    match install_binary(&binary) {
+    let installed = crate::ui::spin(style, "copying the binary", || install_binary(&binary));
+    match installed {
         Ok(()) => style.ok("binary", &binary.display().to_string()),
         Err(error) => {
             style.err("binary", &error);
@@ -246,17 +249,25 @@ fn install_system(style: &Style, home: &Path, args: &Args, auto_update: bool) ->
         Err(error) => style.warn("updates", &format!("cannot write the setting: {error}")),
     }
 
-    if let Err(error) = service::write_unit(&binary) {
+    let system = std::fs::read_to_string(crate::config::system_config_path())
+        .map_or_else(|_| Config::load(), |text| Config::parse(&text));
+    crate::relaylist::sync_to(style, &system, &crate::config::system_data_dir());
+
+    let unit = crate::ui::spin(style, "writing the unit", || service::write_unit(&binary));
+    if let Err(error) = unit {
         style.err("unit", &error);
         return ExitCode::from(1);
     }
     style.ok("unit", "written");
-    if let Err(error) = service::load() {
+    let loaded = crate::ui::spin(style, "starting the service", service::load);
+    if let Err(error) = loaded {
         style.err("service", &error);
         return ExitCode::from(1);
     }
     style.ok("service", "loaded");
-    std::thread::sleep(std::time::Duration::from_millis(1500));
+    crate::ui::spin(style, "waiting for the socket", || {
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+    });
     if web::supported() && web::applied_count() == 0 {
         style.info(
             "browser",

@@ -13,6 +13,7 @@ pub(crate) enum Command {
     Patch,
     Web,
     Proxy,
+    Relay,
     Service,
     Install,
     Uninstall,
@@ -36,6 +37,7 @@ pub(crate) struct Args {
     pub(crate) relay: Option<String>,
     pub(crate) patch_action: Option<String>,
     pub(crate) service_action: Option<String>,
+    pub(crate) relay_action: Option<String>,
     pub(crate) yes: bool,
     pub(crate) dry_run: bool,
     pub(crate) force: bool,
@@ -85,21 +87,15 @@ pub(crate) fn parse_args() -> Result<Args, String> {
             }
             "wsl" => {
                 args.command = Command::Wsl;
-                if let Some(next) = raw.get(index + 1)
-                    && !next.starts_with('-')
-                {
-                    args.service_action = Some(next.clone());
-                    index += 1;
-                }
+                args.service_action = take_action(&raw, &mut index);
+            }
+            "relay" => {
+                args.command = Command::Relay;
+                args.relay_action = take_action(&raw, &mut index);
             }
             "service" => {
                 args.command = Command::Service;
-                if let Some(next) = raw.get(index + 1)
-                    && !next.starts_with('-')
-                {
-                    args.service_action = Some(next.clone());
-                    index += 1;
-                }
+                args.service_action = take_action(&raw, &mut index);
             }
             "web" => args.command = Command::Web,
             "--dry-run" => args.dry_run = true,
@@ -149,6 +145,16 @@ pub(crate) fn parse_args() -> Result<Args, String> {
     Ok(args)
 }
 
+/// Takes the next positional argument as a subcommand action.
+fn take_action(raw: &[String], index: &mut usize) -> Option<String> {
+    let next = raw.get(*index + 1)?;
+    if next.starts_with('-') {
+        return None;
+    }
+    *index += 1;
+    Some(next.clone())
+}
+
 /// Prints the help screen.
 pub(crate) fn print_help() {
     println!(
@@ -173,6 +179,7 @@ Usage:
   chai web [--dry-run]     browser rules for one session; Ctrl-C restores them
   chai revert              restore files recorded in the journal
   chai patch [action]      inspect, back up or restore the agy binary
+  chai relay [action]      list or update extra relay addresses (list, update)
                            actions: status (default), backup, restore, apply
   chai proxy               run only the proxy (for debugging)
   chai version             print the version

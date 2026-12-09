@@ -44,6 +44,15 @@ pub(crate) fn run(style: &Style) -> ExitCode {
         status.installed, status.active
     );
 
+    let matrix = crate::config::data_dir().join("matrix.tsv");
+    if let Ok(text) = std::fs::read_to_string(&matrix) {
+        let _ = writeln!(report, "== protocol matrix ==");
+        for line in text.lines().take(200) {
+            let _ = writeln!(report, "{line}");
+        }
+        let _ = writeln!(report);
+    }
+
     let _ = writeln!(report, "== log tail ==");
     let log = service::log_path();
     match std::fs::read_to_string(&log) {
