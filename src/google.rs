@@ -5,7 +5,6 @@
 //! redirect to `/sorry/` when Google blocks the address, and with `200` when
 //! it does not. The check uses the same curl plumbing as the relay probes.
 
-use std::collections::BTreeSet;
 use std::process::Command;
 
 use crate::checks::Check;
@@ -71,15 +70,6 @@ fn verdict(line: &str) -> Health {
     } else {
         Health::Unknown
     }
-}
-
-/// Relay addresses Google answers with a captcha.
-pub(crate) fn blocked(relays: &[String], timeout_secs: u64) -> BTreeSet<String> {
-    relays
-        .iter()
-        .filter(|relay| health(relay, timeout_secs) == Health::Blocked)
-        .cloned()
-        .collect()
 }
 
 /// `chai check --google`: one row per relay.

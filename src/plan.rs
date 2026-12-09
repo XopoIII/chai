@@ -132,9 +132,8 @@ pub(crate) fn panel(style: &Style, title: &str, plan: &Plan) {
 /// there, so only blocked names go through a relay.
 pub(crate) fn plan(relays: &[String], config: &Config, adaptive: bool) -> Plan {
     let timeout = config.timeout;
-    let blocked = crate::google::blocked(relays, timeout.min(DOMAIN_TIMEOUT));
     let smart = crate::smartdns::resolve(config, timeout);
-    let mut statuses = evaluate_groups(relays, &blocked, &smart, timeout);
+    let mut statuses = evaluate_groups(relays, &smart, timeout);
     let mut rules: BTreeMap<String, Vec<Ipv4Addr>> = BTreeMap::new();
     let mut domains: BTreeSet<String> = BTreeSet::new();
     let mut skipped: Vec<String> = Vec::new();
@@ -142,6 +141,14 @@ pub(crate) fn plan(relays: &[String], config: &Config, adaptive: bool) -> Plan {
     let mut throttled: Vec<String> = Vec::new();
 
     for status in &mut statuses {
+        if status.smart {
+            for domain in status.domains {
+                rules.insert((*domain).to_owned(), status.relays.clone());
+                domains.insert((*domain).to_owned());
+            }
+            status.usable = status.domains.len();
+            continue;
+        }
         if status.relays.is_empty() {
             skipped.extend(status.domains.iter().map(|domain| (*domain).to_owned()));
             continue;
@@ -194,7 +201,6 @@ pub(crate) fn plan(relays: &[String], config: &Config, adaptive: bool) -> Plan {
 /// Evaluates every group at the same time; groups do not depend on each other.
 fn evaluate_groups(
     relays: &[String],
-    blocked: &BTreeSet<String>,
     smart: &BTreeMap<String, Vec<Ipv4Addr>>,
     timeout: u64,
 ) -> Vec<GroupStatus> {
@@ -203,7 +209,7 @@ fn evaluate_groups(
         for (index, group) in web::GROUPS.iter().enumerate() {
             let found = &found;
             scope.spawn(move || {
-                let status = evaluate(group, relays, blocked, smart, timeout);
+                let status = evaluate(group, relays, smart, timeout);
                 if let Ok(mut all) = found.lock() {
                     all.push((index, status));
                 }
@@ -215,15 +221,9 @@ fn evaluate_groups(
     entries.into_iter().map(|(_, status)| status).collect()
 }
 
-/// Browser groups whose names Google checks for a captcha.
-fn google_group(name: &str) -> bool {
-    web::google_group(name)
-}
-
 fn evaluate(
     group: &web::Group,
     relays: &[String],
-    blocked: &BTreeSet<String>,
     smart: &BTreeMap<String, Vec<Ipv4Addr>>,
     timeout: u64,
 ) -> GroupStatus {
@@ -241,10 +241,6 @@ fn evaluate(
         );
     } else {
         for relay in relays {
-            if google_group(group.name) && blocked.contains(relay) {
-                last_error = format!("{relay}: Google asks for a captcha");
-                continue;
-            }
             let probe = egress::probe(relay, group.anchor, timeout);
             if !probe.ok {
                 last_error = probe

@@ -18,16 +18,18 @@ use crate::egress;
 
 /// Providers that hand out their own relay addresses, in preference order.
 const PROVIDERS: &[&str] = &[
+    "153.80.200.170",  // Pereval (US)
+    "143.20.64.192",   // GeoHide EU
+    "5.175.161.40",    // GeoHide EU
+    "192.255.159.240", // GeoHide US
+    "107.175.76.134",  // GeoHide US
+    "179.254.166.171", // Malw.link
+    "95.216.204.218",  // Malw.link
     "193.233.112.88",  // GeoHide
     "212.109.195.93",  // Comss.one
     "48.102.213.179",  // Dagami
     "45.151.102.219",  // DNS-AI
     "217.144.190.216", // MagicDNS
-    "153.80.200.170",  // Pereval
-    "37.230.192.51",   // GeoHide
-    "83.220.169.155",  // Comss.one
-    "194.87.196.13",   // DNS-AI
-    "109.120.187.249", // MagicDNS
 ];
 
 /// Reference resolvers used to tell a substituted answer from a real one.
@@ -68,8 +70,13 @@ pub(crate) fn resolve(config: &Config, timeout: u64) -> BTreeMap<String, Vec<Ipv
     for (group, anchor) in anchors() {
         match cache.get(group) {
             Some(entry) if now.saturating_sub(entry.verified) < VERIFIED_TTL => {
-                if !entry.addresses.is_empty() {
+                if entry.addresses.is_empty() {
+                    work.push((group, anchor));
+                } else if egress::probe(&entry.addresses[0].to_string(), anchor, timeout.min(8)).ok
+                {
                     result.insert(group.to_owned(), entry.addresses.clone());
+                } else if now.saturating_sub(entry.tried) >= RETRY_AFTER {
+                    work.push((group, anchor));
                 }
             }
             Some(entry) if now.saturating_sub(entry.tried) < RETRY_AFTER => {
