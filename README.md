@@ -46,9 +46,9 @@ chai install
 ```
 
 The installer puts `chai` on the user PATH for the window it runs in and for new
-terminals, so the second command works without reopening the shell. Every native shell —
-PowerShell, cmd, Git Bash, MSYS2 and fish — inherits that PATH; inside WSL a `chai`
-wrapper calls the Windows binary.
+terminals, then offers to run `chai install` for you; answering no leaves the second
+command for later. Every native shell — PowerShell, cmd, Git Bash, MSYS2 and fish —
+inherits that PATH; inside WSL a `chai` wrapper calls the Windows binary.
 
 On Windows the installer also turns off automatic DNS-over-HTTPS (Windows DNS plus Chrome
 and Edge policies) while chai is installed, writes the proxy block into every WSL2
@@ -56,9 +56,9 @@ distribution (bash, zsh and fish) and opens the proxy port to the WSL subnet. `c
 install` or `chai wsl remove` repeats or reverts just the WSL part; `chai uninstall`
 restores the registry values and removes the firewall rule.
 
-The installer asks once whether chai may check for and install updates daily; answer no to
+`chai install` asks once whether chai may check for and install updates daily; answer no to
 keep updates manual with `chai update`. After that `chai` opens the menu, and `agy` works in
-any new terminal. The installer also
+any new terminal. It also
 patches `agy` when a known signature matches (four bytes, backup kept, re-signed), and lists
 other AI CLIs it found: they inherit the same proxy automatically. `--no-patch` skips the
 patch; `chai patch restore --yes` reverts it, and `chai uninstall` restores it for you.

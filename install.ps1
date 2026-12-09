@@ -14,11 +14,17 @@ $url = "https://github.com/$repo/releases/latest/download/$name.zip"
 $tmp = Join-Path $env:TEMP ("chai-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $tmp | Out-Null
 
+function Write-Step($n, $text) {
+    Write-Host ("[{0}/5] {1}" -f $n, $text)
+}
+
 try {
-    Write-Host "downloading $url"
+    Write-Step 1 "downloading $url"
     Invoke-WebRequest -Uri $url -OutFile (Join-Path $tmp "chai.zip")
 
+    Write-Step 2 "verifying sha256"
     $checksumsUrl = "https://github.com/$repo/releases/latest/download/checksums.txt"
+    $expected = $null
     try {
         $checksums = Join-Path $tmp "checksums.txt"
         Invoke-WebRequest -Uri $checksumsUrl -OutFile $checksums
@@ -26,25 +32,31 @@ try {
             Where-Object { $_ -match "\s+$name\.zip$" } |
             ForEach-Object { ($_ -split '\s+')[0] } |
             Select-Object -First 1
-        if ($expected) {
-            $actual = (Get-FileHash -Algorithm SHA256 -Path (Join-Path $tmp "chai.zip")).Hash.ToLower()
-            if ($expected -ne $actual) { throw "checksum mismatch for $name.zip" }
-        }
     }
     catch {
-        Write-Host "checksum verification skipped: $_"
+        $expected = $null
+    }
+    if ($expected) {
+        $actual = (Get-FileHash -Algorithm SHA256 -Path (Join-Path $tmp "chai.zip")).Hash.ToLower()
+        if ($expected -ne $actual) { throw "checksum mismatch for $name.zip" }
+        Write-Host "      sha256 ok"
+    }
+    else {
+        Write-Host "      checksums.txt unavailable, skipping verification"
     }
 
+    Write-Step 3 "unpacking"
     Expand-Archive -Path (Join-Path $tmp "chai.zip") -DestinationPath $tmp -Force
 
     $bin = Get-ChildItem -Path $tmp -Recurse -Filter "chai.exe" | Select-Object -First 1
     if (-not $bin) { throw "chai.exe not found in archive" }
 
+    Write-Step 4 "installing to $installDir"
     New-Item -ItemType Directory -Path $installDir -Force | Out-Null
     Copy-Item $bin.FullName (Join-Path $installDir "chai.exe") -Force
 
-    # Add to the user PATH for new terminals, keeping the registry value type
-    # so existing %VARIABLE% entries keep expanding.
+    Write-Step 5 "checking user PATH"
+    # Keep the registry value type so existing %VARIABLE% entries keep expanding.
     $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey("Environment", $true)
     if ($null -eq $key) { throw "cannot open HKCU\Environment" }
     try {
@@ -58,7 +70,10 @@ try {
         $present = @($entries | Where-Object { $_.TrimEnd('\') -ieq $installDir.TrimEnd('\') }).Count -gt 0
         if (-not $present) {
             $key.SetValue("Path", (@($entries) + $installDir) -join ';', $kind)
-            Write-Host "added to user PATH: $installDir"
+            Write-Host "      added $installDir"
+        }
+        else {
+            Write-Host "      already present"
         }
     }
     finally {
@@ -85,6 +100,7 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, IntPtr wPa
         $env:Path = "$env:Path;$installDir"
     }
 
+    Write-Host ""
     Write-Host "installed: $installDir\chai.exe"
     if (Get-Command chai -ErrorAction SilentlyContinue) {
         chai --version
@@ -94,7 +110,23 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, IntPtr wPa
         Write-Host "chai is on PATH; restart the terminal if it still cannot be found"
     }
     Write-Host ""
-    Write-Host 'next: run "chai" for the menu, or "chai install" to keep it running at boot'
+
+    $run = $false
+    if (-not [Console]::IsInputRedirected) {
+        try {
+            $answer = Read-Host 'Run "chai install" now to start chai at boot? [y/N]'
+            $run = $answer -match '^(y|yes)$'
+        }
+        catch {
+            $run = $false
+        }
+    }
+    if ($run) {
+        & (Join-Path $installDir "chai.exe") install
+    }
+    else {
+        Write-Host 'next: run "chai" for the menu, or "chai install" to keep it running at boot'
+    }
 }
 finally {
     Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
