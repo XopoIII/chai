@@ -14,6 +14,7 @@ mod egress;
 #[cfg(windows)]
 mod elevate;
 mod environment;
+mod foreign;
 mod geo;
 mod journal;
 mod legacy;
@@ -21,6 +22,7 @@ mod matrix;
 mod patch;
 mod plan;
 mod planner;
+mod prompt;
 mod provider;
 mod proxy;
 #[cfg(windows)]

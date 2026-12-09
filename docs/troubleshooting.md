@@ -84,6 +84,18 @@ chai check          # live: runs agy models through the proxy
 - `claude.ai` is usually left direct: the relay answers `HTTP 403`, which Cloudflare returns
   for that address.
 
+## Another tool still routes chai domains
+
+- `chai doctor` reports `hosts` when the system hosts file pins a name chai routes, and
+  `dns rules` when a DNS rule written by another tool covers one of them. Both are
+  consulted before the resolver chai configures, so the name keeps going to the other
+  tool's server, including a relay address that is no longer current.
+- `chai install` asks once whether to comment those hosts lines out and remove those DNS
+  rules; `chai install --force` does it without asking. The hosts file is backed up in the
+  journal, so `chai revert` restores it. DNS rules are removed outright.
+- On Windows the rules are NRPT rules: `Get-DnsClientNrptRule` lists them and the `Comment`
+  column names the tool that wrote each one. chai writes only rules marked `chai`.
+
 ## `chai install` failed
 
 The installer needs administrator rights and writes:

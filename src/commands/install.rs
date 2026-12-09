@@ -1,6 +1,5 @@
 //! `chai install` and `chai uninstall`: the persistent system service.
 
-use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 #[cfg(not(windows))]
 use std::process::Command;
@@ -8,6 +7,7 @@ use std::process::ExitCode;
 
 use crate::cli::Args;
 use crate::config::Config;
+use crate::prompt::{confirm, confirm_default};
 use crate::service;
 use crate::ui::Style;
 use crate::web;
@@ -35,9 +35,10 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
     // Measure from the user's network before asking for a password: the result
     // tells the user what will work, and nothing on the system is changed.
     assess(style, &Config::load());
+    let (hosts_clean, dns_clean) = crate::foreign::preflight(style, args);
 
     if !service::is_root() {
-        let code = elevate(style, args, "install", auto_update);
+        let code = elevate(style, args, "install", auto_update, hosts_clean, dns_clean);
         // On Windows the elevated copy runs the user-level steps itself, so the
         // parent only waits for it and replays its output.
         #[cfg(not(windows))]
@@ -56,6 +57,7 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
     style.banner("install the background service");
     let code = install_system(style, &home, args, auto_update);
     if code == ExitCode::SUCCESS {
+        crate::foreign::cleanup(style, hosts_clean, dns_clean);
         // On Windows the installer already runs elevated, so the user-level
         // steps happen here rather than after an elevation.
         #[cfg(windows)]
@@ -98,7 +100,7 @@ pub(crate) fn uninstall(style: &Style, args: &Args) -> ExitCode {
         return ExitCode::from(1);
     }
     if !service::is_root() {
-        return elevate(style, args, "uninstall", false);
+        return elevate(style, args, "uninstall", false, false, false);
     }
     style.banner("full removal");
     #[cfg(not(windows))]
@@ -372,7 +374,14 @@ fn remove_system_files(style: &Style) {
 }
 
 #[cfg(not(windows))]
-fn elevate(style: &Style, args: &Args, verb: &str, auto_update: bool) -> ExitCode {
+fn elevate(
+    style: &Style,
+    args: &Args,
+    verb: &str,
+    auto_update: bool,
+    hosts_clean: bool,
+    dns_clean: bool,
+) -> ExitCode {
     let Ok(executable) = std::env::current_exe() else {
         style.err("sudo", "cannot resolve the current executable");
         return ExitCode::from(1);
@@ -384,6 +393,12 @@ fn elevate(style: &Style, args: &Args, verb: &str, auto_update: bool) -> ExitCod
     }
     if args.verbose {
         command.arg("--verbose");
+    }
+    if hosts_clean {
+        command.arg("--hosts-clean");
+    }
+    if dns_clean {
+        command.arg("--dns-clean");
     }
     command.arg(if auto_update {
         "--auto-update"
@@ -402,7 +417,14 @@ fn elevate(style: &Style, args: &Args, verb: &str, auto_update: bool) -> ExitCod
 }
 
 #[cfg(windows)]
-fn elevate(style: &Style, args: &Args, verb: &str, auto_update: bool) -> ExitCode {
+fn elevate(
+    style: &Style,
+    args: &Args,
+    verb: &str,
+    auto_update: bool,
+    hosts_clean: bool,
+    dns_clean: bool,
+) -> ExitCode {
     let mut forwarded = vec![verb.to_owned(), "--yes".to_owned()];
     if args.force {
         forwarded.push("--force".to_owned());
@@ -413,48 +435,18 @@ fn elevate(style: &Style, args: &Args, verb: &str, auto_update: bool) -> ExitCod
     if args.no_patch {
         forwarded.push("--no-patch".to_owned());
     }
+    if hosts_clean {
+        forwarded.push("--hosts-clean".to_owned());
+    }
+    if dns_clean {
+        forwarded.push("--dns-clean".to_owned());
+    }
     forwarded.push(if auto_update {
         "--auto-update".to_owned()
     } else {
         "--no-auto-update".to_owned()
     });
     crate::elevate::relaunch(style, &forwarded)
-}
-
-/// Asks a yes/no question with an explicit default; non-terminals take it.
-fn confirm_default(question: &str, default_yes: bool) -> bool {
-    if !std::io::stdin().is_terminal() {
-        return default_yes;
-    }
-    let hint = if default_yes { "Y/n" } else { "y/N" };
-    print!("  {question} [{hint}] ");
-    let _ = std::io::stdout().flush();
-    let mut answer = String::new();
-    if std::io::stdin().read_line(&mut answer).is_err() {
-        return default_yes;
-    }
-    let answer = answer.trim().to_ascii_lowercase();
-    if answer.is_empty() {
-        return default_yes;
-    }
-    matches!(answer.as_str(), "y" | "yes")
-}
-
-fn confirm(style: &Style, question: &str, forced: bool) -> bool {
-    if forced {
-        return true;
-    }
-    if !std::io::stdin().is_terminal() {
-        style.warn("confirm", "not a terminal; pass --yes");
-        return false;
-    }
-    print!("  {question} [y/N] ");
-    let _ = std::io::stdout().flush();
-    let mut answer = String::new();
-    if std::io::stdin().read_line(&mut answer).is_err() {
-        return false;
-    }
-    matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes")
 }
 
 /// Home directory of the invoking user, even under sudo.

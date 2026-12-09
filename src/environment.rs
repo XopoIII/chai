@@ -1,14 +1,15 @@
 //! Environment checks shared by `chai doctor` and `chai install`.
 
-use std::collections::BTreeSet;
-
 use crate::checks::Check;
 use crate::config::Config;
 
 /// Checks that live outside the config: hosts pins, stale proxy, foreign rules.
 pub(crate) fn checks(config: &Config) -> Vec<Check> {
     let mut checks = Vec::new();
-    if let Some(check) = hosts_check(config) {
+    if let Some(check) = crate::foreign::hosts_check(config) {
+        checks.push(check);
+    }
+    if let Some(check) = crate::foreign::dns_check(config) {
         checks.push(check);
     }
     if let Some(check) = proxy_env_check() {
@@ -18,55 +19,6 @@ pub(crate) fn checks(config: &Config) -> Vec<Check> {
         checks.push(check);
     }
     checks
-}
-
-/// Flags names pinned in the hosts file: they bypass every resolver rule.
-fn hosts_check(config: &Config) -> Option<Check> {
-    let path = if cfg!(windows) {
-        std::env::var_os("SystemRoot")
-            .map_or_else(
-                || std::path::PathBuf::from("C:\\Windows"),
-                std::path::PathBuf::from,
-            )
-            .join("System32")
-            .join("drivers")
-            .join("etc")
-            .join("hosts")
-    } else {
-        std::path::PathBuf::from("/etc/hosts")
-    };
-    let text = std::fs::read_to_string(&path).ok()?;
-    let watched: BTreeSet<&str> = crate::web::GROUPS
-        .iter()
-        .flat_map(|group| group.domains.iter().copied())
-        .chain(config.hosts.iter().map(String::as_str))
-        .collect();
-    let mut pinned = BTreeSet::new();
-    for line in text.lines() {
-        let line = line.split('#').next().unwrap_or_default();
-        let mut fields = line.split_whitespace();
-        if fields.next().is_none() {
-            continue;
-        }
-        for name in fields {
-            let name = name.to_ascii_lowercase();
-            if watched.contains(name.as_str()) {
-                pinned.insert(name);
-            }
-        }
-    }
-    if pinned.is_empty() {
-        return None;
-    }
-    Some(Check {
-        name: "hosts".to_owned(),
-        ok: false,
-        detail: format!(
-            "{} chai domains are pinned in {}; remove those lines, they override the resolver",
-            pinned.len(),
-            path.display()
-        ),
-    })
 }
 
 /// Warns when the shell exports a proxy that no longer accepts connections.

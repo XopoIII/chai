@@ -380,7 +380,7 @@ pub(crate) fn clear_state() {}
 
 /// Runs a PowerShell command and returns its trimmed stdout.
 #[cfg(windows)]
-fn powershell(script: &str) -> Result<String, String> {
+pub(crate) fn powershell(script: &str) -> Result<String, String> {
     let output = std::process::Command::new("powershell")
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
         .output()

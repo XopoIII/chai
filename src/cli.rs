@@ -51,6 +51,8 @@ pub(crate) struct Args {
     pub(crate) system: bool,
     pub(crate) no_patch: bool,
     pub(crate) auto_update: Option<bool>,
+    pub(crate) hosts_clean: bool,
+    pub(crate) dns_clean: bool,
 }
 
 /// Parses `std::env::args`, treating unknown arguments as `agy` arguments.
@@ -122,6 +124,8 @@ pub(crate) fn parse_args() -> Result<Args, String> {
             "--no-patch" => args.no_patch = true,
             "--auto-update" => args.auto_update = Some(true),
             "--no-auto-update" => args.auto_update = Some(false),
+            "--hosts-clean" => args.hosts_clean = true,
+            "--dns-clean" => args.dns_clean = true,
             "--plain" | "--no-color" => args.plain = true,
             "--json" => args.json = true,
             "--matrix" => args.matrix = true,
@@ -191,7 +195,7 @@ configured port and, on macOS, the scoped DNS relay for browser access.
 Flags:
   --relay <ip>    use a specific relay address
   --port <n>      DNS port for the service or web mode (default 53)
-  --force         accept resolver files that belong to another tool
+  --force         accept foreign resolver files and clean foreign hosts/DNS entries
   --yes           do not ask for confirmation
   --no-proxy      run agy without the proxy
   --no-patch      install without patching agy
