@@ -7,8 +7,11 @@
 //! used. Nothing is applied when no provider works.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 use std::net::{Ipv4Addr, SocketAddr};
+use std::path::PathBuf;
 use std::sync::Mutex;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::config::Config;
 use crate::egress;
@@ -30,68 +33,168 @@ const PROVIDERS: &[&str] = &[
 /// Reference resolvers used to tell a substituted answer from a real one.
 const REFERENCES: &[&str] = &["77.88.8.8", "1.1.1.1", "8.8.8.8"];
 
-/// Domains resolved at the same time.
-const THREADS: usize = 6;
+/// Verified relays kept per group.
+const MAX_PER_DOMAIN: usize = 1;
 
-/// Verified relays kept per domain.
-const MAX_PER_DOMAIN: usize = 2;
+/// How long a verified relay is trusted without probing again.
+const VERIFIED_TTL: u64 = 1800;
 
-/// Resolves every Google surface through the providers.
+/// How long a failed group waits before it is tried again.
+const RETRY_AFTER: u64 = 900;
+
+/// One cached group result.
+#[derive(Clone, Default)]
+struct Entry {
+    verified: u64,
+    tried: u64,
+    addresses: Vec<Ipv4Addr>,
+}
+
+/// Resolves each Google group through the providers.
 ///
-/// Returns only addresses that differ from the reference answer and pass a
-/// real TLS request for that host. An empty map means Smart DNS is off or no
-/// provider worked; the caller keeps the relay path in that case.
+/// Only the group anchor is asked; the per-domain TLS probes that the plan
+/// already performs decide which domains the relay serves. Results are cached
+/// for half an hour, and a failed group is not retried for fifteen minutes, so
+/// a normal plan makes no Smart DNS queries at all.
 pub(crate) fn resolve(config: &Config, timeout: u64) -> BTreeMap<String, Vec<Ipv4Addr>> {
     if !config.smart_dns {
         return BTreeMap::new();
     }
     let providers = providers(config);
-    let mut domains: Vec<&str> = Vec::new();
-    for group in crate::web::GROUPS
-        .iter()
-        .filter(|group| crate::web::google_group(group.name))
-    {
-        for domain in group.domains {
-            if !domains.contains(domain) {
-                domains.push(domain);
+    let now = now();
+    let mut cache = load_cache();
+    let mut result = BTreeMap::new();
+    let mut work: Vec<(&'static str, &'static str)> = Vec::new();
+    for (group, anchor) in anchors() {
+        match cache.get(group) {
+            Some(entry) if now.saturating_sub(entry.verified) < VERIFIED_TTL => {
+                if !entry.addresses.is_empty() {
+                    result.insert(group.to_owned(), entry.addresses.clone());
+                }
             }
+            Some(entry) if now.saturating_sub(entry.tried) < RETRY_AFTER => {
+                if !entry.addresses.is_empty() {
+                    result.insert(group.to_owned(), entry.addresses.clone());
+                }
+            }
+            _ => work.push((group, anchor)),
         }
+    }
+    if work.is_empty() {
+        return result;
     }
     let found: Mutex<BTreeMap<String, Vec<Ipv4Addr>>> = Mutex::new(BTreeMap::new());
     let checked: Mutex<BTreeMap<Ipv4Addr, bool>> = Mutex::new(BTreeMap::new());
-    let chunk = domains.len().div_ceil(THREADS).max(1);
     std::thread::scope(|scope| {
-        for slice in domains.chunks(chunk) {
+        for (group, anchor) in &work {
             let found = &found;
             let checked = &checked;
             let providers = &providers;
             scope.spawn(move || {
-                resolve_slice(slice, providers, checked, found, timeout);
+                if let Some(addresses) = resolve_domain(anchor, providers, checked, timeout) {
+                    record(found, group, addresses);
+                }
             });
         }
     });
-    found.into_inner().unwrap_or_default()
+    let found = found.into_inner().unwrap_or_default();
+    for (group, _anchor) in &work {
+        let entry = cache.entry((*group).to_owned()).or_default();
+        entry.tried = now;
+        if let Some(addresses) = found.get(*group) {
+            entry.verified = now;
+            entry.addresses.clone_from(addresses);
+            result.insert((*group).to_owned(), addresses.clone());
+        } else if !entry.addresses.is_empty() {
+            result.insert((*group).to_owned(), entry.addresses.clone());
+        }
+    }
+    save_cache(&cache);
+    result
 }
 
-/// Resolves one chunk of domains, keeping the nesting out of the spawn closure.
-fn resolve_slice(
-    slice: &[&str],
-    providers: &[String],
-    checked: &Mutex<BTreeMap<Ipv4Addr, bool>>,
-    found: &Mutex<BTreeMap<String, Vec<Ipv4Addr>>>,
-    timeout: u64,
-) {
-    for domain in slice {
-        if let Some(addresses) = resolve_domain(domain, providers, checked, timeout) {
-            record(found, domain, addresses);
-        }
+/// Group name and the host used to validate a provider for it.
+fn anchors() -> Vec<(&'static str, &'static str)> {
+    crate::web::GROUPS
+        .iter()
+        .filter(|group| crate::web::google_group(group.name))
+        .map(|group| (group.name, group.anchor))
+        .collect()
+}
+
+/// Stores one group's verified relays, ignoring a poisoned lock.
+fn record(found: &Mutex<BTreeMap<String, Vec<Ipv4Addr>>>, group: &str, addresses: Vec<Ipv4Addr>) {
+    if let Ok(mut all) = found.lock() {
+        all.insert(group.to_owned(), addresses);
     }
 }
 
-/// Stores one domain's verified relays, ignoring a poisoned lock.
-fn record(found: &Mutex<BTreeMap<String, Vec<Ipv4Addr>>>, domain: &str, addresses: Vec<Ipv4Addr>) {
-    if let Ok(mut all) = found.lock() {
-        all.insert(domain.to_owned(), addresses);
+/// Seconds since the Unix epoch, or zero when the clock is before it.
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |duration| duration.as_secs())
+}
+
+/// Cached results live next to the other state.
+fn cache_path() -> PathBuf {
+    crate::config::data_dir().join("smart.dns")
+}
+
+/// Loads the cache; a missing or broken file is an empty cache.
+fn load_cache() -> BTreeMap<String, Entry> {
+    let Ok(text) = std::fs::read_to_string(cache_path()) else {
+        return BTreeMap::new();
+    };
+    let mut cache = BTreeMap::new();
+    for line in text.lines() {
+        let mut parts = line.split('\t');
+        let (Some(group), Some(verified), Some(tried), Some(list)) =
+            (parts.next(), parts.next(), parts.next(), parts.next())
+        else {
+            continue;
+        };
+        let (Ok(verified), Ok(tried)) = (verified.parse(), tried.parse()) else {
+            continue;
+        };
+        let addresses = list
+            .split(',')
+            .filter_map(|address| address.parse().ok())
+            .collect();
+        cache.insert(
+            group.to_owned(),
+            Entry {
+                verified,
+                tried,
+                addresses,
+            },
+        );
+    }
+    cache
+}
+
+/// Writes the cache atomically; failures are ignored on purpose.
+fn save_cache(cache: &BTreeMap<String, Entry>) {
+    let path = cache_path();
+    let Some(parent) = path.parent() else {
+        return;
+    };
+    if std::fs::create_dir_all(parent).is_err() {
+        return;
+    }
+    let mut text = String::from("# chai smart dns cache\n");
+    for (group, entry) in cache {
+        let list = entry
+            .addresses
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        let _ = writeln!(text, "{group}\t{}\t{}\t{list}", entry.verified, entry.tried);
+    }
+    let temporary = path.with_extension("dns.tmp");
+    if std::fs::write(&temporary, text).is_ok() {
+        let _ = std::fs::rename(&temporary, &path);
     }
 }
 
@@ -121,7 +224,7 @@ fn resolve_domain(
             continue;
         };
         let Some(answer) =
-            crate::dns::resolve_via_timeout(SocketAddr::from((server, 53)), domain, 2)
+            crate::dns::resolve_via_timeout(SocketAddr::from((server, 53)), domain, 1)
         else {
             continue;
         };
@@ -157,7 +260,7 @@ fn reference_addresses(domain: &str) -> Option<BTreeSet<Ipv4Addr>> {
             continue;
         };
         if let Some(answer) =
-            crate::dns::resolve_via_timeout(SocketAddr::from((server, 53)), domain, 2)
+            crate::dns::resolve_via_timeout(SocketAddr::from((server, 53)), domain, 1)
         {
             addresses.extend(answer.into_iter().filter(|address| usable(*address)));
         }

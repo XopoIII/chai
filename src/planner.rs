@@ -17,8 +17,9 @@ use crate::web as browser;
 /// Retry period while the DNS relay is not running yet.
 const RETRY_TICKS: u32 = 30;
 
-/// Period between routing checks while the relay is healthy.
-const PLAN_TICKS: u32 = 300;
+/// Period between routing checks while the relay is healthy. Kept long so a
+/// normal service cycle stays quiet on the network and the CPU.
+const PLAN_TICKS: u32 = 600;
 
 /// A routing check that runs on its own thread.
 pub(crate) struct Planning {

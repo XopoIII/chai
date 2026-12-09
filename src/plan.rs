@@ -20,8 +20,9 @@ const MAX_ADDRESSES: usize = 4;
 /// Domains are probed faster than relays: a plan must stay short.
 const DOMAIN_TIMEOUT: u64 = 8;
 
-/// Domains probed at the same time.
-const PROBE_THREADS: usize = 12;
+/// Domains probed at the same time. Kept low so a check is a trickle, not a
+/// burst of connections.
+const PROBE_THREADS: usize = 6;
 
 /// A transient failure is retried once before a domain is left direct.
 const RETRY_PAUSE: std::time::Duration = std::time::Duration::from_millis(400);
@@ -133,7 +134,7 @@ pub(crate) fn plan(relays: &[String], config: &Config, adaptive: bool) -> Plan {
     let timeout = config.timeout;
     let blocked = crate::google::blocked(relays, timeout.min(DOMAIN_TIMEOUT));
     let smart = crate::smartdns::resolve(config, timeout);
-    let mut statuses = evaluate_groups(relays, &blocked, timeout);
+    let mut statuses = evaluate_groups(relays, &blocked, &smart, timeout);
     let mut rules: BTreeMap<String, Vec<Ipv4Addr>> = BTreeMap::new();
     let mut domains: BTreeSet<String> = BTreeSet::new();
     let mut skipped: Vec<String> = Vec::new();
@@ -177,17 +178,6 @@ pub(crate) fn plan(relays: &[String], config: &Config, adaptive: bool) -> Plan {
     for suffix in crate::geo::SUFFIXES {
         domains.insert((*suffix).to_owned());
     }
-    if !smart.is_empty() {
-        apply_smart(
-            &mut statuses,
-            &smart,
-            &mut rules,
-            &mut domains,
-            &mut direct,
-            &mut skipped,
-            &mut throttled,
-        );
-    }
     // Only pay for the control query when nothing was routed at all.
     let online = !rules.is_empty() || egress::network_ok();
     Plan {
@@ -205,6 +195,7 @@ pub(crate) fn plan(relays: &[String], config: &Config, adaptive: bool) -> Plan {
 fn evaluate_groups(
     relays: &[String],
     blocked: &BTreeSet<String>,
+    smart: &BTreeMap<String, Vec<Ipv4Addr>>,
     timeout: u64,
 ) -> Vec<GroupStatus> {
     let found = Mutex::new(Vec::new());
@@ -212,7 +203,7 @@ fn evaluate_groups(
         for (index, group) in web::GROUPS.iter().enumerate() {
             let found = &found;
             scope.spawn(move || {
-                let status = evaluate(group, relays, blocked, timeout);
+                let status = evaluate(group, relays, blocked, smart, timeout);
                 if let Ok(mut all) = found.lock() {
                     all.push((index, status));
                 }
@@ -229,92 +220,48 @@ fn google_group(name: &str) -> bool {
     web::google_group(name)
 }
 
-/// Replaces relay results with verified Smart DNS relays where they exist.
-fn apply_smart(
-    statuses: &mut [GroupStatus],
-    smart: &BTreeMap<String, Vec<Ipv4Addr>>,
-    rules: &mut BTreeMap<String, Vec<Ipv4Addr>>,
-    domains: &mut BTreeSet<String>,
-    direct: &mut Vec<String>,
-    skipped: &mut Vec<String>,
-    throttled: &mut Vec<String>,
-) {
-    for (domain, addresses) in smart {
-        rules.insert(domain.clone(), addresses.clone());
-        domains.insert(domain.clone());
-        direct.retain(|name| name.as_str() != domain.as_str());
-        skipped.retain(|name| name.as_str() != domain.as_str());
-        throttled.retain(|name| name.as_str() != domain.as_str());
-    }
-    for status in statuses {
-        if google_group(status.name) {
-            use_smart(status, smart);
-        }
-    }
-}
-
-/// Fills one group from the verified Smart DNS addresses.
-fn use_smart(status: &mut GroupStatus, smart: &BTreeMap<String, Vec<Ipv4Addr>>) {
-    let (addresses, usable) = smart_relays(status.domains, smart);
-    if addresses.is_empty() {
-        return;
-    }
-    status.address = addresses.first().copied();
-    status.usable = usable;
-    status.relays = addresses;
-    status.smart = true;
-    status.error = None;
-}
-
-/// Collects verified relays for the domains of one group.
-fn smart_relays(
-    domains: &[&str],
-    smart: &BTreeMap<String, Vec<Ipv4Addr>>,
-) -> (Vec<Ipv4Addr>, usize) {
-    let mut addresses: Vec<Ipv4Addr> = Vec::new();
-    let mut usable = 0;
-    for domain in domains {
-        let Some(found) = smart.get(*domain) else {
-            continue;
-        };
-        usable += 1;
-        addresses.extend(found.iter().copied());
-    }
-    addresses.sort_unstable();
-    addresses.dedup();
-    addresses.truncate(MAX_ADDRESSES);
-    (addresses, usable)
-}
-
 fn evaluate(
     group: &web::Group,
     relays: &[String],
     blocked: &BTreeSet<String>,
+    smart: &BTreeMap<String, Vec<Ipv4Addr>>,
     timeout: u64,
 ) -> GroupStatus {
+    let smart_relays = smart
+        .get(group.name)
+        .filter(|addresses| !addresses.is_empty());
     let mut healthy: Vec<(Ipv4Addr, u128)> = Vec::new();
     let mut last_error = String::from("no relay responded");
-    for relay in relays {
-        if google_group(group.name) && blocked.contains(relay) {
-            last_error = format!("{relay}: Google asks for a captcha");
-            continue;
+    if let Some(addresses) = smart_relays {
+        healthy.extend(
+            addresses
+                .iter()
+                .take(MAX_ADDRESSES)
+                .map(|address| (*address, 0)),
+        );
+    } else {
+        for relay in relays {
+            if google_group(group.name) && blocked.contains(relay) {
+                last_error = format!("{relay}: Google asks for a captcha");
+                continue;
+            }
+            let probe = egress::probe(relay, group.anchor, timeout);
+            if !probe.ok {
+                last_error = probe
+                    .error
+                    .unwrap_or_else(|| format!("HTTP {}", probe.code));
+                continue;
+            }
+            if group.strict && probe.code >= 400 {
+                last_error = format!("relay answered HTTP {}", probe.code);
+                continue;
+            }
+            let Ok(address) = relay.parse::<Ipv4Addr>() else {
+                last_error = format!("relay {relay} is not an IPv4 address");
+                continue;
+            };
+            healthy.push((address, probe.latency_ms));
         }
-        let probe = egress::probe(relay, group.anchor, timeout);
-        if !probe.ok {
-            last_error = probe
-                .error
-                .unwrap_or_else(|| format!("HTTP {}", probe.code));
-            continue;
-        }
-        if group.strict && probe.code >= 400 {
-            last_error = format!("relay answered HTTP {}", probe.code);
-            continue;
-        }
-        let Ok(address) = relay.parse::<Ipv4Addr>() else {
-            last_error = format!("relay {relay} is not an IPv4 address");
-            continue;
-        };
-        healthy.push((address, probe.latency_ms));
     }
     healthy.sort_by_key(|(_, latency)| *latency);
     healthy.dedup_by_key(|(address, _)| *address);
@@ -331,7 +278,7 @@ fn evaluate(
             .is_none()
             .then(|| format!("{}: {last_error}", group.anchor)),
         usable: 0,
-        smart: false,
+        smart: smart_relays.is_some(),
     }
 }
 
