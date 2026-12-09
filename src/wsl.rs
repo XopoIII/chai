@@ -5,6 +5,9 @@
 //! files. The host address is computed when the shell starts, because WSL2
 //! changes it on every reboot.
 
+use std::fmt::Write as _;
+use std::path::PathBuf;
+
 use crate::ui::Style;
 
 /// Shell block written inside every distribution.
@@ -12,7 +15,7 @@ const INSTALL_SCRIPT: &str = r#"set -eu
 add() {
   file="$1"
   [ -f "$file" ] || return 0
-  grep -q '^# >>> chai >>>' "$file" && return 0
+  grep -q '^# >>> chai >>>$' "$file" && return 0
   cat >> "$file" <<'CHAI_BLOCK'
 
 # >>> chai >>>
@@ -38,7 +41,7 @@ add_fish() {
   file="$directory/config.fish"
   [ -d "$directory" ] || return 0
   [ -f "$file" ] || : > "$file"
-  grep -q '^# >>> chai >>>' "$file" && return 0
+  grep -q '^# >>> chai >>>$' "$file" && return 0
   cat >> "$file" <<'CHAI_FISH'
 
 # >>> chai >>>
@@ -57,6 +60,34 @@ end
 CHAI_FISH
 }
 add_fish
+add_command() {
+  file="$1"
+  [ -f "$file" ] || return 0
+  grep -q '^# >>> chai command >>>$' "$file" && return 0
+  cat >> "$file" <<'CHAI_COMMAND'
+
+# >>> chai command >>>
+# chai: run the Windows binary from WSL; a native chai wins
+{{CHAI_COMMAND}}# <<< chai command <<<
+CHAI_COMMAND
+}
+add_command "$HOME/.bashrc"
+add_command "$HOME/.zshrc"
+add_command "$HOME/.profile"
+add_fish_command() {
+  directory="$HOME/.config/fish"
+  file="$directory/config.fish"
+  [ -d "$directory" ] || return 0
+  [ -f "$file" ] || : > "$file"
+  grep -q '^# >>> chai command >>>$' "$file" && return 0
+  cat >> "$file" <<'CHAI_FISH_COMMAND'
+
+# >>> chai command >>>
+# chai: run the Windows binary from WSL; a native chai wins
+{{CHAI_FISH_COMMAND}}# <<< chai command <<<
+CHAI_FISH_COMMAND
+}
+add_fish_command
 "#;
 
 /// Removes the block from the same files.
@@ -64,6 +95,7 @@ const REMOVE_SCRIPT: &str = r#"set -eu
 for file in "$HOME/.bashrc" "$HOME/.zshrc" "$HOME/.profile" "$HOME/.config/fish/config.fish"; do
   [ -f "$file" ] || continue
   sed -i '/^# >>> chai >>>$/,/^# <<< chai <<<$/d' "$file"
+  sed -i '/^# >>> chai command >>>$/,/^# <<< chai command <<<$/d' "$file"
 done
 "#;
 
@@ -75,7 +107,78 @@ pub(crate) fn available() -> bool {
 /// Writes the proxy block into every installed distribution.
 pub(crate) fn install(style: &Style) -> Result<(), String> {
     firewall(style, true);
-    run(style, INSTALL_SCRIPT, "proxy block written")
+    let script = install_script();
+    run(style, &script, "proxy block written")
+}
+
+/// The install script with the `chai` wrapper filled in for this host.
+fn install_script() -> String {
+    let exe = host_binary()
+        .as_deref()
+        .and_then(|path| to_wsl_path(&path.to_string_lossy()));
+    let (posix, fish) = shims(exe.as_deref());
+    INSTALL_SCRIPT
+        .replace("{{CHAI_COMMAND}}", &posix)
+        .replace("{{CHAI_FISH_COMMAND}}", &fish)
+}
+
+/// The Windows binary to call from WSL: the installed one when present.
+fn host_binary() -> Option<PathBuf> {
+    let installed = crate::service::binary_path();
+    if installed.is_file() {
+        return Some(installed);
+    }
+    std::env::current_exe().ok()
+}
+
+/// `chai` inside WSL: a native install wins, then `chai.exe` from the Windows
+/// PATH, then the absolute path, which works even when WSL drops that PATH.
+fn shims(exe: Option<&str>) -> (String, String) {
+    let mut posix = String::from(
+        "if ! command -v chai >/dev/null 2>&1 && command -v chai.exe >/dev/null 2>&1; then\n  \
+         chai() { chai.exe \"$@\"; }\nfi\n",
+    );
+    let mut fish = String::from(
+        "if not command -q chai; and command -q chai.exe\n    function chai\n        \
+         chai.exe $argv\n    end\nend\n",
+    );
+    if let Some(exe) = exe {
+        let posix_path = posix_quote(exe);
+        let fish_path = fish_quote(exe);
+        let _ = write!(
+            posix,
+            "if ! command -v chai >/dev/null 2>&1 && [ -x '{posix_path}' ]; then\n  \
+             chai() {{ '{posix_path}' \"$@\"; }}\nfi\n"
+        );
+        let _ = write!(
+            fish,
+            "if not command -q chai; and test -x '{fish_path}'\n    function chai\n        \
+             '{fish_path}' $argv\n    end\nend\n"
+        );
+    }
+    (posix, fish)
+}
+
+/// `C:\Users\me\chai.exe` becomes `/mnt/c/Users/me/chai.exe`; drives only.
+fn to_wsl_path(path: &str) -> Option<String> {
+    let path = path.replace('\\', "/");
+    let path = path.strip_prefix("//?/").unwrap_or(&path);
+    let mut chars = path.chars();
+    let drive = chars.next()?;
+    if !drive.is_ascii_alphabetic() || chars.next() != Some(':') {
+        return None;
+    }
+    let rest = chars.as_str();
+    rest.starts_with('/')
+        .then(|| format!("/mnt/{}{rest}", drive.to_ascii_lowercase()))
+}
+
+fn posix_quote(text: &str) -> String {
+    text.replace('\'', r"'\''")
+}
+
+fn fish_quote(text: &str) -> String {
+    text.replace('\\', r"\\").replace('\'', r"\'")
 }
 
 /// Removes the proxy block from every installed distribution.
@@ -218,6 +321,20 @@ fn base64(data: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn converts_windows_paths_for_wsl() {
+        assert_eq!(
+            to_wsl_path(r"C:\Users\me\chai.exe").as_deref(),
+            Some("/mnt/c/Users/me/chai.exe")
+        );
+        assert_eq!(
+            to_wsl_path(r"\\?\C:\ProgramData\chai\chai.exe").as_deref(),
+            Some("/mnt/c/ProgramData/chai/chai.exe")
+        );
+        assert_eq!(to_wsl_path(r"\\server\share\chai.exe"), None);
+        assert_eq!(to_wsl_path("/usr/local/bin/chai"), None);
+    }
 
     #[test]
     fn base64_matches_known_vectors() {

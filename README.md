@@ -36,12 +36,17 @@ curl -fsSL https://github.com/XopoIII/chai/releases/latest/download/install.sh |
 chai install
 ```
 
-Windows (PowerShell, as administrator):
+Windows (PowerShell; `chai install` asks for administrator rights):
 
 ```powershell
 irm https://github.com/XopoIII/chai/releases/latest/download/install.ps1 | iex
 chai install
 ```
+
+The installer puts `chai` on the user PATH for the window it runs in and for new
+terminals, so the second command works without reopening the shell. Every native shell —
+PowerShell, cmd, Git Bash, MSYS2 and fish — inherits that PATH; inside WSL a `chai`
+wrapper calls the Windows binary.
 
 On Windows the installer also turns off automatic DNS-over-HTTPS (Windows DNS plus Chrome
 and Edge policies) while chai is installed, writes the proxy block into every WSL2
@@ -70,7 +75,7 @@ cargo build --release --locked
 | Command | What it does |
 | --- | --- |
 | `chai` | menu: status, run `agy`, updates, service, browser, support, uninstall |
-| `chai install` | install the background service (asks for sudo) |
+| `chai install` | install the background service (asks for sudo, or UAC on Windows) |
 | `chai uninstall` | remove the service and every file it wrote |
 | `chai status` | one panel: service, proxy socket, browser rules, `agy`, relay |
 | `chai service start\|stop\|restart` | control the installed service |

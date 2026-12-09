@@ -36,7 +36,7 @@ pub(crate) fn is_root() -> bool {
 /// Returns true when the current process runs as administrator.
 #[cfg(windows)]
 pub(crate) fn is_root() -> bool {
-    exec("net", &["session"])
+    crate::elevate::is_elevated()
 }
 
 /// Path of the installed binary.
@@ -236,7 +236,7 @@ pub(crate) fn load() -> Result<(), String> {
             let _ = exec("schtasks", &["/Run", "/TN", "chai"]);
             return Ok(());
         }
-        Err("schtasks failed; run the installer as administrator".to_owned())
+        Err("schtasks failed; check that the Task Scheduler service is running".to_owned())
     }
 }
 

@@ -88,10 +88,8 @@ fn elevate(style: &Style, verb: &str) -> ExitCode {
 }
 
 #[cfg(windows)]
-fn elevate(style: &Style, _verb: &str) -> ExitCode {
-    style.err("admin", "the service manager needs administrator rights");
-    style.hint("run this from an elevated terminal");
-    ExitCode::from(1)
+fn elevate(style: &Style, verb: &str) -> ExitCode {
+    crate::elevate::relaunch(style, &["service", verb])
 }
 
 fn report(style: &Style, verb: &str, result: Result<(), String>) -> ExitCode {

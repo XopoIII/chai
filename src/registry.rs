@@ -92,8 +92,8 @@ fn read(key: &str, name: &str) -> Option<(String, String)> {
 fn write_value(key: &str, name: &str, kind: &str, data: &str) -> bool {
     Command::new("reg")
         .args(["add", key, "/v", name, "/t", kind, "/d", data, "/f"])
-        .status()
-        .is_ok_and(|status| status.success())
+        .output()
+        .is_ok_and(|output| output.status.success())
 }
 
 fn delete_value(key: &str, name: &str) {

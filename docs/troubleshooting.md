@@ -95,7 +95,23 @@ systemctl status chai                           # Linux
 schtasks /Query /TN chai /V                     # Windows (elevated shell)
 ```
 
-On Windows the terminal must be elevated; chai says so instead of trying `sudo`.
+On Windows the command asks for administrator rights through UAC (the same for `chai
+uninstall`, `chai update` and `chai service start|stop|restart`), so an elevated terminal
+is not needed; the output of the elevated copy is replayed in the current window.
+
+## `chai` is not recognized (Windows)
+
+The installer adds `%LOCALAPPDATA%\chai\bin` to the user PATH and to the window that ran
+it. If another terminal still cannot find the command, it was opened before the change:
+open a new one, or sign out and back in. Check what the shell sees:
+
+```powershell
+$env:Path -split ';' | Select-String chai
+```
+
+Inside WSL, `chai` is a wrapper around the Windows binary; it is written by `chai install`
+(and `chai wsl install`) into `~/.bashrc`, `~/.zshrc`, `~/.profile` and the fish config. A
+native Linux `chai` in WSL takes precedence.
 
 ## Something is left behind
 

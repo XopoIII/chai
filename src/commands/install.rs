@@ -35,8 +35,10 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
 
     if !service::is_root() {
         let code = elevate(style, args, "install", auto_update);
+        // On Windows the elevated copy runs the user-level steps itself, so the
+        // parent only waits for it and replays its output.
+        #[cfg(not(windows))]
         if code == ExitCode::SUCCESS {
-            #[cfg(not(windows))]
             if !crate::shellenv::present(&home, &config)
                 && let Err(error) = crate::shellenv::write(style, &home, &config)
             {
@@ -378,10 +380,23 @@ fn elevate(style: &Style, args: &Args, verb: &str, auto_update: bool) -> ExitCod
 }
 
 #[cfg(windows)]
-fn elevate(style: &Style, _args: &Args, _verb: &str, _auto_update: bool) -> ExitCode {
-    style.err("admin", "installing the service needs administrator rights");
-    style.hint("open PowerShell as administrator and run `chai install` again");
-    ExitCode::from(1)
+fn elevate(style: &Style, args: &Args, verb: &str, auto_update: bool) -> ExitCode {
+    let mut forwarded = vec![verb.to_owned(), "--yes".to_owned()];
+    if args.force {
+        forwarded.push("--force".to_owned());
+    }
+    if args.verbose {
+        forwarded.push("--verbose".to_owned());
+    }
+    if args.no_patch {
+        forwarded.push("--no-patch".to_owned());
+    }
+    forwarded.push(if auto_update {
+        "--auto-update".to_owned()
+    } else {
+        "--no-auto-update".to_owned()
+    });
+    crate::elevate::relaunch(style, &forwarded)
 }
 
 /// Asks a yes/no question with an explicit default; non-terminals take it.

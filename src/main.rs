@@ -10,6 +10,8 @@ mod commands;
 mod config;
 mod dns;
 mod egress;
+#[cfg(windows)]
+mod elevate;
 mod geo;
 mod journal;
 mod legacy;

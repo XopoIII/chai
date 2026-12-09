@@ -43,14 +43,56 @@ try {
     New-Item -ItemType Directory -Path $installDir -Force | Out-Null
     Copy-Item $bin.FullName (Join-Path $installDir "chai.exe") -Force
 
-    $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
-    if ($userPath -notlike "*$installDir*") {
-        [Environment]::SetEnvironmentVariable("Path", "$userPath;$installDir", "User")
-        Write-Host "added to user PATH: $installDir"
+    # Add to the user PATH for new terminals, keeping the registry value type
+    # so existing %VARIABLE% entries keep expanding.
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey("Environment", $true)
+    if ($null -eq $key) { throw "cannot open HKCU\Environment" }
+    try {
+        $kind = [Microsoft.Win32.RegistryValueKind]::ExpandString
+        $userPath = ""
+        if ($key.GetValueNames() -contains "Path") {
+            $kind = $key.GetValueKind("Path")
+            $userPath = [string]$key.GetValue("Path", "", [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+        }
+        $entries = @($userPath -split ';' | Where-Object { $_ -ne '' })
+        $present = @($entries | Where-Object { $_.TrimEnd('\') -ieq $installDir.TrimEnd('\') }).Count -gt 0
+        if (-not $present) {
+            $key.SetValue("Path", (@($entries) + $installDir) -join ';', $kind)
+            Write-Host "added to user PATH: $installDir"
+        }
+    }
+    finally {
+        $key.Close()
+    }
+
+    # Tell running shells that the environment changed, and add the directory to
+    # this window too: `chai` must work right here, without reopening the terminal.
+    try {
+        if (-not ("Chai.Native" -as [type])) {
+            Add-Type -Namespace Chai -Name Native -MemberDefinition @'
+[DllImport("user32.dll", CharSet = CharSet.Auto)]
+public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, IntPtr wParam, string lParam, uint flags, uint timeout, out IntPtr result);
+'@
+        }
+        $result = [IntPtr]::Zero
+        [Chai.Native]::SendMessageTimeout([IntPtr]0xffff, 0x001A, [IntPtr]::Zero, "Environment", 2, 5000, [ref]$result) | Out-Null
+    }
+    catch {
+        Write-Host "restart the terminal to pick up the updated PATH"
+    }
+    $session = @($env:Path -split ';' | Where-Object { $_ -ne '' })
+    if (@($session | Where-Object { $_.TrimEnd('\') -ieq $installDir.TrimEnd('\') }).Count -eq 0) {
+        $env:Path = "$env:Path;$installDir"
     }
 
     Write-Host "installed: $installDir\chai.exe"
-    & (Join-Path $installDir "chai.exe") --version
+    if (Get-Command chai -ErrorAction SilentlyContinue) {
+        chai --version
+    }
+    else {
+        & (Join-Path $installDir "chai.exe") --version
+        Write-Host "chai is on PATH; restart the terminal if it still cannot be found"
+    }
     Write-Host ""
     Write-Host 'next: run "chai" for the menu, or "chai install" to keep it running at boot'
 }

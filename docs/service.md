@@ -6,7 +6,7 @@ survive logouts and keep working after the terminal is closed.
 
 ```
 chai                    # the menu
-chai install            # one-time setup, asks for sudo
+chai install            # one-time setup, asks for sudo or UAC
 chai status             # what works right now
 chai update             # check GitHub and install the newest release
 chai uninstall          # remove the service and every file it wrote
@@ -133,7 +133,7 @@ Stop the other relay and the browser part comes up by itself within half a minut
 `chai update --check` asks GitHub for the newest tag. `chai update` downloads the archive,
 verifies `checksums.txt` with the built-in SHA-256, extracts it, replaces the installed
 binary and restarts the service. The installed binary is owned by root, so the command
-asks for sudo itself.
+asks for sudo itself (UAC on Windows).
 
 When `auto_update = yes` is set in the system config, the service checks once a day, verifies
 the archive with the built-in SHA-256, replaces its own binary and restarts itself through

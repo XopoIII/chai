@@ -316,13 +316,12 @@ fn elevate(style: &Style, args: &Args) -> ExitCode {
 }
 
 #[cfg(windows)]
-fn elevate(style: &Style, _args: &Args) -> ExitCode {
-    style.err(
-        "admin",
-        "replacing the installed binary needs administrator rights",
-    );
-    style.hint("open PowerShell as administrator and run `chai update` again");
-    ExitCode::from(1)
+fn elevate(style: &Style, args: &Args) -> ExitCode {
+    let mut forwarded = vec!["update".to_owned(), "--yes".to_owned()];
+    if args.check {
+        forwarded.push("--check".to_owned());
+    }
+    crate::elevate::relaunch(style, &forwarded)
 }
 
 fn confirm(style: &Style) -> bool {

@@ -158,7 +158,7 @@ Usage:
   chai                     open the menu: status, run agy, updates, uninstall
   chai run -- <agy args>   run agy directly through a session proxy
   chai exec <cmd> [args]   run any command through the proxy (claude, codex, ...)
-  chai install             install the background service (asks for sudo)
+  chai install             install the background service (asks for sudo or UAC)
   chai uninstall           remove the service, resolver rules and shell block
   chai service [action]    status (default), start, stop, restart
   chai status              show what works right now
