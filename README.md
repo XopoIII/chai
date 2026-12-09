@@ -168,7 +168,10 @@ With `smart_dns = yes` chai also asks public Smart DNS providers for their relay
 addresses. Every answer is compared with independent resolvers and checked with a real TLS
 request, so a direct Google address or a dead provider is ignored; when nothing works the
 configured relay stays. Providers are third-party, so their addresses and availability
-change over time; `smart_dns_providers` overrides the built-in list.
+change over time; `smart_dns_providers` overrides the built-in list. The Google sign-in
+domain (`accounts.google.com`) is routed together with Gemini: Google ties the signed-in
+session to the region it sees there, so leaving it direct can still say "not supported in
+your country" while Gemini itself is proxied.
 
 `direct_first` is off on purpose. Turning it on keeps a domain on the direct path when its
 front page loads, which is not the same as the app working: Gemini and ChatGPT can serve a

@@ -98,7 +98,9 @@ pub(crate) fn resolve(config: &Config, timeout: u64) -> BTreeMap<String, Vec<Ipv
             let checked = &checked;
             let providers = &providers;
             scope.spawn(move || {
-                if let Some(addresses) = resolve_domain(anchor, providers, checked, timeout) {
+                if let Some(addresses) =
+                    resolve_domain(anchor, providers, checked, timeout, *group != "Accounts")
+                {
                     record(found, group, addresses);
                 }
             });
@@ -223,6 +225,7 @@ fn resolve_domain(
     providers: &[String],
     checked: &Mutex<BTreeMap<Ipv4Addr, bool>>,
     timeout: u64,
+    check_google: bool,
 ) -> Option<Vec<Ipv4Addr>> {
     let reference = reference_addresses(domain)?;
     let mut verified: Vec<Ipv4Addr> = Vec::new();
@@ -242,7 +245,7 @@ fn resolve_domain(
             if !usable(address) || google_range(address) {
                 continue;
             }
-            if !google_ok(address, checked, timeout) {
+            if check_google && !google_ok(address, checked, timeout) {
                 continue;
             }
             if egress::probe(&address.to_string(), domain, timeout.min(8)).ok {
@@ -354,7 +357,13 @@ pub(crate) fn doctor_check(config: &Config, timeout: u64) -> Option<crate::check
     }
     let providers = providers(config);
     let checked = Mutex::new(BTreeMap::new());
-    match resolve_domain("gemini.google.com", &providers, &checked, timeout.min(5)) {
+    match resolve_domain(
+        "gemini.google.com",
+        &providers,
+        &checked,
+        timeout.min(5),
+        true,
+    ) {
         Some(addresses) => Some(crate::checks::Check {
             name: "smart dns".to_owned(),
             ok: true,

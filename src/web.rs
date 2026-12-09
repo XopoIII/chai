@@ -68,6 +68,9 @@ const CLAUDE: &[&str] = &[
     "console.anthropic.com",
 ];
 
+/// Google sign-in and cookie rotation. Gemini ties the session to this region.
+const ACCOUNTS: &[&str] = &["accounts.google.com"];
+
 /// Browser groups, in the order they are reported.
 pub(crate) const GROUPS: &[Group] = &[
     Group {
@@ -80,6 +83,12 @@ pub(crate) const GROUPS: &[Group] = &[
         name: "Antigravity",
         anchor: "daily-cloudcode-pa.googleapis.com",
         domains: ANTIGRAVITY,
+        strict: false,
+    },
+    Group {
+        name: "Accounts",
+        anchor: "accounts.google.com",
+        domains: ACCOUNTS,
         strict: false,
     },
     Group {
@@ -106,7 +115,7 @@ pub(crate) fn supported() -> bool {
 
 /// Browser groups whose names Google checks for a region or a captcha.
 pub(crate) fn google_group(name: &str) -> bool {
-    matches!(name, "Gemini" | "Antigravity")
+    matches!(name, "Gemini" | "Antigravity" | "Accounts")
 }
 
 pub(crate) use crate::resolver::{

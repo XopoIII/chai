@@ -113,6 +113,10 @@ chai check          # live: runs agy models through the proxy
 - With `smart_dns = yes` chai also asks public Smart DNS providers for their relay
   addresses and uses one for the Google surfaces when it verifies. Providers are
   third-party, so an address can disappear; the relay path stays as the fallback.
+- Gemini checks the signed-in session at `accounts.google.com`. chai routes that domain
+  through the same kind of provider as Gemini; if only Gemini is proxied, the account
+  request still leaks the real region and the page says "not supported in your country"
+  even though the IP check passes.
 - When the check finds the captcha page, `chai install` leaves the Gemini domains direct
   instead of routing them through a relay Google rejects.
 
