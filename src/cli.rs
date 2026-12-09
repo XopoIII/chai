@@ -47,6 +47,7 @@ pub(crate) struct Args {
     pub(crate) check: bool,
     pub(crate) system: bool,
     pub(crate) no_patch: bool,
+    pub(crate) auto_update: Option<bool>,
 }
 
 /// Parses `std::env::args`, treating unknown arguments as `agy` arguments.
@@ -122,6 +123,8 @@ pub(crate) fn parse_args() -> Result<Args, String> {
             "help" | "--help" | "-h" => args.command = Command::Help,
             "--no-proxy" => args.no_proxy = true,
             "--no-patch" => args.no_patch = true,
+            "--auto-update" => args.auto_update = Some(true),
+            "--no-auto-update" => args.auto_update = Some(false),
             "--plain" | "--no-color" => args.plain = true,
             "--json" => args.json = true,
             "--check" => args.check = true,
@@ -182,6 +185,8 @@ Flags:
   --yes           do not ask for confirmation
   --no-proxy      run agy without the proxy
   --no-patch      install without patching agy
+  --auto-update   install and check for updates once a day (no prompt)
+  --no-auto-update  keep updates manual
   --plain         disable colours and symbols
   --verbose       print route details
   --check         only check for updates

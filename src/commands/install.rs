@@ -22,12 +22,19 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
     if !confirm(style, "Install the chai background service?", args.yes) {
         return ExitCode::from(1);
     }
+    let auto_update = args.auto_update.unwrap_or_else(|| {
+        if args.yes {
+            true
+        } else {
+            confirm_default("Check for updates once a day and install them?", false)
+        }
+    });
     let home = user_home();
     #[cfg(not(windows))]
     let config = user_config(&home);
 
     if !service::is_root() {
-        let code = elevate(style, args, "install");
+        let code = elevate(style, args, "install", auto_update);
         if code == ExitCode::SUCCESS {
             #[cfg(not(windows))]
             if !crate::shellenv::present(&home, &config)
@@ -42,7 +49,7 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
     }
 
     style.banner("install the background service");
-    let code = install_system(style, &home, args);
+    let code = install_system(style, &home, args, auto_update);
     if code == ExitCode::SUCCESS {
         // On Windows the installer already runs elevated, so the user-level
         // steps happen here rather than after an elevation.
@@ -86,7 +93,7 @@ pub(crate) fn uninstall(style: &Style, args: &Args) -> ExitCode {
         return ExitCode::from(1);
     }
     if !service::is_root() {
-        return elevate(style, args, "uninstall");
+        return elevate(style, args, "uninstall", false);
     }
     style.banner("full removal");
     #[cfg(not(windows))]
@@ -202,7 +209,7 @@ fn restore_agy(style: &Style) {
     }
 }
 
-fn install_system(style: &Style, home: &Path, args: &Args) -> ExitCode {
+fn install_system(style: &Style, home: &Path, args: &Args, auto_update: bool) -> ExitCode {
     let binary = service::binary_path();
     match install_binary(&binary) {
         Ok(()) => style.ok("binary", &binary.display().to_string()),
@@ -220,6 +227,18 @@ fn install_system(style: &Style, home: &Path, args: &Args) -> ExitCode {
             Ok(()) => style.ok("config", &target.display().to_string()),
             Err(error) => style.warn("config", &format!("cannot write the copy: {error}")),
         }
+    }
+
+    match crate::config::set_auto_update(&crate::config::system_config_path(), auto_update) {
+        Ok(()) => style.ok(
+            "updates",
+            if auto_update {
+                "checked daily and installed"
+            } else {
+                "manual"
+            },
+        ),
+        Err(error) => style.warn("updates", &format!("cannot write the setting: {error}")),
     }
 
     if let Err(error) = service::write_unit(&binary) {
@@ -329,7 +348,7 @@ fn remove_system_files(style: &Style) {
 }
 
 #[cfg(not(windows))]
-fn elevate(style: &Style, args: &Args, verb: &str) -> ExitCode {
+fn elevate(style: &Style, args: &Args, verb: &str, auto_update: bool) -> ExitCode {
     let Ok(executable) = std::env::current_exe() else {
         style.err("sudo", "cannot resolve the current executable");
         return ExitCode::from(1);
@@ -342,6 +361,11 @@ fn elevate(style: &Style, args: &Args, verb: &str) -> ExitCode {
     if args.verbose {
         command.arg("--verbose");
     }
+    command.arg(if auto_update {
+        "--auto-update"
+    } else {
+        "--no-auto-update"
+    });
     style.info("sudo", "requesting administrator rights");
     match command.status() {
         Ok(status) if status.success() => ExitCode::SUCCESS,
@@ -354,10 +378,29 @@ fn elevate(style: &Style, args: &Args, verb: &str) -> ExitCode {
 }
 
 #[cfg(windows)]
-fn elevate(style: &Style, _args: &Args, _verb: &str) -> ExitCode {
+fn elevate(style: &Style, _args: &Args, _verb: &str, _auto_update: bool) -> ExitCode {
     style.err("admin", "installing the service needs administrator rights");
     style.hint("open PowerShell as administrator and run `chai install` again");
     ExitCode::from(1)
+}
+
+/// Asks a yes/no question with an explicit default; non-terminals take it.
+fn confirm_default(question: &str, default_yes: bool) -> bool {
+    if !std::io::stdin().is_terminal() {
+        return default_yes;
+    }
+    let hint = if default_yes { "Y/n" } else { "y/N" };
+    print!("  {question} [{hint}] ");
+    let _ = std::io::stdout().flush();
+    let mut answer = String::new();
+    if std::io::stdin().read_line(&mut answer).is_err() {
+        return default_yes;
+    }
+    let answer = answer.trim().to_ascii_lowercase();
+    if answer.is_empty() {
+        return default_yes;
+    }
+    matches!(answer.as_str(), "y" | "yes")
 }
 
 fn confirm(style: &Style, question: &str, forced: bool) -> bool {

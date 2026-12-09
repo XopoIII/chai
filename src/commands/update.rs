@@ -62,6 +62,38 @@ pub(crate) fn available() -> Option<String> {
     None
 }
 
+/// True when a daily check is due; the stamp lives in the state directory.
+pub(crate) fn due() -> bool {
+    let path = config::data_dir().join("last-update-check");
+    match std::fs::read_to_string(path) {
+        Ok(text) => text
+            .trim()
+            .parse::<u64>()
+            .map_or(true, |last| now().saturating_sub(last) >= 24 * 60 * 60),
+        Err(_) => true,
+    }
+}
+
+/// Records that a check just happened, so the next one waits a day.
+pub(crate) fn mark_checked() {
+    let path = config::data_dir().join("last-update-check");
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::write(path, format!("{}\n", now()));
+}
+
+/// Replaces the installed binary with the newest release; used by the service.
+pub(crate) fn service_update(style: &Style) -> Result<bool, String> {
+    let current = env!("CARGO_PKG_VERSION");
+    let latest = latest_tag()?.trim_start_matches(['v', 'V']).to_owned();
+    if !is_newer(&latest, current) {
+        return Ok(false);
+    }
+    apply(style, &latest, &service::binary_path())?;
+    Ok(true)
+}
+
 /// Refreshes the cached release when it is stale; used by the service.
 pub(crate) fn refresh_if_due() -> Option<String> {
     if let Some(tag) = read_cache(&cache_file())
@@ -248,6 +280,15 @@ fn replace(source: &Path, target: &Path) -> Result<(), String> {
         use std::os::unix::fs::PermissionsExt;
         let _ = std::fs::set_permissions(&temporary, std::fs::Permissions::from_mode(0o755));
     }
+    if std::fs::rename(&temporary, target).is_ok() {
+        return Ok(());
+    }
+    // Windows cannot overwrite a running executable; move it aside first and
+    // let the service delete the old file on its next start.
+    let old = target.with_extension("old");
+    let _ = std::fs::remove_file(&old);
+    std::fs::rename(target, &old)
+        .map_err(|error| format!("cannot move {} aside: {error}", target.display()))?;
     std::fs::rename(&temporary, target)
         .map_err(|error| format!("cannot replace {}: {error}", target.display()))
 }

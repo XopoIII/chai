@@ -240,6 +240,35 @@ pub(crate) fn load() -> Result<(), String> {
     }
 }
 
+/// Restarts the installed job; a running service is replaced by the new binary.
+pub(crate) fn restart_job() -> Result<(), String> {
+    let ok = {
+        #[cfg(target_os = "macos")]
+        {
+            exec("launchctl", &["kickstart", "-k", "system/dev.chai.daemon"])
+        }
+        #[cfg(target_os = "linux")]
+        {
+            exec("systemctl", &["restart", "chai"])
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+        {
+            exec("schtasks", &["/End", "/TN", "chai"]) && exec("schtasks", &["/Run", "/TN", "chai"])
+        }
+    };
+    if ok {
+        Ok(())
+    } else {
+        Err("could not restart the service".to_owned())
+    }
+}
+
+/// Removes the previous binary left behind by a Windows update.
+pub(crate) fn cleanup_old_binary() {
+    let old = binary_path().with_extension("old");
+    let _ = std::fs::remove_file(old);
+}
+
 /// Waits until the service manager reports the service as stopped.
 pub(crate) fn wait_until_inactive() {
     for _ in 0..10 {

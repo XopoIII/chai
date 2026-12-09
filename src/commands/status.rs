@@ -64,6 +64,20 @@ pub(crate) fn show(style: &Style) -> service::Status {
         ),
     });
 
+    if service.installed {
+        let enabled = std::fs::read_to_string(crate::config::system_config_path())
+            .is_ok_and(|text| Config::parse(&text).auto_update);
+        rows.push((
+            'i',
+            "updates",
+            if enabled {
+                "checked daily and installed".to_owned()
+            } else {
+                "manual · `chai update`".to_owned()
+            },
+        ));
+    }
+
     rows.push(proxy_row(&config, service.active));
     if service.installed && config_drift(&config) {
         rows.push((

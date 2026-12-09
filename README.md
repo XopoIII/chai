@@ -49,7 +49,9 @@ distribution (bash, zsh and fish) and opens the proxy port to the WSL subnet. `c
 install` or `chai wsl remove` repeats or reverts just the WSL part; `chai uninstall`
 restores the registry values and removes the firewall rule.
 
-After that `chai` opens the menu, and `agy` works in any new terminal. The installer also
+The installer asks once whether chai may check for and install updates daily; answer no to
+keep updates manual with `chai update`. After that `chai` opens the menu, and `agy` works in
+any new terminal. The installer also
 patches `agy` when a known signature matches (four bytes, backup kept, re-signed), and lists
 other AI CLIs it found: they inherit the same proxy automatically. `--no-patch` skips the
 patch; `chai patch restore --yes` reverts it, and `chai uninstall` restores it for you.

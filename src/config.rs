@@ -1,5 +1,6 @@
 //! Configuration loading and defaults.
 
+use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -11,6 +12,7 @@ pub(crate) struct Config {
     pub(crate) cloud_code_url: Option<String>,
     pub(crate) timeout: u64,
     pub(crate) proxy_port: u16,
+    pub(crate) auto_update: bool,
 }
 
 impl Default for Config {
@@ -25,6 +27,7 @@ impl Default for Config {
             cloud_code_url: Some("https://daily-cloudcode-pa.googleapis.com".to_owned()),
             timeout: 12,
             proxy_port: 8899,
+            auto_update: false,
         }
     }
 }
@@ -176,6 +179,12 @@ impl Config {
                         config.timeout = seconds.clamp(3, 120);
                     }
                 }
+                "auto_update" | "self_update" => {
+                    config.auto_update = matches!(
+                        value.to_ascii_lowercase().as_str(),
+                        "1" | "yes" | "true" | "on"
+                    );
+                }
                 "proxy_port" | "port" => {
                     if let Ok(port) = value.parse::<u16>()
                         && port >= 1024
@@ -231,6 +240,35 @@ pub(crate) fn system_config_path() -> PathBuf {
     system_config_dir().join("config.conf")
 }
 
+/// Turns the daily self-update on or off in a configuration file.
+pub(crate) fn set_auto_update(path: &std::path::Path, enabled: bool) -> std::io::Result<()> {
+    let text = std::fs::read_to_string(path).unwrap_or_else(|_| TEMPLATE.to_owned());
+    let value = if enabled { "yes" } else { "no" };
+    let mut out = String::new();
+    let mut replaced = false;
+    for line in text.lines() {
+        let key = line
+            .split_once('=')
+            .map(|(key, _)| key.trim().to_ascii_lowercase());
+        if matches!(key.as_deref(), Some("auto_update" | "self_update")) {
+            let _ = writeln!(out, "auto_update = {value}");
+            replaced = true;
+        } else {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    if !replaced {
+        let _ = writeln!(out, "auto_update = {value}");
+    }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let temporary = path.with_extension("conf.tmp");
+    std::fs::write(&temporary, out)?;
+    std::fs::rename(&temporary, path)
+}
+
 /// Writes the default configuration to an arbitrary path.
 pub(crate) fn write_template(path: &std::path::Path) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
@@ -255,7 +293,10 @@ cloud_code_url = https://daily-cloudcode-pa.googleapis.com\n\
 timeout = 12\n\
 #\n\
 # proxy_port - loopback port used by the installed service.\n\
-proxy_port = 8899\n";
+proxy_port = 8899\n\
+#\n\
+# auto_update - the service checks for a new release once a day and installs it.\n\
+auto_update = no\n";
 
 #[cfg(test)]
 mod tests {
@@ -290,6 +331,29 @@ mod tests {
         assert_eq!(low.timeout, 3);
         let high = Config::parse("timeout = 9999\n");
         assert_eq!(high.timeout, 120);
+    }
+
+    #[test]
+    fn parses_and_writes_the_auto_update_flag() {
+        assert!(!Config::default().auto_update);
+        assert!(Config::parse("auto_update = yes\n").auto_update);
+        assert!(!Config::parse("auto_update = no\n").auto_update);
+        let path = std::env::temp_dir().join("chai-config-test.conf");
+        let _ = std::fs::remove_file(&path);
+        set_auto_update(&path, true).unwrap();
+        let first = std::fs::read_to_string(&path).unwrap();
+        assert!(first.contains("auto_update = yes"));
+        set_auto_update(&path, false).unwrap();
+        let second = std::fs::read_to_string(&path).unwrap();
+        assert!(second.contains("auto_update = no"));
+        assert_eq!(
+            second
+                .lines()
+                .filter(|line| line.trim_start().starts_with("auto_update"))
+                .count(),
+            1
+        );
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

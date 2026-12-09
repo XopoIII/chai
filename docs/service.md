@@ -135,9 +135,13 @@ verifies `checksums.txt` with the built-in SHA-256, extracts it, replaces the in
 binary and restarts the service. The installed binary is owned by root, so the command
 asks for sudo itself.
 
-The service also checks once an hour (and only when the cached answer is older than six
-hours). The result is cached in the system state directory and shown as an `update` row in
-`chai status`, so a new release is visible without running a command.
+When `auto_update = yes` is set in the system config, the service checks once a day, verifies
+the archive with the built-in SHA-256, replaces its own binary and restarts itself through
+the service manager. The check time is stored in the state directory, so restarts do not
+trigger extra downloads.
+
+With `auto_update = no` the service still checks hourly (when the cached answer is older
+than six hours) and only logs that a new version exists; `chai update` installs it manually.
 
 ## Health checks
 

@@ -115,6 +115,7 @@ fn daemon(style: &Style, args: &Args) -> ExitCode {
     let config = Config::load();
     signals::install();
     rotate_log();
+    service::cleanup_old_binary();
     style.banner("relay service");
 
     let relays = match &args.relay {
@@ -156,19 +157,8 @@ fn daemon(style: &Style, args: &Args) -> ExitCode {
         if resolver.is_none() && browser::supported() && ticks.is_multiple_of(RETRY_TICKS) {
             resolver = start_resolver(style, &config, &relays, dns_port);
         }
-        if ticks.is_multiple_of(3600)
-            && let Some(tag) = update::refresh_if_due()
-        {
-            let version = tag.trim_start_matches(['v', 'V']).to_owned();
-            if update::is_newer(&version, env!("CARGO_PKG_VERSION"))
-                && announced.as_deref() != Some(version.as_str())
-            {
-                style.info(
-                    "update",
-                    &format!("v{version} is available; run `chai update`"),
-                );
-                announced = Some(version);
-            }
+        if ticks.is_multiple_of(600) {
+            update_tick(style, &config, &mut announced);
         }
         ticks = ticks.wrapping_add(1);
         sleep(TICK);
@@ -213,6 +203,40 @@ fn healthy_pins(config: &Config, relays: &[String]) -> Option<(Pins, String)> {
         pins.insert(name.to_ascii_lowercase(), ordered.clone());
     }
     Some((pins, ordered.join(", ")))
+}
+
+/// Daily self-update, or an availability note when it is disabled.
+fn update_tick(style: &Style, config: &Config, announced: &mut Option<String>) {
+    if config.auto_update && update::due() {
+        match update::service_update(style) {
+            Ok(true) => {
+                update::mark_checked();
+                style.ok("update", "installed; restarting the service");
+                if let Err(error) = service::restart_job() {
+                    style.warn("restart", &error);
+                }
+            }
+            Ok(false) => {
+                update::mark_checked();
+                style.info("update", "up to date");
+            }
+            Err(error) => style.warn("update", &error),
+        }
+        return;
+    }
+    let Some(tag) = update::refresh_if_due() else {
+        return;
+    };
+    let version = tag.trim_start_matches(['v', 'V']).to_owned();
+    if update::is_newer(&version, env!("CARGO_PKG_VERSION"))
+        && announced.as_deref() != Some(version.as_str())
+    {
+        style.info(
+            "update",
+            &format!("v{version} is available; run `chai update`"),
+        );
+        *announced = Some(version);
+    }
 }
 
 fn start_proxy(style: &Style, config: &Config, pins: Pins, summary: &str) -> Option<Proxy> {
