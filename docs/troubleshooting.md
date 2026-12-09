@@ -65,7 +65,11 @@ chai check          # live: runs agy models through the proxy
 - `chai install --dry-run` repeats the installer's own measurement without touching the
   system, which is the quickest way to see whether the relay is the problem.
 - `chai check --matrix` shows which protocol each domain answers on each relay. `n/a` means
-  the local curl build has no flag for that protocol, not that the relay refused it. `chai doctor` adds an `uplink` row when every relay
+  the local curl build has no flag for that protocol, not that the relay refused it. With
+  `smart_dns = yes` the grid probes the configured relays only, so a Google name can fail
+  there while the plan serves it through a provider relay; `chai install --dry-run` prints
+  the path the plan actually uses, and the installer measures that path, not the relay.
+  `chai doctor` adds an `uplink` row when every relay
   fails: if it says the network works, the relay address is probably blocked, not broken.
 - A relay that answers and then stops mid-transfer is throttling, not a DNS problem. The
   log and `chai doctor` report how many bytes arrived before the stall.
