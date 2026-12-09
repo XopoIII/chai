@@ -85,6 +85,9 @@ pub(crate) fn mark_checked() {
 
 /// Replaces the installed binary with the newest release; used by the service.
 pub(crate) fn service_update(style: &Style) -> Result<bool, String> {
+    if managed_by_brew() {
+        return Ok(false);
+    }
     let current = env!("CARGO_PKG_VERSION");
     let latest = latest_tag()?.trim_start_matches(['v', 'V']).to_owned();
     if !is_newer(&latest, current) {
@@ -104,9 +107,21 @@ pub(crate) fn refresh_if_due() -> Option<String> {
     latest_tag().ok()
 }
 
+/// True when the running binary lives in a Homebrew cellar, which owns updates.
+fn managed_by_brew() -> bool {
+    std::env::current_exe().is_ok_and(|path| {
+        let text = path.to_string_lossy();
+        text.contains("/Cellar/") || text.contains("\\Cellar\\")
+    })
+}
+
 /// Checks the latest release and installs it unless `--check` was passed.
 pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     style.banner("updates");
+    if !args.check && managed_by_brew() {
+        style.info("update", "installed by Homebrew; run `brew upgrade chai`");
+        return ExitCode::SUCCESS;
+    }
     let current = env!("CARGO_PKG_VERSION");
     let latest = match latest_tag() {
         Ok(tag) => tag.trim_start_matches(['v', 'V']).to_owned(),

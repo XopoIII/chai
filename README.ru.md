@@ -21,8 +21,8 @@ Google Antigravity CLI (`agy`) и AI-сайтов в регионально за
 - `chai install` добавляет фоновую службу, которая запускается при загрузке и продолжает
   работать после закрытия терминала:
   - loopback-прокси на `127.0.0.1:8899` для `agy` и любого другого CLI;
-  - на macOS `/etc/resolver`, на Windows NRPT: Gemini, AI Studio, Antigravity, ChatGPT и
-    Claude открываются в обычном браузере;
+  - scoped DNS для Gemini, AI Studio, Antigravity, ChatGPT и Claude: `/etc/resolver` на
+    macOS, NRPT на Windows, split DNS через systemd-resolved на Linux;
   - управляемый блок в `~/.zshenv`, чтобы `agy` и другие инструменты сами использовали
     прокси;
   - одно измерение сети после пароля: протоколы, план маршрутизации и домены, которые
@@ -35,7 +35,13 @@ chai только решает, какой TCP-адрес открыть, поэ
 
 ## Быстрый старт
 
-macOS и Linux:
+macOS:
+
+```sh
+brew install XopoIII/chai/chai
+```
+
+или тот же установщик, что и для Linux:
 
 ```sh
 curl -fsSL https://github.com/XopoIII/chai/releases/latest/download/install.sh | sh
@@ -174,15 +180,18 @@ relay = 45.131.64.204, 203.0.113.10
 
 ## План и известные ограничения
 
-Реализовано: macOS и Windows 11 с WSL2; failover между несколькими relay; пересборка плана
-раз в пять минут; матрица протоколов; диагностика окружения; ежедневное автообновление;
-необязательный патч `agy`; общий список relay; настраиваемая ECS-подсеть.
+Реализовано: macOS, Windows 11 с WSL2 и Linux с systemd-resolved; failover между несколькими
+relay; пересборка плана раз в пять минут; матрица протоколов; диагностика окружения;
+ежедневное автообновление; необязательный патч `agy`; общий список relay; настраиваемая
+ECS-подсеть; Homebrew tap.
 
 Открыто:
 
-- правила браузера на Linux: у `systemd-resolved` нет per-domain API, нужен отдельный дизайн;
+- правила браузера на Linux без systemd-resolved: per-domain API нет, поэтому chai создаёт
+  dummy-интерфейс только при запущенном resolved, иначе честно отказывается;
 - Antigravity IDE: патчится только CLI, не Electron-приложение;
-- нотаризация macOS и формула Homebrew;
+- нотаризация macOS: нужен Apple Developer ID и платное членство, поэтому архивы остаются
+  ad-hoc подписанными;
 - публичный каталог relay: `relay_list` принимает URL, но указывать пока не на что;
 - отдельные дистрибутивы CloudFront (ассеты devforum) режут полосу независимо от DNS;
   локального решения нет.

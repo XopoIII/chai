@@ -60,6 +60,8 @@ chai check          # live: runs agy models through the proxy
   is down: `chai service restart`.
 - `relay` failing means the network or the relay is down; the service retries and rebuilds
   the routing table every five minutes.
+- On Linux the browser rules need `systemd-resolved`; `systemctl status systemd-resolved`
+  shows whether it runs. Without it chai refuses to edit `/etc/resolv.conf` and says so.
 - `chai install --dry-run` repeats the installer's own measurement without touching the
   system, which is the quickest way to see whether the relay is the problem.
 - `chai check --matrix` shows which protocol each domain answers on each relay. `n/a` means

@@ -21,8 +21,8 @@ tiers; TLS stays end to end and certificates are never replaced.
 - `chai install` adds a background service that starts at boot and keeps working after the
   terminal is closed:
   - loopback proxy on `127.0.0.1:8899` for `agy` and any other CLI;
-  - on macOS `/etc/resolver`, on Windows NRPT: Gemini, AI Studio, Antigravity, ChatGPT and
-    Claude open in a normal browser;
+  - scoped DNS rules for Gemini, AI Studio, Antigravity, ChatGPT and Claude: `/etc/resolver`
+    on macOS, NRPT on Windows, split DNS through systemd-resolved on Linux;
   - a managed block in `~/.zshenv` so `agy` and other tools use the proxy automatically;
   - one measurement of the network after the password: protocols, routing plan and the
     domains that stay direct, so the first install already says what works.
@@ -35,7 +35,13 @@ only decides which TCP address to open, so certificates are not replaced.
 
 ## Quick start
 
-macOS and Linux:
+macOS:
+
+```sh
+brew install XopoIII/chai/chai
+```
+
+or the same installer as Linux:
 
 ```sh
 curl -fsSL https://github.com/XopoIII/chai/releases/latest/download/install.sh | sh
@@ -177,16 +183,19 @@ distant image server.
 
 ## Roadmap and known limits
 
-Implemented: macOS and Windows 11 with WSL2; relay failover with several addresses;
-five-minute plan rebuild; protocol matrix; environment diagnostics; daily self-update;
-optional `agy` patch; shared relay list; configurable ECS subnet.
+Implemented: macOS, Windows 11 with WSL2 and Linux with systemd-resolved; relay failover
+with several addresses; five-minute plan rebuild; protocol matrix; environment diagnostics;
+daily self-update; optional `agy` patch; shared relay list; configurable ECS subnet; a
+Homebrew tap.
 
 Still open:
 
-- Browser rules on Linux. `systemd-resolved` has no per-domain API, so it needs a separate
-  design.
+- Browser rules on Linux without systemd-resolved: there is no per-domain resolver API, so
+  chai creates a dummy link only when resolved is running and reports a clear error
+  otherwise.
 - Antigravity IDE: only the CLI is patched, not the Electron app.
-- macOS notarization and a Homebrew formula.
+- macOS notarization: it needs an Apple Developer ID and a paid membership, so the
+  archives stay ad-hoc signed.
 - A public relay directory. `relay_list` accepts a URL, but there is no list to point it at
   yet.
 - Some CloudFront distributions throttle a few domains (Roblox devforum assets) regardless
@@ -199,6 +208,7 @@ Still open:
 - [`docs/browser-web.md`](docs/browser-web.md) — browser domains, DNS and caveats.
 - [`docs/troubleshooting.md`](docs/troubleshooting.md) — busy ports, broken pages, logs.
 - [`docs/tooling.md`](docs/tooling.md) — language and toolchain policy.
+- [`docs/homebrew.md`](docs/homebrew.md) — the tap, upgrades and why notarization is absent.
 
 ## Development
 

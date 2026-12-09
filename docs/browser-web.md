@@ -14,6 +14,22 @@ the system. `chai check --matrix` probes every domain on every relay over HTTP/1
 TLS 1.2 and TLS 1.3 and writes `matrix.tsv` to the state directory. `chai revert` also
 removes web rules.
 
+## Linux
+
+Linux has no per-domain resolver setting for the whole host. When `systemd-resolved` is
+running, chai creates one dummy link (`chai0`), points it at `127.0.0.1` and gives it the
+routed names as `~domain` routing domains. Queries for everything else keep using the normal
+link, so the rest of the system is untouched.
+
+```sh
+systemctl is-active systemd-resolved   # must say active
+sudo chai web                          # or: chai install
+```
+
+Without systemd-resolved chai stops with a clear message instead of touching
+`/etc/resolv.conf`. Disable secure DNS in the browser here as well: a browser that uses its
+own DoH server ignores the system resolver everywhere.
+
 ## Why the CLI proxy is not enough
 
 `chai` sets `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` only for the `agy` child process.

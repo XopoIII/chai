@@ -1,11 +1,20 @@
-//! System DNS rules for routed domains: macOS resolver files, Windows NRPT.
+//! System DNS rules for routed domains: macOS resolver files, Windows NRPT,
+//! and Linux split DNS through systemd-resolved.
 //!
-//! Everything written here is either journaled (macOS) or tagged with a fixed
-//! comment (Windows), so `chai revert` and `chai uninstall` can remove it.
+//! Everything written here is either journaled (macOS, Linux) or tagged with a
+//! fixed comment (Windows), so `chai revert` and `chai uninstall` remove it.
 
+#[cfg(not(target_os = "linux"))]
 use std::collections::BTreeSet;
 #[cfg(target_os = "macos")]
 use std::path::PathBuf;
+
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+pub(crate) use linux::{
+    applied_count, apply, apply_lenient, clear_state, has_state, is_root, registered, revert,
+};
 
 #[cfg(target_os = "macos")]
 const MARKER: &str = "# chai";
@@ -122,7 +131,7 @@ pub(crate) fn has_state() -> bool {
 }
 
 /// Returns true when browser rules were left behind by an earlier run.
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
 pub(crate) fn has_state() -> bool {
     false
 }
@@ -144,7 +153,7 @@ pub(crate) fn applied_count() -> usize {
 }
 
 /// Number of resolver files currently managed by chai.
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
 pub(crate) fn applied_count() -> usize {
     0
 }
@@ -160,7 +169,7 @@ pub(crate) fn is_root() -> bool {
     crate::service::is_root()
 }
 
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
 pub(crate) fn is_root() -> bool {
     false
 }
@@ -344,14 +353,14 @@ foreach ($n in @({list})) {{ Add-DnsClientNrptRule -Namespace \".$n\" -NameServe
     })
 }
 
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
 pub(crate) fn apply(_domains: &BTreeSet<String>, _force: bool) -> Result<usize, String> {
-    Err("browser rules are only implemented for macOS and Windows".to_owned())
+    Err("browser rules need macOS, Windows or systemd-resolved on Linux".to_owned())
 }
 
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
 pub(crate) fn apply_lenient(_domains: &BTreeSet<String>) -> Result<Report, String> {
-    Err("browser rules are only implemented for macOS and Windows".to_owned())
+    Err("browser rules need macOS, Windows or systemd-resolved on Linux".to_owned())
 }
 
 #[cfg(windows)]
@@ -369,9 +378,9 @@ $r | ForEach-Object { $_.Namespace }";
         .collect())
 }
 
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
 pub(crate) fn revert() -> Result<Vec<String>, String> {
-    Err("browser rules are only implemented for macOS and Windows".to_owned())
+    Err("browser rules need macOS, Windows or systemd-resolved on Linux".to_owned())
 }
 
 /// Removes the resolver journal directory after a full uninstall.
@@ -404,7 +413,7 @@ pub(crate) fn clear_state() {
 }
 
 /// Removes the resolver journal directory after a full uninstall.
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
 pub(crate) fn clear_state() {}
 
 /// Returns true when the system resolver lists chai for a domain.
@@ -437,7 +446,7 @@ fn registered_once(domain: &str) -> bool {
 }
 
 /// Resolver registration is macOS-only for now.
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub(crate) fn registered(_domain: &str) -> bool {
     false
 }

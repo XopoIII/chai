@@ -1,7 +1,7 @@
-//! Browser domains and journaled macOS resolver rules.
+//! Browser domains and the scoped DNS rules that reach them.
 //!
-//! Only macOS is implemented in this build: `/etc/resolver` is the mechanism
-//! that lets a normal browser use the scoped DNS relay.
+//! macOS uses `/etc/resolver`, Windows NRPT, and Linux the split DNS of
+//! systemd-resolved. Everything written is journaled so it can be reverted.
 
 /// One browser surface and the host used to validate a relay for it.
 #[derive(Debug)]
@@ -100,7 +100,7 @@ pub(crate) const GROUPS: &[Group] = &[
 
 /// Browser rules are implemented for macOS (resolver files) and Windows (NRPT).
 pub(crate) fn supported() -> bool {
-    cfg!(any(target_os = "macos", windows))
+    cfg!(any(target_os = "macos", windows, target_os = "linux"))
 }
 
 pub(crate) use crate::resolver::{

@@ -28,7 +28,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     if !web::supported() && !args.dry_run {
         style.err(
             "platform",
-            "browser rules are only implemented for macOS in this build",
+            "browser rules need macOS, Windows or systemd-resolved on Linux",
         );
         style.hint("`chai web --dry-run` still validates relays on any platform");
         return ExitCode::from(1);
