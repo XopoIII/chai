@@ -31,12 +31,14 @@ mod registry;
 mod relaylist;
 mod replace;
 mod resolver;
+mod route;
 mod service;
 mod sha256;
 #[cfg(not(windows))]
 mod shellenv;
 mod signals;
 mod smartdns;
+mod tunnel;
 mod ui;
 mod web;
 mod wsl;

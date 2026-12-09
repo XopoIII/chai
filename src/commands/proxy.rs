@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use crate::cli::Args;
 use crate::config::Config;
-use crate::egress::{self, RelayCheck};
 use crate::proxy::Proxy;
+use crate::route;
 use crate::ui::Style;
 
 /// Starts the proxy and blocks until the process is killed.
@@ -18,7 +18,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
 
     let relays = match &args.relay {
         Some(relay) => vec![relay.clone()],
-        None => config.relays.clone(),
+        None => crate::relaylist::merged(&config),
     };
     let host = config
         .hosts
@@ -26,33 +26,38 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
         .cloned()
         .unwrap_or_else(|| "daily-cloudcode-pa.googleapis.com".to_owned());
 
-    let mut healthy: Vec<RelayCheck> = Vec::new();
-    for address in &relays {
-        let probe = egress::probe(address, &host, config.timeout);
-        if probe.ok {
-            style.ok("relay", &format!("{} · {} ms", probe.ip, probe.latency_ms));
-            healthy.push(probe);
+    let found = route::candidates(&config, &host, &relays, args.relay.is_none());
+    for check in &found.failed {
+        style.warn(
+            "relay",
+            &format!(
+                "{} · {}",
+                check.ip,
+                check
+                    .error
+                    .clone()
+                    .unwrap_or_else(|| format!("HTTP {}", check.code))
+            ),
+        );
+    }
+    for (index, check) in found.healthy.iter().enumerate() {
+        let smart = if index == 0 && found.smart {
+            " · smart dns"
         } else {
-            style.warn(
-                "relay",
-                &format!(
-                    "{} · {}",
-                    probe.ip,
-                    probe
-                        .error
-                        .unwrap_or_else(|| format!("HTTP {}", probe.code))
-                ),
-            );
-        }
+            ""
+        };
+        style.ok(
+            "relay",
+            &format!("{} · TLS ok{smart} · {} ms", check.ip, check.latency_ms),
+        );
     }
 
-    if healthy.is_empty() {
+    let ordered = found.addresses();
+    if ordered.is_empty() {
         style.err("relay", "no relay passed the check");
         return ExitCode::from(1);
     }
 
-    healthy.sort_by_key(|check| check.latency_ms);
-    let ordered: Vec<String> = healthy.iter().map(|check| check.ip.clone()).collect();
     let mut pins = BTreeMap::new();
     for name in &config.hosts {
         pins.insert(name.to_ascii_lowercase(), ordered.clone());

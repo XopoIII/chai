@@ -5,9 +5,9 @@ use std::process::{Command as Process, ExitCode};
 
 use crate::cli::Args;
 use crate::config::Config;
-use crate::egress::{self, RelayCheck};
 use crate::provider;
 use crate::proxy::Proxy;
+use crate::route;
 use crate::ui::Style;
 
 /// Starts the loopback proxy unless it is disabled or no relay is healthy.
@@ -32,16 +32,33 @@ pub(crate) fn start_proxy(
 
     let relays = match &args.relay {
         Some(relay) => vec![relay.clone()],
-        None => config.relays.clone(),
+        None => crate::relaylist::merged(config),
     };
     let host = config
         .hosts
         .first()
         .cloned()
         .unwrap_or_else(|| "daily-cloudcode-pa.googleapis.com".to_owned());
-    let mut healthy = probe_relays(style, &relays, &host, config.timeout, quiet);
+    let found = route::candidates(config, &host, &relays, args.relay.is_none());
+    if !quiet {
+        for check in &found.failed {
+            style.warn("relay", &format!("{} · {}", check.ip, reason(check)));
+        }
+        for (index, check) in found.healthy.iter().enumerate() {
+            let smart = if index == 0 && found.smart {
+                " · smart dns"
+            } else {
+                ""
+            };
+            style.ok(
+                "relay",
+                &format!("{} · TLS ok{smart} · {} ms", check.ip, check.latency_ms),
+            );
+        }
+    }
 
-    if healthy.is_empty() {
+    let ordered = found.addresses();
+    if ordered.is_empty() {
         if !quiet {
             style.err("relay", "no relay passed the check");
             style.hint("pass a working address: chai --relay <ip>");
@@ -49,8 +66,6 @@ pub(crate) fn start_proxy(
         return Err(ExitCode::from(1));
     }
 
-    healthy.sort_by_key(|check| check.latency_ms);
-    let ordered: Vec<String> = healthy.into_iter().map(|check| check.ip).collect();
     let mut pins = BTreeMap::new();
     for name in &config.hosts {
         pins.insert(name.to_ascii_lowercase(), ordered.clone());
@@ -100,36 +115,10 @@ pub(crate) fn apply_environment(child: &mut Process, config: &Config, proxy: Opt
     }
 }
 
-fn probe_relays(
-    style: &Style,
-    relays: &[String],
-    host: &str,
-    timeout: u64,
-    quiet: bool,
-) -> Vec<RelayCheck> {
-    let mut healthy = Vec::new();
-    for address in relays {
-        let probe = egress::probe(address, host, timeout);
-        if probe.ok {
-            if !quiet {
-                style.ok(
-                    "relay",
-                    &format!("{} · TLS ok · {} ms", probe.ip, probe.latency_ms),
-                );
-            }
-            healthy.push(probe);
-        } else if !quiet {
-            style.warn(
-                "relay",
-                &format!(
-                    "{} · {}",
-                    probe.ip,
-                    probe
-                        .error
-                        .unwrap_or_else(|| format!("HTTP {}", probe.code))
-                ),
-            );
-        }
-    }
-    healthy
+/// The reason a probe failed, as the CLI shows it.
+fn reason(check: &crate::egress::RelayCheck) -> String {
+    check
+        .error
+        .clone()
+        .unwrap_or_else(|| format!("HTTP {}", check.code))
 }

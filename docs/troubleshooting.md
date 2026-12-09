@@ -59,7 +59,10 @@ chai check          # live: runs agy models through the proxy
 - `proxy  not listening on 127.0.0.1:8899` means the service is installed but the proxy
   is down: `chai service restart`.
 - `relay` failing means the network or the relay is down; the service retries and rebuilds
-  the routing table every five minutes.
+  the routing table every five minutes, and sooner when live connections report a failure.
+  A relay that accepts TCP and then never answers the TLS hello is dropped for that
+  connection and the next candidate is tried, so one silent address does not stall a
+  request.
 - On Linux the browser rules need `systemd-resolved`; `systemctl status systemd-resolved`
   shows whether it runs. Without it chai refuses to edit `/etc/resolv.conf` and says so.
 - `chai install --dry-run` repeats the installer's own measurement without touching the

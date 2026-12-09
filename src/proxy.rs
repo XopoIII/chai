@@ -5,15 +5,59 @@
 //! Certificates are therefore not replaced, and the relay sees ciphertext.
 
 use std::collections::BTreeMap;
-use std::io::{Error, ErrorKind, Read, Write};
-use std::net::{IpAddr, Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
+use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 use std::thread;
 use std::time::Duration;
 
+use crate::tunnel;
+
 /// Mapping from lower-case host name to ordered relay addresses.
 pub(crate) type Pins = BTreeMap<String, Vec<String>>;
+
+/// Failure counters for relay addresses, shared by every connection.
+///
+/// A relay that accepts TCP and then never answers is invisible to a socket
+/// check. The proxy records what real connections saw, so the next connection
+/// tries the relay that failed least, and the service learns when the routing
+/// table is worth rebuilding instead of waiting for the periodic check.
+#[derive(Debug, Default)]
+pub(crate) struct Health {
+    epoch: AtomicU64,
+    scores: Mutex<BTreeMap<String, u32>>,
+}
+
+impl Health {
+    /// Number of failures recorded so far.
+    pub(crate) fn epoch(&self) -> u64 {
+        self.epoch.load(Ordering::Relaxed)
+    }
+
+    /// Orders `addresses` so the relays that failed go last.
+    pub(crate) fn order(&self, mut addresses: Vec<String>) -> Vec<String> {
+        if let Ok(scores) = self.scores.lock() {
+            addresses.sort_by_key(|address| scores.get(address).copied().unwrap_or(0));
+        }
+        addresses
+    }
+
+    /// Records a failed attempt.
+    pub(crate) fn failed(&self, address: &str) {
+        if let Ok(mut scores) = self.scores.lock() {
+            let score = scores.entry(address.to_owned()).or_insert(0);
+            *score = score.saturating_add(1);
+        }
+        self.epoch.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Clears the score once an address answers.
+    pub(crate) fn recovered(&self, address: &str) {
+        if let Ok(mut scores) = self.scores.lock() {
+            scores.remove(address);
+        }
+    }
+}
 
 /// A running proxy instance.
 #[derive(Debug)]
@@ -23,6 +67,7 @@ pub(crate) struct Proxy {
     running: Arc<AtomicBool>,
     alive: Arc<AtomicBool>,
     routes: Arc<RwLock<Pins>>,
+    health: Arc<Health>,
 }
 
 impl Proxy {
@@ -45,13 +90,15 @@ impl Proxy {
         let alive = Arc::new(AtomicBool::new(true));
         let connections = Arc::new(AtomicU64::new(0));
         let routes = Arc::new(RwLock::new(pins));
+        let health = Arc::new(Health::default());
 
         let stop = Arc::clone(&running);
         let accepted = Arc::clone(&connections);
         let shared = Arc::clone(&routes);
         let living = Arc::clone(&alive);
+        let seen = Arc::clone(&health);
         thread::spawn(move || {
-            serve(listener, stop, accepted, shared);
+            serve(listener, stop, accepted, shared, seen);
             living.store(false, Ordering::Relaxed);
         });
 
@@ -61,6 +108,7 @@ impl Proxy {
             running,
             alive,
             routes,
+            health,
         })
     }
 
@@ -74,6 +122,17 @@ impl Proxy {
         if let Ok(mut table) = self.routes.write() {
             *table = pins;
         }
+    }
+
+    /// Number of relay failures seen by real connections.
+    pub(crate) fn failures(&self) -> u64 {
+        self.health.epoch()
+    }
+
+    /// Records a failure, for tests that do not open a tunnel.
+    #[cfg(test)]
+    pub(crate) fn record_failure(&self, address: &str) {
+        self.health.failed(address);
     }
 
     /// The proxy URL, ready for `HTTPS_PROXY`.
@@ -92,6 +151,7 @@ fn serve(
     stop: Arc<AtomicBool>,
     accepted: Arc<AtomicU64>,
     routes: Arc<RwLock<Pins>>,
+    health: Arc<Health>,
 ) {
     let mut failures = 0;
     while stop.load(Ordering::Relaxed) {
@@ -104,14 +164,14 @@ fn serve(
                 // On macOS an accepted socket inherits non-blocking mode from the
                 // listener; a blocking socket is needed for symmetric copying.
                 let _ = stream.set_nonblocking(false);
-                spawn_connection(stream, &routes, &accepted);
+                spawn_connection(stream, &routes, &accepted, &health);
             }
-            Err(error) if error.kind() == ErrorKind::WouldBlock => {
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
                 thread::sleep(Duration::from_millis(20));
             }
             // A signal can interrupt accept; never give up the listening socket
             // for a transient error.
-            Err(error) if error.kind() == ErrorKind::Interrupted => {}
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
             Err(error) => {
                 debug(&format!("accept failed: {error}"));
                 failures += 1;
@@ -124,16 +184,22 @@ fn serve(
     }
 }
 
-fn spawn_connection(stream: TcpStream, routes: &Arc<RwLock<Pins>>, accepted: &Arc<AtomicU64>) {
+fn spawn_connection(
+    stream: TcpStream,
+    routes: &Arc<RwLock<Pins>>,
+    accepted: &Arc<AtomicU64>,
+    health: &Arc<Health>,
+) {
     let routes = Arc::clone(routes);
     let accepted = Arc::clone(accepted);
+    let health = Arc::clone(health);
     thread::spawn(move || {
         accepted.fetch_add(1, Ordering::Relaxed);
         let snapshot = routes
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone();
-        let _ = handle(stream, &snapshot);
+        let _ = tunnel::handle(stream, &snapshot, &health);
     });
 }
 
@@ -161,170 +227,20 @@ fn allowed_peer(address: IpAddr) -> bool {
     }
 }
 
-fn error(message: &str) -> Error {
-    Error::other(message)
-}
-
 fn debug_enabled() -> bool {
     std::env::var("CHAI_DEBUG").is_ok_and(|value| value == "1")
 }
 
-fn debug(message: &str) {
+/// Prints a connection trace when `CHAI_DEBUG=1` is set.
+pub(crate) fn debug(message: &str) {
     if debug_enabled() {
         eprintln!("[chai-proxy] {message}");
     }
 }
 
-fn find_headers_end(buffer: &[u8]) -> Option<usize> {
-    buffer
-        .windows(4)
-        .position(|window| {
-            window[0] == b'\r' && window[1] == b'\n' && window[2] == b'\r' && window[3] == b'\n'
-        })
-        .map(|index| index + 4)
-}
-
-fn split_host_port(target: &str) -> Option<(String, u16)> {
-    let (host, port) = target.rsplit_once(':')?;
-    let host = host.trim_matches(|character| character == '[' || character == ']');
-    let port = port.parse::<u16>().ok()?;
-    Some((host.to_ascii_lowercase(), port))
-}
-
-fn dial_address(address: &str, port: u16) -> std::io::Result<TcpStream> {
-    let socket = if let Ok(parsed) = address.parse::<IpAddr>() {
-        SocketAddr::new(parsed, port)
-    } else {
-        format!("{address}:{port}")
-            .to_socket_addrs()?
-            .next()
-            .ok_or_else(|| error("relay address did not resolve"))?
-    };
-    TcpStream::connect_timeout(&socket, Duration::from_secs(10))
-}
-
-fn dial_direct(host: &str, port: u16) -> std::io::Result<TcpStream> {
-    let mut last = error("no addresses");
-    for socket in (host, port).to_socket_addrs()? {
-        match TcpStream::connect_timeout(&socket, Duration::from_secs(10)) {
-            Ok(stream) => return Ok(stream),
-            Err(failure) => last = failure,
-        }
-    }
-    Err(last)
-}
-
-fn connect_upstream(host: &str, port: u16, routes: &Pins) -> std::io::Result<TcpStream> {
-    let relays = routes.get(host).cloned().unwrap_or_default();
-    debug(&format!(
-        "CONNECT {host}:{port} -> {}",
-        if relays.is_empty() {
-            "direct".to_owned()
-        } else {
-            relays.join(",")
-        }
-    ));
-    if relays.is_empty() {
-        return dial_direct(host, port);
-    }
-    let mut last = error("no healthy relay");
-    for relay in &relays {
-        match dial_address(relay, port) {
-            Ok(stream) => return Ok(stream),
-            Err(failure) => {
-                debug(&format!("relay {relay} failed: {failure}"));
-                last = failure;
-            }
-        }
-    }
-    Err(last)
-}
-
-fn handle(mut client: TcpStream, routes: &Pins) -> std::io::Result<()> {
-    client.set_read_timeout(Some(Duration::from_secs(20)))?;
-    let mut buffer = Vec::new();
-    let mut chunk = [0u8; 4096];
-    let end = loop {
-        let read = client.read(&mut chunk)?;
-        if read == 0 {
-            return Ok(());
-        }
-        buffer.extend_from_slice(&chunk[..read]);
-        if let Some(position) = find_headers_end(&buffer) {
-            break position;
-        }
-        if buffer.len() > 32_768 {
-            return Ok(());
-        }
-    };
-
-    let head = String::from_utf8_lossy(&buffer[..end]).to_string();
-    let leftover = buffer[end..].to_vec();
-    let first = head.lines().next().unwrap_or("");
-    let mut request = first.split_whitespace();
-    let method = request.next().unwrap_or("");
-    let target = request.next().unwrap_or("");
-
-    if !method.eq_ignore_ascii_case("CONNECT") {
-        let _ = client.write_all(b"HTTP/1.1 405 Method Not Allowed\r\n\r\n");
-        return Ok(());
-    }
-    let Some((host, port)) = split_host_port(target) else {
-        let _ = client.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n");
-        return Ok(());
-    };
-
-    let Ok(upstream) = connect_upstream(&host, port, routes) else {
-        let _ = client.write_all(b"HTTP/1.1 502 Bad Gateway\r\n\r\n");
-        return Ok(());
-    };
-    let mut upstream = upstream;
-    let _ = upstream.set_nonblocking(false);
-
-    client.set_read_timeout(None)?;
-    client.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")?;
-    if !leftover.is_empty() {
-        upstream.write_all(&leftover)?;
-    }
-
-    let mut client_to_upstream = client.try_clone()?;
-    let mut upstream_to_relay = upstream.try_clone()?;
-    let forward = thread::spawn(move || {
-        let result = std::io::copy(&mut client_to_upstream, &mut upstream_to_relay);
-        debug(&format!("client->upstream finished: {result:?}"));
-        let _ = upstream_to_relay.shutdown(Shutdown::Both);
-    });
-    let backward = std::io::copy(&mut upstream, &mut client);
-    debug(&format!("upstream->client finished: {backward:?}"));
-    let _ = client.shutdown(Shutdown::Both);
-    let _ = forward.join();
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn finds_header_boundary() {
-        let raw = b"CONNECT x:443 HTTP/1.1\r\nHost: x\r\n\r\nrest";
-        let end = find_headers_end(raw).unwrap();
-        assert_eq!(&raw[end..], b"rest");
-        assert_eq!(&raw[..end - 4], b"CONNECT x:443 HTTP/1.1\r\nHost: x");
-    }
-
-    #[test]
-    fn parses_host_and_port() {
-        assert_eq!(
-            split_host_port("example.com:443"),
-            Some(("example.com".to_owned(), 443))
-        );
-        assert_eq!(
-            split_host_port("[::1]:8443"),
-            Some(("::1".to_owned(), 8443))
-        );
-        assert_eq!(split_host_port("nope"), None);
-    }
 
     #[test]
     fn binds_a_loopback_port() {
@@ -344,5 +260,20 @@ mod tests {
         assert_eq!(table.get("example.com").map(Vec::len), Some(1));
         drop(table);
         proxy.stop();
+    }
+
+    #[test]
+    fn failed_relays_sink_and_recover() {
+        let health = Health::default();
+        let addresses = vec!["1.1.1.1".to_owned(), "2.2.2.2".to_owned()];
+        assert_eq!(health.order(addresses.clone()), addresses);
+        health.failed("1.1.1.1");
+        assert_eq!(
+            health.order(addresses.clone()),
+            vec!["2.2.2.2".to_owned(), "1.1.1.1".to_owned()]
+        );
+        assert_eq!(health.epoch(), 1);
+        health.recovered("1.1.1.1");
+        assert_eq!(health.order(addresses), vec!["1.1.1.1", "2.2.2.2"]);
     }
 }

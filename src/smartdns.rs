@@ -122,6 +122,27 @@ pub(crate) fn resolve(config: &Config, timeout: u64) -> BTreeMap<String, Vec<Ipv
     result
 }
 
+/// The verified provider relay that serves `host`, when Smart DNS found one.
+///
+/// Only groups that name `host` are asked. [`resolve`] caches the answer for
+/// half an hour, so a healthy plan turns this into a cache read; the network
+/// work happens only when the providers have to be asked again.
+pub(crate) fn relay_for(config: &Config, host: &str, timeout: u64) -> Option<Ipv4Addr> {
+    if !config.smart_dns {
+        return None;
+    }
+    let group = crate::web::GROUPS.iter().find(|group| {
+        group.anchor.eq_ignore_ascii_case(host)
+            || group
+                .domains
+                .iter()
+                .any(|domain| domain.eq_ignore_ascii_case(host))
+    })?;
+    resolve(config, timeout)
+        .get(group.name)
+        .and_then(|addresses| addresses.first().copied())
+}
+
 /// Group name and the host used to validate a provider for it.
 fn anchors() -> Vec<(&'static str, &'static str)> {
     crate::web::GROUPS
@@ -414,5 +435,16 @@ mod tests {
         assert_eq!(providers(&config), vec!["1.1.1.1".to_owned()]);
         config.smart_dns_providers.clear();
         assert_eq!(providers(&config).len(), PROVIDERS.len());
+    }
+
+    #[test]
+    fn relay_lookup_skips_unknown_hosts_and_disabled_smart_dns() {
+        let mut config = Config {
+            smart_dns: false,
+            ..Config::default()
+        };
+        assert!(relay_for(&config, "daily-cloudcode-pa.googleapis.com", 1).is_none());
+        config.smart_dns = true;
+        assert!(relay_for(&config, "example.com", 1).is_none());
     }
 }

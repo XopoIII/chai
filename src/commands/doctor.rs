@@ -164,6 +164,17 @@ fn local_dns_check(config: &Config) -> Option<Check> {
 }
 
 fn relay_checks(style: &Style, config: &Config, host: &str) -> Vec<Check> {
+    if config.relays.is_empty() {
+        return vec![Check {
+            name: "relay".to_owned(),
+            ok: config.smart_dns,
+            detail: if config.smart_dns {
+                "none configured; Smart DNS supplies a provider relay".to_owned()
+            } else {
+                "none configured and smart_dns is off; set `relay =`".to_owned()
+            },
+        }];
+    }
     let mut relays = crate::ui::spin(style, "probing relays", || {
         probe_all(&config.relays, host, config.timeout)
     });

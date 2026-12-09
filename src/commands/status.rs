@@ -220,7 +220,9 @@ fn next_action(state: service::Status) -> Option<&'static str> {
 /// Explains how many relays the service can use and how to add a fallback.
 fn relay_row(config: &Config) -> (char, &'static str, String) {
     let relays = crate::relaylist::merged(config);
-    let detail = if relays.len() > 1 {
+    let detail = if relays.is_empty() {
+        "smart dns discovers a relay; add `relay =` to pin your own".to_owned()
+    } else if relays.len() > 1 {
         format!(
             "{} relays · failover by latency · {}",
             relays.len(),

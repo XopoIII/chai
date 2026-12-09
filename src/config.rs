@@ -29,7 +29,7 @@ pub(crate) struct Config {
 impl Default for Config {
     fn default() -> Self {
         Config {
-            relays: vec!["45.131.64.204".to_owned()],
+            relays: Vec::new(),
             hosts: vec![
                 "daily-cloudcode-pa.googleapis.com".to_owned(),
                 "aicode.googleapis.com".to_owned(),
@@ -346,9 +346,10 @@ pub(crate) fn write_template(path: &std::path::Path) -> std::io::Result<()> {
 
 const TEMPLATE: &str = "# chai configuration\n\
 #\n\
-# relay - address(es) of an SNI-compatible relay for Antigravity hosts.\n\
-# Several addresses may be comma-separated; the fastest healthy one wins.\n\
-relay = 45.131.64.204\n\
+# relay - optional address(es) of an SNI-compatible relay for Antigravity hosts.\n\
+# A Smart DNS provider relay is used first when one is verified for the name;\n\
+# these addresses stay as the fallback. Several may be comma-separated.\n\
+# relay = 45.131.64.204\n\
 #\n\
 # hosts - domains routed through the relay. Everything else goes direct.\n\
 hosts = daily-cloudcode-pa.googleapis.com, aicode.googleapis.com, generativelanguage.googleapis.com\n\
@@ -388,7 +389,7 @@ mod tests {
     #[test]
     fn keeps_defaults_when_empty() {
         let config = Config::parse("# empty\n");
-        assert_eq!(config.relays, vec!["45.131.64.204".to_owned()]);
+        assert_eq!(config.relays.len(), 0);
         assert_eq!(
             config.hosts,
             vec![

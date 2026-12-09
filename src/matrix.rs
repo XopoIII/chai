@@ -80,9 +80,18 @@ impl Row {
 /// `chai check --matrix`: the full grid over every browser domain.
 pub(crate) fn run(style: &Style, config: &Config) -> ExitCode {
     style.banner("protocol matrix");
-    let relays = relay_addresses(config);
+    let mut relays = relay_addresses(config);
+    let mut smart = false;
     if relays.is_empty() {
-        style.err("relay", "no usable IPv4 relay address in the config");
+        relays = provider_relays(config);
+        smart = !relays.is_empty();
+    }
+    if relays.is_empty() {
+        style.err(
+            "relay",
+            "no relay configured and no provider relay answered",
+        );
+        style.hint("set `relay =` in the config or run `chai web --dry-run`");
         return ExitCode::from(1);
     }
     let mut domains: Vec<&str> = Vec::new();
@@ -109,11 +118,11 @@ pub(crate) fn run(style: &Style, config: &Config) -> ExitCode {
             targets.push(Target {
                 domain,
                 relay: *relay,
-                smart: false,
+                smart,
             });
         }
     }
-    if config.smart_dns {
+    if config.smart_dns && !smart {
         style.info(
             "smart dns",
             "Google groups may use provider relays; this grid probes the configured relays only",
@@ -147,36 +156,40 @@ pub(crate) fn assess(style: &Style, config: &Config) {
         style.warn("matrix", "curl is missing; relay checks are unavailable");
         return;
     }
-    let relays = relay_addresses(config);
-    if relays.is_empty() {
-        style.warn("matrix", "no usable IPv4 relay address in the config");
-        return;
-    }
     let timeout = MATRIX_TIMEOUT.min(config.timeout);
-    style.section("CHECKING THE NETWORK");
-    let rows = ui::spin(style, "probing protocols", || {
-        let smart = crate::smartdns::resolve(config, timeout);
-        measure(&assess_targets(&smart, &relays), timeout)
-    });
-    let failed: Vec<&Row> = rows
-        .iter()
-        .filter(|row| row.verdict() != Verdict::Ok)
-        .collect();
-    for row in &failed {
-        show_row(style, row);
-    }
-    if failed.is_empty() {
-        style.ok(
-            "protocols",
-            &format!(
-                "{} measured surfaces answered on the planned path",
-                rows.len()
-            ),
+    let smart = crate::smartdns::resolve(config, timeout);
+    let targets = assess_targets(&smart, &relay_addresses(config));
+    let rows = if targets.is_empty() {
+        style.warn(
+            "matrix",
+            "no relay configured and no provider relay answered; checking the plan only",
         );
+        Vec::new()
     } else {
-        note(style, &rows);
+        style.section("CHECKING THE NETWORK");
+        ui::spin(style, "probing protocols", || measure(&targets, timeout))
+    };
+    if !rows.is_empty() {
+        let failed: Vec<&Row> = rows
+            .iter()
+            .filter(|row| row.verdict() != Verdict::Ok)
+            .collect();
+        for row in &failed {
+            show_row(style, row);
+        }
+        if failed.is_empty() {
+            style.ok(
+                "protocols",
+                &format!(
+                    "{} measured surfaces answered on the planned path",
+                    rows.len()
+                ),
+            );
+        } else {
+            note(style, &rows);
+        }
+        ranking(style, &rows);
     }
-    ranking(style, &rows);
 
     let relays = crate::relaylist::merged(config);
     let plan = ui::spin(style, "checking browser surfaces", || {
@@ -185,9 +198,23 @@ pub(crate) fn assess(style: &Style, config: &Config) {
     println!();
     plan::panel(style, "what works", &plan);
     report(style, &plan);
-    if let Some(path) = save(&rows) {
+    if !rows.is_empty()
+        && let Some(path) = save(&rows)
+    {
         style.info("matrix", &path.display().to_string());
     }
+}
+
+/// Verified provider relays, for a grid without a configured address.
+fn provider_relays(config: &Config) -> Vec<Ipv4Addr> {
+    let mut addresses: Vec<Ipv4Addr> =
+        crate::smartdns::resolve(config, MATRIX_TIMEOUT.min(config.timeout))
+            .into_values()
+            .flatten()
+            .collect();
+    addresses.sort();
+    addresses.dedup();
+    addresses
 }
 
 fn relay_addresses(config: &Config) -> Vec<Ipv4Addr> {

@@ -130,9 +130,12 @@ agy / browser
   and answers directly, without the relay.
 - With several relays configured, every healthy one is written into the DNS answer. A
   browser can fail over to the next address in a minute without waiting for a restart.
-- The browser plan and the relay table are rebuilt every five minutes without dropping the
-  proxy socket or the DNS relay. A plan that finds nothing is discarded, so a working setup
-  is never replaced by an empty one.
+- A relay that accepts TCP and then stays silent after the TLS hello is dropped for that
+  connection, and the same hello is replayed on the next candidate. A relay that fails
+  sinks behind the healthy ones, so the next connection starts with the working address.
+- The browser plan and the relay table are rebuilt every five minutes, and sooner when live
+  connections report failures, without dropping the proxy socket or the DNS relay. A plan
+  that finds nothing is discarded, so a working setup is never replaced by an empty one.
 - A relay that answers and then stalls mid-transfer is reported as throttling, not as a
   missing relay; `chai doctor` and `chai check --matrix` show the bytes received.
 - A region-blocked API is routed like a page when the relay serves it: the Copilot chat API
@@ -144,7 +147,7 @@ agy / browser
 `~/.config/chai/config.conf`:
 
 ```ini
-relay = 45.131.64.204
+# relay = 1.2.3.4
 hosts = daily-cloudcode-pa.googleapis.com, aicode.googleapis.com, generativelanguage.googleapis.com
 cloud_code_url = https://daily-cloudcode-pa.googleapis.com
 timeout = 12
@@ -156,27 +159,22 @@ smart_dns = yes
 # smart_dns_providers = 193.233.112.88, 153.80.200.170
 ```
 
-`chai install` copies this file to the system location the service reads. Several relays may
-be comma-separated:
-
-```ini
-relay = 45.131.64.204, 203.0.113.10
-```
-
-The fastest healthy relay wins for the CLI proxy, which already retries the whole list when
-a connection fails. For browsers every healthy relay is written into the DNS answer, so one
-blocked address does not take the page down. `relay_list` can add addresses from an HTTPS
-URL or a local file; every entry must be a public IPv4 address and the last good list is
-kept when a download fails.
+No relay address is baked in. With `smart_dns = yes` a verified provider relay serves the
+Google names, and the `relay` line is optional: add it to pin your own address, and use
+several comma-separated. The provider relay goes first for the name it was verified for;
+the configured addresses follow as the fallback. For browsers every healthy address is
+written into the DNS answer, so one blocked address does not take the page down. `relay_list`
+can add addresses from an HTTPS URL or a local file; every entry must be a public IPv4
+address and the last good list is kept when a download fails.
 
 With `smart_dns = yes` chai also asks public Smart DNS providers for their relay
 addresses. Every answer is compared with independent resolvers and checked with a real TLS
-request, so a direct Google address or a dead provider is ignored; when nothing works the
-configured relay stays. Providers are third-party, so their addresses and availability
-change over time; `smart_dns_providers` overrides the built-in list. The Google sign-in
-domain (`accounts.google.com`) is routed together with Gemini: Google ties the signed-in
-session to the region it sees there, so leaving it direct can still say "not supported in
-your country" while Gemini itself is proxied.
+request, so a direct Google address or a dead provider is ignored; when no provider relay
+verifies, the configured addresses are used. Providers are third-party, so their addresses
+and availability change over time; `smart_dns_providers` overrides the built-in list. The
+Google sign-in domain (`accounts.google.com`) is routed together with Gemini: Google ties
+the signed-in session to the region it sees there, so leaving it direct can still say "not
+supported in your country" while Gemini itself is proxied.
 
 `direct_first` is off on purpose. Turning it on keeps a domain on the direct path when its
 front page loads, which is not the same as the app working: Gemini and ChatGPT can serve a

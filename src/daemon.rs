@@ -2,17 +2,16 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::process::ExitCode;
-use std::sync::Mutex;
 use std::thread::sleep;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::cli::Args;
 use crate::commands::update;
 use crate::config::Config;
 use crate::dns::{self, DnsRelay};
-use crate::egress;
 use crate::planner::{Planning, plan_slot, settle_plan};
 use crate::proxy::{Pins, Proxy};
+use crate::route;
 use crate::service;
 use crate::signals;
 use crate::ui::Style;
@@ -20,6 +19,8 @@ use crate::web as browser;
 
 const TICK: Duration = Duration::from_secs(1);
 const REFRESH_TICKS: u32 = 300;
+/// Shortest gap between two failure-driven rebuilds.
+const SWITCH_PAUSE: Duration = Duration::from_secs(30);
 
 /// Long-running mode started by the platform service manager.
 pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
@@ -36,6 +37,9 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
         Some(relay) => vec![relay.clone()],
         None => crate::relaylist::merged(&config),
     };
+    // An explicit --relay is a deliberate choice; only the default path may
+    // fall back to a Smart DNS provider.
+    let allow_smart = args.relay.is_none();
     let dns_port = args.port.unwrap_or(53);
     let mut proxy: Option<Proxy> = None;
     let mut resolver: Option<DnsRelay> = None;
@@ -44,13 +48,25 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     let mut announced: Option<String> = None;
     let mut routes = String::new();
     let mut ticks: u32 = 0;
+    let mut failures = 0;
+    let mut switched: Option<Instant> = None;
 
     loop {
         if signals::stopped() {
             break;
         }
         ensure_alive(style, &mut proxy, &mut resolver);
-        maintain_proxy(style, &config, &relays, &mut proxy, &mut routes, ticks);
+        let switch = switch_due(proxy.as_ref(), &mut failures, &mut switched);
+        maintain_proxy(
+            style,
+            &config,
+            &relays,
+            allow_smart,
+            switch,
+            &mut proxy,
+            &mut routes,
+            ticks,
+        );
         planning = settle_plan(
             style,
             &config,
@@ -60,7 +76,15 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
             &mut applied,
         );
         if planning.is_none() {
-            planning = schedule_plan(style, &config, dns_port, &relays, resolver.as_ref(), ticks);
+            planning = schedule_plan(
+                style,
+                &config,
+                dns_port,
+                &relays,
+                resolver.as_ref(),
+                ticks,
+                switch,
+            );
         }
 
         if ticks.is_multiple_of(600) {
@@ -88,16 +112,22 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
 }
 
 /// Keeps the CLI proxy running and refreshes its relay order.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the service loop passes its state explicitly instead of sharing it"
+)]
 fn maintain_proxy(
     style: &Style,
     config: &Config,
     relays: &[String],
+    allow_smart: bool,
+    switch: bool,
     proxy: &mut Option<Proxy>,
     routes: &mut String,
     ticks: u32,
 ) {
     if proxy.is_none() {
-        match healthy_pins(config, relays) {
+        match healthy_pins(config, relays, allow_smart) {
             Some((pins, summary)) => {
                 if let Some(started) = start_proxy(style, config, pins, &summary) {
                     *routes = summary;
@@ -107,9 +137,9 @@ fn maintain_proxy(
             None => style.warn("relay", "no relay passed the check; retrying"),
         }
     }
-    if ticks.is_multiple_of(REFRESH_TICKS)
+    if (switch || ticks.is_multiple_of(REFRESH_TICKS))
         && let Some(active) = proxy
-        && let Some((pins, summary)) = healthy_pins(config, relays)
+        && let Some((pins, summary)) = healthy_pins(config, relays, allow_smart)
     {
         active.set_pins(pins);
         if summary != *routes {
@@ -117,6 +147,27 @@ fn maintain_proxy(
             *routes = summary;
         }
     }
+}
+
+/// True when live connections saw a failure worth acting on.
+///
+/// A relay that accepts TCP and then stays silent only shows up in the tunnel,
+/// so the service rebuilds the routing table when real traffic reports one,
+/// instead of waiting for the five-minute check.
+fn switch_due(proxy: Option<&Proxy>, failures: &mut u64, switched: &mut Option<Instant>) -> bool {
+    let Some(active) = proxy else {
+        return false;
+    };
+    let seen = active.failures();
+    if seen <= *failures {
+        return false;
+    }
+    *failures = seen;
+    let pause = switched.is_none_or(|at| at.elapsed() >= SWITCH_PAUSE);
+    if pause {
+        *switched = Some(Instant::now());
+    }
+    pause
 }
 
 /// Starts a routing check when one is due and the port is free.
@@ -127,8 +178,9 @@ fn schedule_plan(
     relays: &[String],
     resolver: Option<&DnsRelay>,
     ticks: u32,
+    switch: bool,
 ) -> Option<Planning> {
-    if !browser::supported() || !plan_slot(resolver, ticks) {
+    if !browser::supported() || !(switch || plan_slot(resolver, ticks)) {
         return None;
     }
     if resolver.is_none() && !dns::available(port) {
@@ -145,44 +197,23 @@ fn schedule_plan(
     ))
 }
 
-/// Probes the relays at the same time and builds the routing table for the CLI.
-fn healthy_pins(config: &Config, relays: &[String]) -> Option<(Pins, String)> {
+/// Builds the CLI routing table: a provider relay first, then the configured ones.
+fn healthy_pins(config: &Config, relays: &[String], allow_smart: bool) -> Option<(Pins, String)> {
     let host = config
         .hosts
         .first()
         .cloned()
         .unwrap_or_else(|| "daily-cloudcode-pa.googleapis.com".to_owned());
-    let found = Mutex::new(Vec::new());
-    std::thread::scope(|scope| {
-        for relay in relays {
-            let found = &found;
-            let host = &host;
-            scope.spawn(move || {
-                let probe = egress::probe(relay, host, config.timeout);
-                if probe.ok {
-                    push(found, probe);
-                }
-            });
-        }
-    });
-    let mut healthy = found.into_inner().unwrap_or_default();
-    if healthy.is_empty() {
+    let route = route::candidates(config, &host, relays, allow_smart);
+    let ordered = route.addresses();
+    if ordered.is_empty() {
         return None;
     }
-    healthy.sort_by_key(|probe| probe.latency_ms);
-    let ordered: Vec<String> = healthy.into_iter().map(|probe| probe.ip).collect();
     let mut pins = BTreeMap::new();
     for name in &config.hosts {
         pins.insert(name.to_ascii_lowercase(), ordered.clone());
     }
     Some((pins, ordered.join(", ")))
-}
-
-/// Stores one healthy probe, ignoring a poisoned lock.
-fn push(found: &Mutex<Vec<egress::RelayCheck>>, probe: egress::RelayCheck) {
-    if let Ok(mut all) = found.lock() {
-        all.push(probe);
-    }
 }
 
 /// Drops sockets whose worker thread died so the loop recreates them.
@@ -264,5 +295,29 @@ fn rotate_log() {
         && let Ok(file) = std::fs::OpenOptions::new().write(true).open(&path)
     {
         let _ = file.set_len(0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_connection_asks_for_one_switch_per_pause() {
+        let proxy = Proxy::start(Pins::new()).unwrap();
+        let mut failures = 0;
+        let mut switched = None;
+        assert!(!switch_due(Some(&proxy), &mut failures, &mut switched));
+        proxy.record_failure("45.131.64.204");
+        assert!(switch_due(Some(&proxy), &mut failures, &mut switched));
+        proxy.record_failure("45.131.64.204");
+        assert!(!switch_due(Some(&proxy), &mut failures, &mut switched));
+    }
+
+    #[test]
+    fn without_a_proxy_there_is_nothing_to_switch() {
+        let mut failures = 0;
+        let mut switched = None;
+        assert!(!switch_due(None, &mut failures, &mut switched));
     }
 }

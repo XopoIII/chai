@@ -397,6 +397,11 @@ fn unit_text(binary: &Path) -> String {
   </dict>
   <key>RunAtLoad</key>
   <true/>
+  <key>SoftResourceLimits</key>
+  <dict>
+    <key>NumberOfFiles</key>
+    <integer>8192</integer>
+  </dict>
   <key>KeepAlive</key>
   <dict>
     <key>SuccessfulExit</key>
@@ -430,6 +435,7 @@ Environment=CHAI_SYSTEM=1
 ExecStart={} service run --system
 Restart=on-failure
 RestartSec=5
+LimitNOFILE=8192
 
 [Install]
 WantedBy=multi-user.target
