@@ -111,7 +111,9 @@ fn unit_path() -> PathBuf {
 pub(crate) fn is_installed() -> bool {
     #[cfg(windows)]
     {
-        exec("schtasks", &["/Query", "/TN", "chai"])
+        // The task runs as SYSTEM, so a normal user is denied `schtasks /Query`;
+        // the unit file that `chai install` writes is world-readable.
+        unit_path().exists() || exec("schtasks", &["/Query", "/TN", "chai"])
     }
     #[cfg(not(windows))]
     {
@@ -131,14 +133,25 @@ pub(crate) fn is_active() -> bool {
     }
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
-        let Ok(output) = Command::new("schtasks")
-            .args(["/Query", "/TN", "chai", "/FO", "LIST", "/V"])
-            .output()
-        else {
-            return false;
-        };
-        String::from_utf8_lossy(&output.stdout).contains("Running")
+        // The task state is localized and needs administrator rights, so ask the
+        // proxy socket instead: it only listens while the daemon serves.
+        is_installed() && proxy_listening(system_proxy_port())
     }
+}
+
+/// The port the installed service reads from the system config.
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn system_proxy_port() -> u16 {
+    std::fs::read_to_string(crate::config::system_config_path()).map_or_else(
+        |_| crate::config::Config::load().proxy_port,
+        |text| crate::config::Config::parse(&text).proxy_port,
+    )
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn proxy_listening(port: u16) -> bool {
+    let address = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    std::net::TcpStream::connect_timeout(&address, Duration::from_millis(300)).is_ok()
 }
 
 /// Reads the current state without changing anything.

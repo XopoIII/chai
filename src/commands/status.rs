@@ -83,7 +83,10 @@ pub(crate) fn show(style: &Style) -> service::Status {
         rows.push((
             '!',
             "config",
-            "system copy differs · edit /usr/local/etc/chai/config.conf".to_owned(),
+            format!(
+                "system copy differs · edit {}",
+                crate::config::system_config_path().display()
+            ),
         ));
     }
 
