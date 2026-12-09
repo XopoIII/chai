@@ -38,6 +38,9 @@ const GEMINI: &[&str] = &[
     "jules.google.com",
     "aisandbox-pa.googleapis.com",
     "deepmind.google",
+    "deepmind.com",
+    "gemini.gstatic.com",
+    "cloudcode-pa.googleapis.com",
     "aiplatform.googleapis.com",
     "s-aiplatform.googleapis.com",
 ];
