@@ -191,7 +191,7 @@ fn apply(style: &Style, version: &str, target: &Path) -> Result<(), String> {
 
     let binary = find_binary(&directory, asset)
         .ok_or_else(|| "the archive does not contain the chai binary".to_owned())?;
-    replace(&binary, target)?;
+    crate::replace::replace(&binary, target)?;
     let _ = std::fs::remove_dir_all(&directory);
     style.info("version", &format!("now v{version}"));
     Ok(())
@@ -265,32 +265,6 @@ fn find_binary(directory: &Path, asset: &str) -> Option<PathBuf> {
     [nested.join(name), directory.join(name)]
         .into_iter()
         .find(|candidate| candidate.is_file())
-}
-
-fn replace(source: &Path, target: &Path) -> Result<(), String> {
-    if let Some(parent) = target.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|error| format!("cannot create {}: {error}", parent.display()))?;
-    }
-    let temporary = target.with_extension("new");
-    std::fs::copy(source, &temporary)
-        .map_err(|error| format!("cannot write {}: {error}", temporary.display()))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&temporary, std::fs::Permissions::from_mode(0o755));
-    }
-    if std::fs::rename(&temporary, target).is_ok() {
-        return Ok(());
-    }
-    // Windows cannot overwrite a running executable; move it aside first and
-    // let the service delete the old file on its next start.
-    let old = target.with_extension("old");
-    let _ = std::fs::remove_file(&old);
-    std::fs::rename(target, &old)
-        .map_err(|error| format!("cannot move {} aside: {error}", target.display()))?;
-    std::fs::rename(&temporary, target)
-        .map_err(|error| format!("cannot replace {}: {error}", target.display()))
 }
 
 #[cfg(not(windows))]

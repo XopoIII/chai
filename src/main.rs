@@ -20,6 +20,7 @@ mod provider;
 mod proxy;
 #[cfg(windows)]
 mod registry;
+mod replace;
 mod resolver;
 mod service;
 mod sha256;

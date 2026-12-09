@@ -304,25 +304,13 @@ fn install_binary(target: &Path) -> Result<(), String> {
     if source == target {
         return Ok(());
     }
-    if let Some(parent) = target.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|error| format!("cannot create {}: {error}", parent.display()))?;
-    }
-    if service::is_active() {
+    // `is_active` parses a localized task state, so stop instead of asking:
+    // ending an inactive task is harmless, and the replacement retries until
+    // the running image is released.
+    if service::is_installed() {
         let _ = service::stop();
-        service::wait_until_inactive();
     }
-    let temporary = target.with_extension("new");
-    std::fs::copy(&source, &temporary)
-        .map_err(|error| format!("cannot copy to {}: {error}", temporary.display()))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&temporary, std::fs::Permissions::from_mode(0o755));
-    }
-    std::fs::rename(&temporary, target)
-        .map_err(|error| format!("cannot replace {}: {error}", target.display()))?;
-    Ok(())
+    crate::replace::replace(&source, target)
 }
 
 fn remove_system_files(style: &Style) {
