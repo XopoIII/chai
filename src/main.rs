@@ -10,6 +10,7 @@ mod commands;
 mod config;
 mod dns;
 mod egress;
+mod geo;
 mod journal;
 mod legacy;
 mod patch;

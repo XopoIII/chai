@@ -1,80 +1,48 @@
 # chai
 
-One command for Google Antigravity CLI (`agy`) and the AI websites, in a region-locked
-network. A menu, a background service and a session proxy. No VPN.
+**Free and open source.** A menu, a background service and a session proxy for Google
+Antigravity CLI (`agy`) and the AI websites in a region-locked network. No VPN, no patched
+binaries, no paid tiers.
 
-`chai install` puts a small system service in place: it starts at boot, keeps the loopback
-proxy alive, and on macOS also serves scoped DNS for Gemini, ChatGPT and Claude. Close the
-terminal and it keeps working. `chai` on its own opens a menu with status, updates and a
-full uninstall.
+> **Disclaimer.** chai is an independent research and interoperability project. It is not
+> affiliated with, endorsed by or supported by Google, OpenAI, Anthropic, Roblox or anyone
+> else. It does not modify application files, credentials or accounts, and it does not
+> bypass authentication or payment. Traffic is routed through a relay you configure; use it
+> at your own risk, in line with the terms of the services you use and the laws that apply
+> to you. Provided "as is", without warranty of any kind.
 
-macOS, Linux and Windows.
+## What it does
 
-## Why
+- `chai` opens a menu: status, run `agy`, updates, service, browser access, uninstall.
+- `chai install` adds a background service that starts at boot and keeps working after the
+  terminal is closed:
+  - loopback proxy on `127.0.0.1:8899` for `agy` and any other CLI;
+  - on macOS `/etc/resolver`, on Windows NRPT: Gemini, AI Studio, Antigravity, ChatGPT and
+    Claude open in a normal browser;
+  - a managed block in `~/.zshenv` so `agy` and other tools use the proxy automatically.
+- `chai uninstall` removes the service, the DNS rules, the shell block, the binary, the
+  configuration and the logs.
 
-Antigravity checks the client region and the server checks the IP. Existing tools either
-rewrite system DNS and leave a daemon behind with no way back, or patch the binary and
-break on the next update. chai does neither blindly: everything it installs is journaled,
-visible in the menu, and removed by one command.
+TLS is never terminated. The client performs its own handshake with the real hostname; chai
+only decides which TCP address to open, so certificates are not replaced.
 
-## How it works
+## Quick start
 
-```
-chai (menu)
-  1 run agy        session proxy, nothing installed
-  2 status         what works right now
-  3 updates        GitHub release, checksum, replace, restart
-  4 service        start/stop the background relay
-  5 install        launchd/systemd/schtasks + shell block
-  ...
-  9 uninstall      stop, restore resolver files, remove every file
-```
-
-The proxy is a loopback HTTP CONNECT proxy. TLS is never terminated: the client performs
-its own handshake with the real hostname and chai only picks the TCP address, so
-certificates are not replaced and the relay sees ciphertext.
-
-```
-daily-cloudcode-pa.googleapis.com -> relay
-aicode.googleapis.com             -> relay
-generativelanguage.googleapis.com -> relay
-every other host                  -> direct
-```
-
-The background service also writes per-domain DNS rules (macOS `/etc/resolver`, Windows
-NRPT) for the Gemini, Antigravity, ChatGPT and Claude domains, so the browser uses the
-relay too. Every domain
-is probed first: only the names the relay actually serves are routed, and the rest stay on
-the normal resolver. `AAAA` and `HTTPS` hints are suppressed for routed names, which keeps
-clients on the IPv4 relay instead of the blocked native address.
-
-## Moving off another bypass
-
-chai can be installed next to the tool you use today; nothing is overwritten. When you are
-ready, turn the old tool off with its own uninstaller. Port 53 becomes free, chai's DNS
-relay binds it within 30 seconds, and `chai doctor` stops reporting leftovers. The full
-sequence is in [`docs/service.md`](docs/service.md#replacing-another-bypass-tool).
-
-## Requirements
-
-- `agy` in `PATH` (Antigravity CLI).
-- `curl` in `PATH` (relay health checks and updates; present on macOS, most Linux systems
-  and Windows 10+).
-- Rust 1.100+ to build from source; no runtime dependency beyond the two above.
-
-## Install
-
-From a release:
+macOS and Linux:
 
 ```sh
 curl -fsSL https://github.com/XopoIII/chai/releases/latest/download/install.sh | sh
+chai install
 ```
 
 Windows (PowerShell):
 
 ```powershell
 irm https://github.com/XopoIII/chai/releases/latest/download/install.ps1 | iex
+chai install
 ```
+
+After that `chai` opens the menu, and `agy` works in any new terminal.
 
 From source:
 
@@ -85,48 +53,45 @@ cargo build --release --locked
 ./target/release/chai --version
 ```
 
-## Usage
+## Commands
 
-```sh
-chai                      # the menu
-chai install              # background service, starts at boot (asks for sudo)
-chai uninstall            # full removal: service, resolver rules, shell block, files
-chai status               # one panel: service, proxy, browser, agy, relay
-chai support              # chai-support.txt for a bug report (no secrets)
-chai update [--check]     # check GitHub and install the newest release
-chai service status       # launchd/systemd/schtasks state
-chai service start        # start without rewriting the unit
-chai service stop
-chai service restart
-chai run -- -p "hello"    # agy through a session proxy, nothing installed
-chai exec claude          # any command through the same proxy
-chai exec codex --help
-chai -- --model gemini-4-neon-low
-chai doctor               # read-only diagnostics
-chai doctor --json
-chai check                # run agy models through the proxy, end to end
-chai check --json
-chai web                  # browser access for one session; Ctrl-C restores it
-chai web --dry-run        # validate relays and DNS without changing anything
-chai revert               # restore files recorded in the journal
-chai patch                # inspect the agy binary, its hash and backups
-chai patch backup         # keep a copy before any manual patch
-chai patch restore --yes  # restore the newest backup after closing agy
-chai proxy                # run only the proxy (debugging)
+| Command | What it does |
+| --- | --- |
+| `chai` | menu: status, run `agy`, updates, service, browser, support, uninstall |
+| `chai install` | install the background service (asks for sudo) |
+| `chai uninstall` | remove the service and every file it wrote |
+| `chai status` | one panel: service, proxy socket, browser rules, `agy`, relay |
+| `chai service start\|stop\|restart` | control the installed service |
+| `chai run -- <agy args>` | run `agy` through a session proxy, nothing installed |
+| `chai exec <cmd>` | run any command through the same proxy (`claude`, `codex`, ...) |
+| `chai check` | live end-to-end test: `agy models` through the proxy |
+| `chai doctor` | read-only diagnostics, including foreign tools |
+| `chai update [--check]` | install or check the latest release (sha256 verified) |
+| `chai web [--dry-run]` | browser rules for one session; Ctrl-C restores them |
+| `chai revert` | restore files recorded in the journal |
+| `chai support` | write `chai-support.txt` for a bug report (no secrets) |
+| `chai patch status\|backup` | inspect or back up the `agy` binary |
+
+## How it works
+
+```
+agy / browser
+  -> loopback CONNECT proxy for the agent endpoints
+  -> scoped DNS for the web surfaces, answered from the same relay
+  -> relay (SNI passthrough), TLS end to end
 ```
 
-`chai exec` is the generic path: the child gets `HTTPS_PROXY`, `HTTP_PROXY`,
-`NO_PROXY` and `CLOUD_CODE_URL`, and pinned hosts go through the relay while everything
-else stays direct. Any CLI that honours the proxy variables works.
-
-The background service, its files and its logs are described in
-[`docs/service.md`](docs/service.md). Browser requirements and caveats are in
-[`docs/browser-web.md`](docs/browser-web.md). Common failures are covered in
-[`docs/troubleshooting.md`](docs/troubleshooting.md).
+- Only the configured hosts go through the relay; everything else goes direct.
+- Every browser domain is probed first: names the relay cannot serve stay on the normal
+  resolver. `AAAA` and `HTTPS` hints are suppressed for routed names so clients stay on
+  IPv4.
+- `rbxcdn.com` (Roblox thumbnails) needs an EDNS Client Subnet; chai resolves it with one
+  and answers directly, without the relay.
+- The relay table is rebuilt every five minutes without dropping the proxy socket.
 
 ## Configuration
 
-`~/.config/chai/config.conf` (Windows: `%APPDATA%\chai\config.conf`):
+`~/.config/chai/config.conf`:
 
 ```ini
 relay = 45.131.64.204
@@ -136,30 +101,25 @@ timeout = 12
 proxy_port = 8899
 ```
 
-Several relays may be comma-separated. The fastest healthy one is used first; if a relay
-dies mid-session, the proxy tries the next one. `chai install` copies this file to the
-system location the service reads.
+`chai install` copies this file to the system location the service reads. Several relays may
+be comma-separated; the fastest healthy one wins.
 
 ## Safety
 
-- `chai` and `chai run` change nothing on disk;
-- only `chai install` writes system files, and every change is journaled;
-- `chai uninstall` removes the service, the resolver rules, the shell block and the files;
-- `CLOUD_CODE_URL` in the shell is not rewritten, and the shell block only adds proxy
-  variables between its own markers;
-- resolver files that belong to another tool are never overwritten without `--force`;
-- passwords and tokens are never read or stored.
+- `chai` and `chai run` change nothing on disk. Only `chai install` writes system files.
+- Resolver files that belong to another tool are never overwritten without `--force`.
+- `chai uninstall` or menu item 9 removes everything; nothing is left behind.
+- Passwords and tokens are never read or stored.
 
-## Version policy
+## Documentation
 
-- Rust is the **latest stable**, pinned through `rust-toolchain.toml`.
-- Rust **edition 2024**.
-- **Zero external crates**: only the standard library, so there is nothing to age out.
-- If a Go tool is ever added, it targets the **latest Go release, currently 1.27.4**; see
-  `docs/tooling.md`.
-- CI builds and tests on Ubuntu, macOS and Windows.
+- [`docs/service.md`](docs/service.md) — the service, its files and how to replace another
+  bypass tool.
+- [`docs/browser-web.md`](docs/browser-web.md) — browser domains, DNS and caveats.
+- [`docs/troubleshooting.md`](docs/troubleshooting.md) — busy ports, broken pages, logs.
+- [`docs/tooling.md`](docs/tooling.md) — language and toolchain policy.
 
-## Development gates
+## Development
 
 The tree stays at zero warnings.
 
@@ -169,13 +129,11 @@ cargo clippy --all-targets --locked -- -D warnings
 cargo test --locked
 cargo deny check
 cargo machete
-sh scripts/check-file-size.sh
-sh scripts/check-english.sh
 ```
 
-Git hooks: `lefthook install`. AI assistant files and agent instructions are excluded from
-the repository; see `.gitignore.ai` and `scripts/install-ai-excludes.sh`.
+Rust latest stable, edition 2024, zero external crates. CI builds and tests on Ubuntu,
+macOS and Windows.
 
 ## License
 
-MIT. See `LICENSE`.
+MIT. See [`LICENSE`](LICENSE).

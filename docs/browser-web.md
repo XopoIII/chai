@@ -97,6 +97,17 @@ ignore when it does not use its own secure DNS.
 Applying needs root and is expected to refuse while the reference tool owns
 `/etc/resolver/gemini.google.com`; use `--force` to take over or remove the old rule first.
 
+## CDNs that need a client subnet
+
+Roblox serves thumbnails from `tr.rbxcdn.com`, a name that resolves only when the DNS
+query carries an EDNS Client Subnet: without one the authoritative server returns a CNAME
+to a name that itself has no address. chai resolves `rbxcdn.com` through a public resolver
+and the zone authority with a European subnet, follows the CNAME chain and answers with the
+final addresses. Nothing goes through the relay; only DNS is repaired, and if the chain
+fails the query falls back to the normal resolver.
+
+This is why `chai web --dry-run` also prints a `tr.rbxcdn.com` line.
+
 ## Browser caveats
 
 - Disable secure DNS in the browser, otherwise it bypasses the system resolver.

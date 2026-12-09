@@ -59,6 +59,9 @@ pub(crate) fn plan(relays: &[String], timeout: u64) -> Plan {
             }
         }
     }
+    for suffix in crate::geo::SUFFIXES {
+        domains.insert((*suffix).to_owned());
+    }
     Plan {
         statuses,
         rules,
@@ -290,6 +293,26 @@ fn dry_run(
                 );
                 failures += 1;
             }
+        }
+    }
+    for suffix in crate::geo::SUFFIXES {
+        let probe = format!("tr.{suffix}");
+        match dns::query(relay.port, &probe) {
+            Some(addresses) if !addresses.is_empty() => style.ok(
+                &format!("dns {probe}"),
+                &format!(
+                    "{} (ECS)",
+                    addresses
+                        .iter()
+                        .map(ToString::to_string)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+            ),
+            _ => style.warn(
+                &format!("dns {probe}"),
+                "no answer with a client subnet; images may not load",
+            ),
         }
     }
     relay.stop();

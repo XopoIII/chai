@@ -21,6 +21,9 @@ pub(crate) const TYPE_AAAA: u16 = 28;
 /// DNS record type HTTPS (SVCB); suppressed for routed names for the same reason.
 pub(crate) const TYPE_HTTPS: u16 = 65;
 
+/// DNS record type CNAME.
+pub(crate) const TYPE_CNAME: u16 = 5;
+
 /// A parsed DNS question.
 #[derive(Debug, Clone)]
 pub(crate) struct Question {
@@ -30,10 +33,25 @@ pub(crate) struct Question {
     pub(crate) end: usize,
 }
 
-fn read_name(packet: &[u8], mut offset: usize) -> Option<(String, usize)> {
+fn read_name(packet: &[u8], start: usize) -> Option<(String, usize)> {
     let mut labels = Vec::new();
+    let mut offset = start;
+    let mut end: Option<usize> = None;
+    let mut jumps = 0;
     loop {
         let length = usize::from(*packet.get(offset)?);
+        if length & 0xC0 == 0xC0 {
+            let low = usize::from(*packet.get(offset + 1)?);
+            if end.is_none() {
+                end = Some(offset + 2);
+            }
+            offset = ((length & 0x3F) << 8) | low;
+            jumps += 1;
+            if jumps > 8 {
+                return None;
+            }
+            continue;
+        }
         offset += 1;
         if length == 0 {
             break;
@@ -48,7 +66,58 @@ fn read_name(packet: &[u8], mut offset: usize) -> Option<(String, usize)> {
             return None;
         }
     }
-    Some((labels.join("."), offset))
+    Some((labels.join("."), end.unwrap_or(offset)))
+}
+
+/// One answer record of a DNS response.
+#[derive(Debug)]
+pub(crate) struct Record {
+    pub(crate) target: Option<String>,
+    pub(crate) address: Option<Ipv4Addr>,
+}
+
+/// Parses the answer section of a DNS response.
+pub(crate) fn parse_records(packet: &[u8]) -> Vec<Record> {
+    let mut records = Vec::new();
+    if packet.len() < 12 {
+        return records;
+    }
+    let questions = u16::from_be_bytes([packet[4], packet[5]]);
+    let answers = u16::from_be_bytes([packet[6], packet[7]]);
+    let mut offset = 12;
+    for _ in 0..questions {
+        let Some(next) = skip_name(packet, offset) else {
+            return records;
+        };
+        offset = next.saturating_add(4);
+    }
+    for _ in 0..answers {
+        let Some((_, next)) = read_name(packet, offset) else {
+            return records;
+        };
+        offset = next;
+        let Some(fixed) = packet.get(offset..offset + 10) else {
+            return records;
+        };
+        let kind = u16::from_be_bytes([fixed[0], fixed[1]]);
+        let length = usize::from(u16::from_be_bytes([fixed[8], fixed[9]]));
+        let data = offset + 10;
+        let target = if kind == TYPE_CNAME {
+            read_name(packet, data).map(|(value, _)| value)
+        } else {
+            None
+        };
+        let address = if kind == TYPE_A && length == 4 {
+            packet
+                .get(data..data + 4)
+                .map(|bytes| Ipv4Addr::new(bytes[0], bytes[1], bytes[2], bytes[3]))
+        } else {
+            None
+        };
+        records.push(Record { target, address });
+        offset = data.saturating_add(length);
+    }
+    records
 }
 
 fn skip_name(packet: &[u8], mut offset: usize) -> Option<usize> {
@@ -210,9 +279,9 @@ pub(crate) fn start(
             match socket.recv_from(&mut buffer) {
                 Ok((length, peer)) => {
                     let packet = &buffer[..length];
-                    let response = answer(&rules, packet);
-                    let answer = response.or_else(|| forward(upstream, packet));
-                    if let Some(answer) = answer {
+                    if let Some(answer) =
+                        respond(&rules, packet).or_else(|| forward(upstream, packet))
+                    {
                         let _ = socket.send_to(&answer, peer);
                     }
                 }
@@ -226,17 +295,28 @@ pub(crate) fn start(
     Ok(DnsRelay { port, running })
 }
 
-fn answer(rules: &BTreeMap<String, Vec<Ipv4Addr>>, packet: &[u8]) -> Option<Vec<u8>> {
+fn respond(rules: &BTreeMap<String, Vec<Ipv4Addr>>, packet: &[u8]) -> Option<Vec<u8>> {
     let question = parse_question(packet)?;
-    let addresses = lookup(rules, &question.name)?;
-    match question.qtype {
-        TYPE_A => build_response(packet, &question, &addresses, 60),
-        // NODATA: the name exists but has no record of this type. This keeps
-        // clients on the IPv4 relay and hides native AAAA and HTTPS hints.
-        TYPE_AAAA | TYPE_HTTPS => build_empty(packet, &question),
-        // Other record types are not used to reach a host; forward them.
-        _ => None,
+    if let Some(addresses) = lookup(rules, &question.name) {
+        return match question.qtype {
+            TYPE_A => build_response(packet, &question, &addresses, 60),
+            // NODATA: the name exists but has no record of this type. This keeps
+            // clients on the IPv4 relay and hides native AAAA and HTTPS hints.
+            TYPE_AAAA | TYPE_HTTPS => build_empty(packet, &question),
+            // Other record types are not used to reach a host; forward them.
+            _ => None,
+        };
     }
+    if crate::geo::matches(&question.name)
+        && let Some(addresses) = crate::geo::resolve(&question.name)
+    {
+        return match question.qtype {
+            TYPE_A => build_response(packet, &question, &addresses, 30),
+            TYPE_AAAA | TYPE_HTTPS => build_empty(packet, &question),
+            _ => None,
+        };
+    }
+    None
 }
 
 /// Builds a NOERROR response with no answer records.
@@ -354,7 +434,7 @@ mod tests {
         );
 
         let a = build_query_type(1, "gemini.google.com", TYPE_A);
-        let response = answer(&rules, &a).unwrap();
+        let response = respond(&rules, &a).unwrap();
         assert_eq!(
             parse_answers(&response),
             vec![Ipv4Addr::new(45, 131, 64, 204)]
@@ -362,7 +442,7 @@ mod tests {
 
         for qtype in [TYPE_AAAA, TYPE_HTTPS] {
             let query = build_query_type(2, "gemini.google.com", qtype);
-            let response = answer(&rules, &query).unwrap();
+            let response = respond(&rules, &query).unwrap();
             assert_eq!(parse_answers(&response), Vec::<Ipv4Addr>::new());
             assert_eq!(response[3] & 0x0F, 0, "rcode must be NOERROR");
         }
@@ -372,7 +452,7 @@ mod tests {
     fn other_names_are_forwarded() {
         let rules = BTreeMap::new();
         let query = build_query_type(3, "example.com", TYPE_A);
-        assert!(answer(&rules, &query).is_none());
+        assert!(respond(&rules, &query).is_none());
     }
 
     #[test]
