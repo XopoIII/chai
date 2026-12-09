@@ -27,7 +27,10 @@ project license, per <https://developercertificate.org/>.
 
 ## Language
 
-Everything in the repository is English. `scripts/check-english.sh` rejects anything else.
+Everything in the repository is English: code, comments, documentation and commit messages.
+`scripts/check-english.sh` rejects anything else. The only exception is a translated
+top-level README named `README.<lang>.md` (for example `README.ru.md`); keep it in sync with
+`README.md`.
 
 ## Scope
 

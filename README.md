@@ -1,5 +1,7 @@
 # chai
 
+English · [Russian](README.ru.md)
+
 **Free and open source.** A menu, a background service and a session proxy for Google
 Antigravity CLI (`agy`) and the AI websites in a region-locked network. No VPN, no patched
 binaries, no paid tiers.
@@ -77,7 +79,7 @@ cargo build --release --locked
 | `chai` | menu: status, run `agy`, updates, service, browser, support, uninstall |
 | `chai install` | install the background service (asks for sudo, or UAC on Windows) |
 | `chai uninstall` | remove the service and every file it wrote |
-| `chai status` | one panel: service, proxy socket, browser rules, `agy`, relay |
+| `chai status` | one screen: service, proxy socket, browser rules, `agy`, relay |
 | `chai service start\|stop\|restart` | control the installed service |
 | `chai run -- <agy args>` | run `agy` through a session proxy, nothing installed |
 | `chai exec <cmd>` | run any command through the same proxy (`claude`, `codex`, ...) |
@@ -139,7 +141,7 @@ blocked address does not take the page down.
 - Resolver files that belong to another tool are never overwritten without `--force`.
 - `chai patch apply` is the only command that changes the `agy` binary; the original is
   backed up first and `chai patch restore` puts it back.
-- `chai uninstall` or menu item 9 removes everything; nothing is left behind.
+- `chai uninstall` or the menu's Uninstall item removes everything; nothing is left behind.
 - Passwords and tokens are never read or stored.
 
 ## Documentation

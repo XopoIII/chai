@@ -5,6 +5,9 @@
 # The rule is enforced rather than agreed because a stray non-English word is invisible to
 # a reviewer who does not read that language, and it is permanent once it lands.
 #
+# The one exception is a translated top-level README named `README.<lang>.md`
+# (`README.ru.md` today); it mirrors README.md and is skipped here.
+#
 # WHAT IT LOOKS FOR: a LETTER outside ASCII - Cyrillic, Greek, CJK, a Latin letter carrying
 # a diacritic. Not "any byte above 127": box-drawing characters and arrows are symbols and
 # stay allowed, and `\p{L}` matches neither. `-CSD` is load-bearing: without it perl reads
@@ -29,6 +32,8 @@ for file in "$@"; do
         target/*) continue ;;
         # Lock files and binaries are not prose.
         *.lock | */package-lock.json | *.png | *.ico) continue ;;
+        # Translated top-level READMEs mirror README.md.
+        README.*.md) continue ;;
     esac
 
     hits=$(perl -CSD -ne 'if (/(?=\P{ASCII})\p{L}/) { print "  $ARGV:$.: $_" }' -- "$file" 2>/dev/null || true)
