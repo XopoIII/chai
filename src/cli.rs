@@ -53,6 +53,8 @@ pub(crate) struct Args {
     pub(crate) auto_update: Option<bool>,
     pub(crate) hosts_clean: bool,
     pub(crate) dns_clean: bool,
+    /// True in the elevated copy of `chai install`; hidden from the help.
+    pub(crate) elevated: bool,
 }
 
 /// Parses `std::env::args`, treating unknown arguments as `agy` arguments.
@@ -122,6 +124,7 @@ pub(crate) fn parse_args() -> Result<Args, String> {
             "help" | "--help" | "-h" => args.command = Command::Help,
             "--no-proxy" => args.no_proxy = true,
             "--no-patch" => args.no_patch = true,
+            "--elevated" => args.elevated = true,
             "--auto-update" => args.auto_update = Some(true),
             "--no-auto-update" => args.auto_update = Some(false),
             "--hosts-clean" => args.hosts_clean = true,

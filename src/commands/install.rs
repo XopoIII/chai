@@ -6,6 +6,7 @@ use std::process::Command;
 use std::process::ExitCode;
 
 use crate::cli::Args;
+use crate::commands::steps::{clis_detail, install_system, patch_row, show_rows};
 use crate::config::Config;
 use crate::prompt::{confirm, confirm_default};
 use crate::service;
@@ -18,6 +19,29 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
         style.err("service", "this platform has no supported service manager");
         return ExitCode::from(1);
     }
+    if !args.elevated {
+        style.banner("install the background service");
+        style.info(
+            "plan",
+            "copy the binary, register the service, then measure the network",
+        );
+    }
+    if args.dry_run {
+        assess(style, args, &Config::load());
+        println!();
+        style.section("WOULD INSTALL");
+        style.rows(
+            8,
+            &[
+                ('o', "binary", "into the system path"),
+                ('o', "unit", "a service that starts at boot"),
+                ('o', "browser", "scoped DNS rules for the AI sites"),
+            ],
+        );
+        println!();
+        style.hint("nothing was changed; run `chai install` to apply");
+        return ExitCode::SUCCESS;
+    }
     if !confirm(style, "Install the chai background service?", args.yes) {
         return ExitCode::from(1);
     }
@@ -29,12 +53,10 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
         }
     });
     let home = user_home();
-    #[cfg(not(windows))]
     let config = user_config(&home);
 
-    // Measure from the user's network before asking for a password: the result
-    // tells the user what will work, and nothing on the system is changed.
-    assess(style, &Config::load());
+    // Only prompts here: the network measurement runs once, after the service
+    // is up, in the user's context.
     let (hosts_clean, dns_clean) = crate::foreign::preflight(style, args);
 
     if !service::is_root() {
@@ -43,49 +65,97 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
         // parent only waits for it and replays its output.
         #[cfg(not(windows))]
         if code == ExitCode::SUCCESS {
-            if !crate::shellenv::present(&home, &config)
-                && let Err(error) = crate::shellenv::write(style, &home, &config)
-            {
-                style.warn("shell", &error);
-            }
-            auto_patch(style, args);
-            report_clis(style);
+            finish(style, args, &home, &config);
         }
         return code;
     }
 
-    style.banner("install the background service");
     let code = install_system(style, &home, args, auto_update);
-    if code == ExitCode::SUCCESS {
-        crate::foreign::cleanup(style, hosts_clean, dns_clean);
-        // On Windows the installer already runs elevated, so the user-level
-        // steps happen here rather than after an elevation.
-        #[cfg(windows)]
-        {
-            auto_patch(style, args);
-            report_clis(style);
-            crate::registry::apply(style);
-            if crate::wsl::available()
-                && let Err(error) = crate::wsl::install(style)
-            {
-                style.warn("wsl", &error);
-            }
-        }
-        #[cfg(not(windows))]
-        if args.no_patch {
-            style.info("patch", "skipped by --no-patch");
-        } else {
-            style.info("patch", "run `chai patch apply` as your user to patch agy");
-        }
-        #[cfg(not(windows))]
-        match crate::shellenv::write(style, &home, &config) {
-            Ok(()) => {}
-            Err(error) => style.warn("shell", &error),
-        }
-        style.ok("done", "chai now starts at boot and keeps running");
-        style.hint("run `chai` to open the menu");
+    if code != ExitCode::SUCCESS {
+        return code;
     }
+    crate::foreign::cleanup(style, hosts_clean, dns_clean);
+    // The elevated copy stays quiet: the parent prints the checks and the
+    // summary once, in the user's context and with the user's config.
+    #[cfg(not(windows))]
+    if args.elevated {
+        return code;
+    }
+    finish(style, args, &home, &config);
     code
+}
+
+/// Reports the network checks and the last steps, once, after the service is up.
+fn finish(style: &Style, args: &Args, home: &Path, config: &Config) {
+    #[cfg(windows)]
+    let _ = (home, config);
+    assess(style, args, config);
+    println!();
+    style.section("FINISHING");
+    let mut rows: Vec<(char, String, String)> = Vec::new();
+    rows.push(patch_row(style, args));
+    if let Some(detail) = clis_detail() {
+        rows.push(('o', "cli".to_owned(), detail));
+    }
+    #[cfg(windows)]
+    {
+        crate::registry::apply(style);
+        if crate::wsl::available()
+            && let Err(error) = crate::wsl::install(style)
+        {
+            style.warn("wsl", &error);
+        }
+    }
+    #[cfg(not(windows))]
+    if !service::is_root() {
+        if crate::shellenv::present(home, config)
+            || crate::shellenv::write(style, home, config).is_ok()
+        {
+            rows.push((
+                'o',
+                "shell".to_owned(),
+                "the proxy is exported in every new terminal".to_owned(),
+            ));
+        } else {
+            rows.push((
+                '!',
+                "shell".to_owned(),
+                "cannot add the proxy to the shell profile".to_owned(),
+            ));
+        }
+    }
+    show_rows(style, &rows);
+    println!();
+    style.ok("done", "chai starts at boot and keeps running");
+    style.hint("run `chai` to open the menu");
+}
+
+/// Prints the network measurement and anything that needs attention.
+fn assess(style: &Style, args: &Args, config: &Config) {
+    println!();
+    crate::matrix::assess(style, config);
+
+    let mut rows: Vec<(char, String, String)> = Vec::new();
+    for check in crate::environment::checks(config) {
+        if !check.ok || args.verbose {
+            let kind = if check.ok { 'i' } else { '!' };
+            rows.push((kind, check.name, check.detail));
+        }
+    }
+    let findings = crate::legacy::findings(&config.hosts);
+    if !findings.is_empty() {
+        rows.push(('!', "other tools".to_owned(), findings.join("; ")));
+    }
+    if rows.is_empty() {
+        return;
+    }
+    println!();
+    style.section(if args.verbose {
+        "ENVIRONMENT"
+    } else {
+        "ATTENTION"
+    });
+    show_rows(style, &rows);
 }
 
 /// Removes the service, every file it wrote and the shell environment.
@@ -150,59 +220,6 @@ pub(crate) fn uninstall(style: &Style, args: &Args) -> ExitCode {
     }
 }
 
-/// Patches the CLI when a known signature matches; keeps a backup.
-fn auto_patch(style: &Style, args: &Args) {
-    if args.no_patch {
-        style.info("patch", "skipped by --no-patch");
-        return;
-    }
-    let Ok(agy) = crate::provider::detect_agy() else {
-        style.info("cli", "Antigravity CLI is not installed yet");
-        return;
-    };
-    match crate::patch::state() {
-        Ok(crate::patch::State::Patched) => {
-            style.ok("patch", &format!("agy v{} is already patched", agy.version));
-        }
-        Ok(crate::patch::State::Stock) => {
-            match crate::ui::spin(style, "patching agy", crate::patch::apply) {
-                Ok(applied) => {
-                    style.ok(
-                        "patch",
-                        &format!(
-                            "agy v{} patched · backup {}",
-                            applied.version,
-                            applied.backup.display()
-                        ),
-                    );
-                }
-                Err(error) => style.warn("patch", &error),
-            }
-        }
-        Ok(crate::patch::State::Unsupported) => style.warn(
-            "patch",
-            &format!("no verified byte signature for agy v{}", agy.version),
-        ),
-        Err(error) => style.warn("patch", &error),
-    }
-}
-
-/// Lists other AI command-line tools that inherit the proxy automatically.
-fn report_clis(style: &Style) {
-    const CANDIDATES: &[&str] = &["claude", "codex", "gemini", "copilot", "cursor-agent"];
-    let found: Vec<&str> = CANDIDATES
-        .iter()
-        .copied()
-        .filter(|name| crate::provider::which(name).is_some())
-        .collect();
-    if !found.is_empty() {
-        style.ok(
-            "cli",
-            &format!("{} use the same proxy automatically", found.join(", ")),
-        );
-    }
-}
-
 /// Puts the original `agy` back so no patched binary is orphaned.
 fn restore_agy(style: &Style) {
     if !matches!(crate::patch::state(), Ok(crate::patch::State::Patched)) {
@@ -215,90 +232,6 @@ fn restore_agy(style: &Style) {
     match crate::patch::restore(&backup) {
         Ok(()) => style.ok("patch", "agy restored to the original binary"),
         Err(error) => style.warn("patch", &error),
-    }
-}
-
-fn install_system(style: &Style, home: &Path, args: &Args, auto_update: bool) -> ExitCode {
-    let binary = service::binary_path();
-    let installed = crate::ui::spin(style, "copying the binary", || install_binary(&binary));
-    match installed {
-        Ok(()) => style.ok("binary", &binary.display().to_string()),
-        Err(error) => {
-            style.err("binary", &error);
-            return ExitCode::from(1);
-        }
-    }
-
-    let target = crate::config::system_config_path();
-    if target.exists() {
-        style.info("config", &format!("kept {}", target.display()));
-    } else {
-        match copy_user_config(home) {
-            Ok(()) => style.ok("config", &target.display().to_string()),
-            Err(error) => style.warn("config", &format!("cannot write the copy: {error}")),
-        }
-    }
-
-    match crate::config::set_auto_update(&crate::config::system_config_path(), auto_update) {
-        Ok(()) => style.ok(
-            "updates",
-            if auto_update {
-                "checked daily and installed"
-            } else {
-                "manual"
-            },
-        ),
-        Err(error) => style.warn("updates", &format!("cannot write the setting: {error}")),
-    }
-
-    let system = std::fs::read_to_string(crate::config::system_config_path())
-        .map_or_else(|_| Config::load(), |text| Config::parse(&text));
-    crate::relaylist::sync_to(style, &system, &crate::config::system_data_dir());
-
-    let unit = crate::ui::spin(style, "writing the unit", || service::write_unit(&binary));
-    if let Err(error) = unit {
-        style.err("unit", &error);
-        return ExitCode::from(1);
-    }
-    style.ok("unit", "written");
-    let loaded = crate::ui::spin(style, "starting the service", service::load);
-    if let Err(error) = loaded {
-        style.err("service", &error);
-        return ExitCode::from(1);
-    }
-    style.ok("service", "loaded");
-    crate::ui::spin(style, "waiting for the socket", || {
-        std::thread::sleep(std::time::Duration::from_millis(1500));
-    });
-    if web::supported() && web::applied_count() == 0 {
-        style.info(
-            "browser",
-            "rules are being prepared; `chai status` shows when they are ready",
-        );
-    }
-    if args.verbose {
-        style.info("log", &service::log_path().display().to_string());
-    }
-    ExitCode::SUCCESS
-}
-
-/// Reports what works from this network before anything is installed.
-fn assess(style: &Style, config: &Config) {
-    style.info(
-        "check",
-        "measuring relays and browser surfaces; nothing is changed",
-    );
-    crate::matrix::assess(style, config);
-    for check in crate::environment::checks(config) {
-        if check.ok {
-            style.info(&check.name, &check.detail);
-        } else {
-            style.warn(&check.name, &check.detail);
-        }
-    }
-    let findings = crate::legacy::findings(&config.hosts);
-    if !findings.is_empty() {
-        style.warn("other tools", &findings.join("; "));
     }
 }
 
@@ -332,21 +265,6 @@ pub(crate) fn ensure_system_config(style: &Style) {
         ),
         Err(error) => style.warn("config", &error),
     }
-}
-
-fn install_binary(target: &Path) -> Result<(), String> {
-    let source = std::env::current_exe()
-        .map_err(|error| format!("cannot find the current executable: {error}"))?;
-    if source == target {
-        return Ok(());
-    }
-    // `is_active` parses a localized task state, so stop instead of asking:
-    // ending an inactive task is harmless, and the replacement retries until
-    // the running image is released.
-    if service::is_installed() {
-        let _ = service::stop();
-    }
-    crate::replace::replace(&source, target)
 }
 
 fn remove_system_files(style: &Style) {
@@ -400,6 +318,7 @@ fn elevate(
     if dns_clean {
         command.arg("--dns-clean");
     }
+    command.arg("--elevated");
     command.arg(if auto_update {
         "--auto-update"
     } else {
@@ -482,7 +401,6 @@ fn user_config_path(home: &Path) -> PathBuf {
     home.join(".config").join("chai").join("config.conf")
 }
 
-#[cfg(not(windows))]
 fn user_config(home: &Path) -> Config {
     std::fs::read_to_string(user_config_path(home))
         .map_or_else(|_| Config::default(), |text| Config::parse(&text))

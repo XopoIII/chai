@@ -120,10 +120,13 @@ pub(crate) fn assess(style: &Style, config: &Config) {
     }
     let anchors: Vec<&str> = web::GROUPS.iter().map(|group| group.anchor).collect();
     let timeout = MATRIX_TIMEOUT.min(config.timeout);
+    style.section("CHECKING THE NETWORK");
     let rows = ui::spin(style, "probing protocols", || {
         measure(&relays, &anchors, timeout)
     });
-    render(style, &rows);
+    for row in rows.iter().filter(|row| row.verdict() != Verdict::Ok) {
+        show_row(style, row);
+    }
     note(style, &rows);
     ranking(style, &rows);
 
@@ -131,10 +134,11 @@ pub(crate) fn assess(style: &Style, config: &Config) {
     let plan = ui::spin(style, "checking browser surfaces", || {
         plan::plan(&relays, config.timeout, config.direct_first)
     });
+    println!();
     plan::panel(style, "what works", &plan);
     report(style, &plan);
     if let Some(path) = save(&rows) {
-        style.info("saved", &path.display().to_string());
+        style.info("matrix", &path.display().to_string());
     }
 }
 
@@ -152,17 +156,17 @@ fn report(style: &Style, plan: &Plan) {
             &format!(
                 "{} domains already work directly: {}",
                 plan.direct.len(),
-                plan.direct.join(", ")
+                short(&plan.direct)
             ),
         );
     }
     if !plan.skipped.is_empty() {
         style.info(
-            "direct",
+            "skipped",
             &format!(
-                "{} domains stay on the normal resolver: {}",
+                "{} relay-unsupported domains stay direct: {}",
                 plan.skipped.len(),
-                plan.skipped.join(", ")
+                short(&plan.skipped)
             ),
         );
     }
@@ -172,7 +176,7 @@ fn report(style: &Style, plan: &Plan) {
             &format!(
                 "{} domains answered and then stalled: {}",
                 plan.throttled.len(),
-                plan.throttled.join(", ")
+                short(&plan.throttled)
             ),
         );
     }
@@ -239,19 +243,24 @@ fn probe_row(relay: Ipv4Addr, domain: &str, timeout: u64) -> Row {
 /// Prints one line per domain and relay.
 fn render(style: &Style, rows: &[Row]) {
     for row in rows {
-        let detail = row
-            .cells
-            .iter()
-            .map(|(variant, check)| format!("{} {}", variant.label(), token(check.verdict())))
-            .collect::<Vec<_>>()
-            .join(" · ");
-        let detail = format!("{} · {detail}", row.relay);
-        match row.verdict() {
-            Verdict::Ok => style.ok(&row.domain, &detail),
-            Verdict::Unsupported => style.info(&row.domain, &detail),
-            Verdict::Throttled => style.warn(&row.domain, &detail),
-            Verdict::Failed => style.err(&row.domain, &detail),
-        }
+        show_row(style, row);
+    }
+}
+
+/// Prints one row with its protocol verdicts.
+fn show_row(style: &Style, row: &Row) {
+    let detail = row
+        .cells
+        .iter()
+        .map(|(variant, check)| format!("{} {}", variant.label(), token(check.verdict())))
+        .collect::<Vec<_>>()
+        .join(" · ");
+    let detail = format!("{} · {detail}", row.relay);
+    match row.verdict() {
+        Verdict::Ok => style.ok(&row.domain, &detail),
+        Verdict::Unsupported => style.info(&row.domain, &detail),
+        Verdict::Throttled => style.warn(&row.domain, &detail),
+        Verdict::Failed => style.err(&row.domain, &detail),
     }
 }
 
@@ -292,6 +301,16 @@ fn ranking(style: &Style, rows: &[Row]) {
             places.join(", ")
         ));
         let _ = top;
+    }
+}
+
+/// Three names plus a count, so one line stays readable.
+fn short(names: &[String]) -> String {
+    let head = names.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
+    if names.len() > 3 {
+        format!("{head} and {} more", names.len() - 3)
+    } else {
+        head
     }
 }
 

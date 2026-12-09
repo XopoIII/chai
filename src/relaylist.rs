@@ -32,26 +32,21 @@ pub(crate) fn merged(config: &Config) -> Vec<String> {
 }
 
 /// Refreshes the list into a specific state directory; failures only warn.
-pub(crate) fn sync_to(style: &Style, config: &Config, dir: &std::path::Path) {
-    let Some(source) = config.relay_list.as_deref() else {
-        return;
-    };
+pub(crate) fn sync_to(
+    style: &Style,
+    config: &Config,
+    dir: &std::path::Path,
+) -> Option<(char, String)> {
+    let source = config.relay_list.as_deref()?;
     match fetch(style, source) {
-        Ok(addresses) => {
-            if addresses.is_empty() {
-                style.warn("relay list", "the list has no usable IPv4 address");
-                return;
-            }
-            if let Err(error) = store_in(dir, &addresses) {
-                style.warn("relay list", &error);
-                return;
-            }
-            style.ok(
-                "relay list",
-                &format!("{} addresses from {}", addresses.len(), source),
-            );
+        Ok(addresses) if addresses.is_empty() => {
+            Some(('!', "the list has no usable IPv4 address".to_owned()))
         }
-        Err(error) => style.warn("relay list", &format!("keeping the cached list: {error}")),
+        Ok(addresses) => match store_in(dir, &addresses) {
+            Ok(()) => Some(('o', format!("{} addresses from {source}", addresses.len()))),
+            Err(error) => Some(('!', error)),
+        },
+        Err(error) => Some(('!', format!("keeping the cached list: {error}"))),
     }
 }
 

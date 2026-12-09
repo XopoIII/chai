@@ -60,6 +60,8 @@ chai check          # live: runs agy models through the proxy
   is down: `chai service restart`.
 - `relay` failing means the network or the relay is down; the service retries and rebuilds
   the routing table every five minutes.
+- `chai install --dry-run` repeats the installer's own measurement without touching the
+  system, which is the quickest way to see whether the relay is the problem.
 - `chai check --matrix` shows which protocol each domain answers on each relay. `n/a` means
   the local curl build has no flag for that protocol, not that the relay refused it. `chai doctor` adds an `uplink` row when every relay
   fails: if it says the network works, the relay address is probably blocked, not broken.

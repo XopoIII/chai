@@ -66,14 +66,25 @@ fn foreign_resolver_check() -> Option<Check> {
     if foreign.is_empty() {
         return None;
     }
+    let head = foreign
+        .iter()
+        .take(3)
+        .cloned()
+        .collect::<Vec<_>>()
+        .join(", ");
+    let detail = if foreign.len() > 3 {
+        format!(
+            "{} rules from another tool: {head} and {} more",
+            foreign.len(),
+            foreign.len() - 3
+        )
+    } else {
+        format!("{} rules from another tool: {head}", foreign.len())
+    };
     Some(Check {
         name: "resolver rules".to_owned(),
         ok: true,
-        detail: format!(
-            "{} rule(s) from other tools: {}",
-            foreign.len(),
-            foreign.join(", ")
-        ),
+        detail,
     })
 }
 
