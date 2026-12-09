@@ -80,8 +80,8 @@ if [ -t 1 ] && [ -r /dev/tty ]; then
     read -r answer < /dev/tty || answer=""
     case "$answer" in
         y|Y|yes|YES) "$INSTALL_DIR/chai" install < /dev/tty ;;
-        *) echo 'next: run `chai` for the menu, or `chai install` to keep it running at boot' ;;
+        *) echo "next: run \`chai\` for the menu, or \`chai install\` to keep it running at boot" ;;
     esac
 else
-    echo 'next: run `chai` for the menu, or `chai install` to keep it running at boot'
+    echo "next: run \`chai\` for the menu, or \`chai install\` to keep it running at boot"
 fi
