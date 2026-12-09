@@ -75,6 +75,21 @@ needs relay support.
 Resolver files that belong to another tool are left alone and reported in the log. chai
 never overwrites them without `chai web --force`.
 
+## Windows and WSL2
+
+WSL2 runs in its own virtual network, so `127.0.0.1` inside a distribution is not the
+Windows host. On Windows the service listens on all interfaces but accepts only loopback
+and the `172.16.0.0/12` range WSL2 uses, and `chai install` adds one firewall rule for the
+proxy port, scoped to that range. The distribution block exports:
+
+```sh
+chai_host="$(ip route show default | awk '{print $3}')"
+export HTTPS_PROXY="http://$chai_host:8899"
+```
+
+The address is evaluated when the shell starts, because WSL2 changes it on reboot.
+`chai wsl remove` deletes the block and the firewall rule.
+
 ## Replacing another bypass tool
 
 chai can run next to the tool you already use, then take over once that tool is gone.

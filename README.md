@@ -36,12 +36,16 @@ curl -fsSL https://github.com/XopoIII/chai/releases/latest/download/install.sh |
 chai install
 ```
 
-Windows (PowerShell):
+Windows (PowerShell, as administrator):
 
 ```powershell
 irm https://github.com/XopoIII/chai/releases/latest/download/install.ps1 | iex
 chai install
 ```
+
+On Windows the installer also writes the proxy block into every WSL2 distribution and opens
+the proxy port to the WSL subnet, so tools inside WSL reach the same service through the
+host address. `chai wsl install` or `chai wsl remove` repeats or reverts just that part.
 
 After that `chai` opens the menu, and `agy` works in any new terminal. The installer also
 patches `agy` when a known signature matches (four bytes, backup kept, re-signed), and lists

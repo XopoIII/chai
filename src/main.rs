@@ -19,10 +19,12 @@ mod proxy;
 mod resolver;
 mod service;
 mod sha256;
+#[cfg(not(windows))]
 mod shellenv;
 mod signals;
 mod ui;
 mod web;
+mod wsl;
 
 use std::process::ExitCode;
 
@@ -50,6 +52,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         cli::Command::Support => commands::support::run(&style),
+        cli::Command::Wsl => commands::wsl::run(&style, args.service_action.as_deref()),
         cli::Command::Install => commands::install::install(&style, &args),
         cli::Command::Uninstall => commands::install::uninstall(&style, &args),
         cli::Command::Update => commands::update::run(&style, &args),

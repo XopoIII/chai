@@ -7,6 +7,7 @@ use std::process::Command;
 use std::process::ExitCode;
 
 use crate::cli::Args;
+#[cfg(not(windows))]
 use crate::config::Config;
 use crate::service;
 use crate::ui::Style;
@@ -22,11 +23,13 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
         return ExitCode::from(1);
     }
     let home = user_home();
+    #[cfg(not(windows))]
     let config = user_config(&home);
 
     if !service::is_root() {
         let code = elevate(style, args, "install");
         if code == ExitCode::SUCCESS {
+            #[cfg(not(windows))]
             if !crate::shellenv::present(&home, &config)
                 && let Err(error) = crate::shellenv::write(style, &home, &config)
             {
@@ -41,11 +44,25 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
     style.banner("install the background service");
     let code = install_system(style, &home, args);
     if code == ExitCode::SUCCESS {
+        // On Windows the installer already runs elevated, so the user-level
+        // steps happen here rather than after an elevation.
+        #[cfg(windows)]
+        {
+            auto_patch(style, args);
+            report_clis(style);
+            if crate::wsl::available()
+                && let Err(error) = crate::wsl::install(style)
+            {
+                style.warn("wsl", &error);
+            }
+        }
+        #[cfg(not(windows))]
         if args.no_patch {
             style.info("patch", "skipped by --no-patch");
         } else {
             style.info("patch", "run `chai patch apply` as your user to patch agy");
         }
+        #[cfg(not(windows))]
         match crate::shellenv::write(style, &home, &config) {
             Ok(()) => {}
             Err(error) => style.warn("shell", &error),
@@ -71,6 +88,7 @@ pub(crate) fn uninstall(style: &Style, args: &Args) -> ExitCode {
         return elevate(style, args, "uninstall");
     }
     style.banner("full removal");
+    #[cfg(not(windows))]
     let home = user_home();
     let mut failures = 0;
 
@@ -91,6 +109,7 @@ pub(crate) fn uninstall(style: &Style, args: &Args) -> ExitCode {
     }
     web::clear_state();
     restore_agy(style);
+    #[cfg(not(windows))]
     match crate::shellenv::remove(&home) {
         Ok(true) => style.ok("shell", "proxy variables removed"),
         Ok(false) => {}
@@ -98,6 +117,12 @@ pub(crate) fn uninstall(style: &Style, args: &Args) -> ExitCode {
             style.warn("shell", &error);
             failures += 1;
         }
+    }
+    #[cfg(windows)]
+    if crate::wsl::available()
+        && let Err(error) = crate::wsl::remove(style)
+    {
+        style.warn("wsl", &error);
     }
     remove_system_files(style);
     if failures == 0 {
@@ -381,6 +406,7 @@ fn user_config_path(home: &Path) -> PathBuf {
     home.join(".config").join("chai").join("config.conf")
 }
 
+#[cfg(not(windows))]
 fn user_config(home: &Path) -> Config {
     std::fs::read_to_string(user_config_path(home))
         .map_or_else(|_| Config::default(), |text| Config::parse(&text))

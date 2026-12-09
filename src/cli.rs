@@ -19,6 +19,7 @@ pub(crate) enum Command {
     Update,
     Status,
     Support,
+    Wsl,
     Version,
     Help,
 }
@@ -77,6 +78,15 @@ pub(crate) fn parse_args() -> Result<Args, String> {
                     && !next.starts_with('-')
                 {
                     args.patch_action = Some(next.clone());
+                    index += 1;
+                }
+            }
+            "wsl" => {
+                args.command = Command::Wsl;
+                if let Some(next) = raw.get(index + 1)
+                    && !next.starts_with('-')
+                {
+                    args.service_action = Some(next.clone());
                     index += 1;
                 }
             }
@@ -150,6 +160,7 @@ Usage:
   chai service [action]    status (default), start, stop, restart
   chai status              show what works right now
   chai support             save chai-support.txt for a bug report
+  chai wsl [install|remove] Windows: write the proxy block into WSL2 distros
   chai update [--check]    check GitHub and install the latest release
   chai doctor [--json]     check the environment without changing anything
   chai check [--json]      run agy models through the proxy and verify it works

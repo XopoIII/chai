@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 use std::io::{Error, ErrorKind, Read, Write};
-use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
+use std::net::{IpAddr, Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 use std::thread;
@@ -30,9 +30,13 @@ impl Proxy {
         Self::start_on(0, pins)
     }
 
-    /// Binds `127.0.0.1:port` and starts accepting connections.
+    /// Binds the proxy port and starts accepting connections.
+    ///
+    /// On Windows the proxy also listens on all interfaces so WSL2 can reach
+    /// it through the host address; `allowed_peer` rejects anything that is
+    /// not loopback or on the WSL private range.
     pub(crate) fn start_on(port: u16, pins: Pins) -> std::io::Result<Self> {
-        let listener = TcpListener::bind(("127.0.0.1", port))?;
+        let listener = TcpListener::bind((bind_address(), port))?;
         let port = listener.local_addr()?.port();
         listener.set_nonblocking(true)?;
 
@@ -79,7 +83,10 @@ fn serve(
 ) {
     while stop.load(Ordering::Relaxed) {
         match listener.accept() {
-            Ok((stream, _)) => {
+            Ok((stream, peer)) => {
+                if !allowed_peer(peer.ip()) {
+                    continue;
+                }
                 // On macOS an accepted socket inherits non-blocking mode from the
                 // listener; a blocking socket is needed for symmetric copying.
                 let _ = stream.set_nonblocking(false);
@@ -104,6 +111,30 @@ fn spawn_connection(stream: TcpStream, routes: &Arc<RwLock<Pins>>, accepted: &Ar
             .clone();
         let _ = handle(stream, &snapshot);
     });
+}
+
+fn bind_address() -> IpAddr {
+    #[cfg(windows)]
+    {
+        IpAddr::V4(Ipv4Addr::UNSPECIFIED)
+    }
+    #[cfg(not(windows))]
+    {
+        IpAddr::V4(Ipv4Addr::LOCALHOST)
+    }
+}
+
+/// Windows only: loopback plus the private range WSL2 uses.
+fn allowed_peer(address: IpAddr) -> bool {
+    match address {
+        IpAddr::V4(v4) => {
+            if v4.is_loopback() {
+                return true;
+            }
+            cfg!(windows) && v4.octets()[0] == 172 && (16..=31).contains(&v4.octets()[1])
+        }
+        IpAddr::V6(v6) => v6.is_loopback(),
+    }
 }
 
 fn error(message: &str) -> Error {

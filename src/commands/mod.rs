@@ -15,3 +15,4 @@ pub(crate) mod status;
 pub(crate) mod support;
 pub(crate) mod update;
 pub(crate) mod web;
+pub(crate) mod wsl;
