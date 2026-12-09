@@ -46,6 +46,7 @@ pub(crate) struct Args {
     pub(crate) plain: bool,
     pub(crate) json: bool,
     pub(crate) matrix: bool,
+    pub(crate) google: bool,
     pub(crate) verbose: bool,
     pub(crate) check: bool,
     pub(crate) system: bool,
@@ -132,6 +133,7 @@ pub(crate) fn parse_args() -> Result<Args, String> {
             "--plain" | "--no-color" => args.plain = true,
             "--json" => args.json = true,
             "--matrix" => args.matrix = true,
+            "--google" => args.google = true,
             "--check" => args.check = true,
             "--system" => args.system = true,
             "--verbose" | "-v" => args.verbose = true,
@@ -183,6 +185,7 @@ Usage:
   chai doctor [--json]     check the environment without changing anything
   chai check [--json]      run agy models through the proxy and verify it works
   chai check --matrix      probe every browser domain on every relay and protocol
+  chai check --google      check whether Google sends a relay to the captcha page
   chai web [--dry-run]     browser rules for one session; Ctrl-C restores them
   chai revert              restore files recorded in the journal
   chai patch [action]      inspect, back up or restore the agy binary

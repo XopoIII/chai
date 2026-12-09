@@ -30,6 +30,9 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     if args.matrix {
         return crate::matrix::run(style, &config);
     }
+    if args.google {
+        return crate::google::run(style, &config);
+    }
     if !args.json {
         style.banner("live check");
     }

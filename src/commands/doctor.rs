@@ -87,6 +87,10 @@ pub(crate) fn run(style: &Style, args: &crate::cli::Args) -> ExitCode {
         checks.push(check);
     }
 
+    if has_curl && let Some(check) = crate::google::doctor_check(&config) {
+        checks.push(check);
+    }
+
     checks.extend(environment_checks(&config));
 
     checks::render(style, args.json, &checks);

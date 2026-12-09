@@ -100,6 +100,19 @@ chai check          # live: runs agy models through the proxy
 - On Windows the rules are NRPT rules: `Get-DnsClientNrptRule` lists them and the `Comment`
   column names the tool that wrote each one. chai writes only rules marked `chai`.
 
+## Gemini asks for a captcha
+
+- A relay can pass every TLS check and still be sent to `google.com/sorry`. The page
+  shows two addresses: the one the sorry page itself came from and the one Google put in
+  its token, which is the relay. `chai check --google` reports the relay-level answer.
+- The block is temporary and tied to the address. Fix it with a different relay, a clean
+  egress (WARP, a residential or mobile proxy), or by waiting it out. Restarting the
+  browser or clearing cookies does not help.
+- A browser challenge can survive `curl`: Google fingerprints TLS, so `chai check --google`
+  may report the relay as reachable while a browser still gets the captcha page.
+- When the check finds the captcha page, `chai install` leaves the Gemini domains direct
+  instead of routing them through a relay Google rejects.
+
 ## `chai install` failed
 
 The installer needs administrator rights and writes:

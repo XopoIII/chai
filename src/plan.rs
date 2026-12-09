@@ -122,7 +122,8 @@ pub(crate) fn panel(style: &Style, title: &str, plan: &Plan) {
 /// With `adaptive`, a domain that already works on the direct path is left
 /// there, so only blocked names go through a relay.
 pub(crate) fn plan(relays: &[String], timeout: u64, adaptive: bool) -> Plan {
-    let mut statuses = evaluate_groups(relays, timeout);
+    let blocked = crate::google::blocked(relays, timeout.min(DOMAIN_TIMEOUT));
+    let mut statuses = evaluate_groups(relays, &blocked, timeout);
     let mut rules: BTreeMap<String, Vec<Ipv4Addr>> = BTreeMap::new();
     let mut domains: BTreeSet<String> = BTreeSet::new();
     let mut skipped: Vec<String> = Vec::new();
@@ -180,13 +181,17 @@ pub(crate) fn plan(relays: &[String], timeout: u64, adaptive: bool) -> Plan {
 }
 
 /// Evaluates every group at the same time; groups do not depend on each other.
-fn evaluate_groups(relays: &[String], timeout: u64) -> Vec<GroupStatus> {
+fn evaluate_groups(
+    relays: &[String],
+    blocked: &BTreeSet<String>,
+    timeout: u64,
+) -> Vec<GroupStatus> {
     let found = Mutex::new(Vec::new());
     std::thread::scope(|scope| {
         for (index, group) in web::GROUPS.iter().enumerate() {
             let found = &found;
             scope.spawn(move || {
-                let status = evaluate(group, relays, timeout);
+                let status = evaluate(group, relays, blocked, timeout);
                 if let Ok(mut all) = found.lock() {
                     all.push((index, status));
                 }
@@ -198,10 +203,24 @@ fn evaluate_groups(relays: &[String], timeout: u64) -> Vec<GroupStatus> {
     entries.into_iter().map(|(_, status)| status).collect()
 }
 
-fn evaluate(group: &web::Group, relays: &[String], timeout: u64) -> GroupStatus {
+/// Browser groups whose names Google checks for a captcha.
+fn google_group(name: &str) -> bool {
+    matches!(name, "Gemini" | "Antigravity")
+}
+
+fn evaluate(
+    group: &web::Group,
+    relays: &[String],
+    blocked: &BTreeSet<String>,
+    timeout: u64,
+) -> GroupStatus {
     let mut healthy: Vec<(Ipv4Addr, u128)> = Vec::new();
     let mut last_error = String::from("no relay responded");
     for relay in relays {
+        if google_group(group.name) && blocked.contains(relay) {
+            last_error = format!("{relay}: Google asks for a captcha");
+            continue;
+        }
         let probe = egress::probe(relay, group.anchor, timeout);
         if !probe.ok {
             last_error = probe
