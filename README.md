@@ -21,7 +21,8 @@ tiers; TLS stays end to end and certificates are never replaced.
 - `chai install` adds a background service that starts at boot and keeps working after the
   terminal is closed:
   - loopback proxy on `127.0.0.1:8899` for `agy` and any other CLI;
-  - scoped DNS rules for Gemini, AI Studio, Antigravity, ChatGPT and Claude: `/etc/resolver`
+  - scoped DNS rules for Gemini, AI Studio, Antigravity, ChatGPT, Claude and Copilot:
+    `/etc/resolver`
     on macOS, NRPT on Windows, split DNS through systemd-resolved on Linux;
   - a managed block in `~/.zshenv` so `agy` and other tools use the proxy automatically;
   - one measurement of the network after the password: protocols, routing plan and the

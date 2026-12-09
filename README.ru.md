@@ -21,8 +21,8 @@ Google Antigravity CLI (`agy`) и AI-сайтов в регионально за
 - `chai install` добавляет фоновую службу, которая запускается при загрузке и продолжает
   работать после закрытия терминала:
   - loopback-прокси на `127.0.0.1:8899` для `agy` и любого другого CLI;
-  - scoped DNS для Gemini, AI Studio, Antigravity, ChatGPT и Claude: `/etc/resolver` на
-    macOS, NRPT на Windows, split DNS через systemd-resolved на Linux;
+  - scoped DNS для Gemini, AI Studio, Antigravity, ChatGPT, Claude и Copilot:
+    `/etc/resolver` на macOS, NRPT на Windows, split DNS через systemd-resolved на Linux;
   - управляемый блок в `~/.zshenv`, чтобы `agy` и другие инструменты сами использовали
     прокси;
   - одно измерение сети после пароля: протоколы, план маршрутизации и домены, которые

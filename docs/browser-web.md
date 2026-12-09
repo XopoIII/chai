@@ -1,4 +1,4 @@
-# Browser access: Gemini, ChatGPT and Claude
+# Browser access: Gemini, ChatGPT, Claude and Copilot
 
 One command, `chai web`, makes the AI websites open in a normal browser without a system
 VPN. It validates relay support for each surface, asks for administrator rights itself,
@@ -48,6 +48,7 @@ ignore when it does not use its own secure DNS.
    | Antigravity | `daily-cloudcode-pa.googleapis.com` | `daily-cloudcode-pa`, `aicode` (so `agy` also works without proxy variables) |
    | ChatGPT | `chatgpt.com` | `chatgpt.com`, `chat.openai.com`, `auth.openai.com`, `api.openai.com`, static and file hosts |
    | Claude | `claude.ai` | `claude.ai`, `claude.com`, `anthropic.com`, `api.anthropic.com`, `console.anthropic.com` |
+   | Copilot | `api.individual.githubcopilot.com` | the Copilot chat API behind `github.com/copilot` |
 
    Static asset hosts (`*.gstatic.com`, `*.oaistatic.com`, `*.oaiusercontent.com`) are
    deliberately left on the normal resolver: they are reachable directly, and routing
@@ -56,7 +57,8 @@ ignore when it does not use its own secure DNS.
    A group is enabled only when the relay passes a real TLS handshake for that anchor. Web
    anchors (Gemini, ChatGPT, Claude) must also load with an HTTP status below 400, because
    a relay that Cloudflare rejects would break a page that works directly. API anchors
-   (Antigravity) answer 404 for `/` and count as reachable.
+   (Antigravity, Copilot) answer 404 or 400 for `/` and count as reachable: only a signed-in
+   session gets data, so the status there says nothing about the route.
 
    After the anchor, **every domain is probed individually** on every healthy relay. Only
    the names a relay actually serves are routed; the rest are left on the normal resolver.

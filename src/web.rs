@@ -71,6 +71,10 @@ const CLAUDE: &[&str] = &[
 /// Google sign-in and cookie rotation. Gemini ties the session to this region.
 const ACCOUNTS: &[&str] = &["accounts.google.com"];
 
+/// GitHub Copilot web chat. GitHub answers `403 forbidden: access denied` on
+/// this API from a blocked region; the relay gets a normal response instead.
+const COPILOT: &[&str] = &["api.individual.githubcopilot.com"];
+
 /// Browser groups, in the order they are reported.
 pub(crate) const GROUPS: &[Group] = &[
     Group {
@@ -103,6 +107,14 @@ pub(crate) const GROUPS: &[Group] = &[
         domains: CLAUDE,
         // Cloudflare answers 403 with a JS challenge for the relay address.
         // A browser solves it; a direct connection is a hard region block.
+        strict: false,
+    },
+    Group {
+        name: "Copilot",
+        anchor: "api.individual.githubcopilot.com",
+        domains: COPILOT,
+        // The API answers 404 for `/` and 400 without a token; only a real
+        // session gets data. Reachability, not status, decides the route.
         strict: false,
     },
 ];

@@ -124,6 +124,18 @@ chai check          # live: runs agy models through the proxy
 - When the check finds the captcha page, `chai install` leaves the Gemini domains direct
   instead of routing them through a relay Google rejects.
 
+## Copilot says "forbidden: access denied"
+
+- `github.com/copilot` loads, but the chat cannot fetch models or threads: the calls to
+  `api.individual.githubcopilot.com` fail with a CORS error because the preflight itself
+  gets `403 forbidden: access denied`. The same request through a relay answers normally,
+  which makes it a region block on the API, not an account problem.
+- chai routes `api.individual.githubcopilot.com` through the relay like any other surface.
+  `chai web --dry-run` shows a `Copilot` row; `left direct` there means the relay is down
+  for that name and the page stays blocked.
+- `github.com` itself is not routed: the page loads directly and only the API needs the
+  relay, so the rest of the session keeps its usual edge.
+
 ## `chai install` failed
 
 The installer needs administrator rights and writes:
