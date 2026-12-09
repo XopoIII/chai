@@ -38,6 +38,7 @@ chai только решает, какой TCP-адрес открыть, поэ
 macOS:
 
 ```sh
+brew trust XopoIII/chai
 brew install XopoIII/chai/chai
 ```
 

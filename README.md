@@ -38,6 +38,7 @@ only decides which TCP address to open, so certificates are not replaced.
 macOS:
 
 ```sh
+brew trust XopoIII/chai
 brew install XopoIII/chai/chai
 ```
 

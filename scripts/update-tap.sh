@@ -53,29 +53,28 @@ cat > "$WORK/tap/Formula/chai.rb" <<FORMULA
 class Chai < Formula
   desc "Menu, background service and proxy for Antigravity CLI and AI websites"
   homepage "https://github.com/XopoIII/chai"
-  version "$VERSION"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/XopoIII/chai/releases/download/v#{version}/chai-darwin-arm64.tar.gz"
+      url "https://github.com/XopoIII/chai/releases/download/$TAG/chai-darwin-arm64.tar.gz"
       sha256 "$(hash chai-darwin-arm64.tar.gz)"
     end
 
     on_intel do
-      url "https://github.com/XopoIII/chai/releases/download/v#{version}/chai-darwin-x86_64.tar.gz"
+      url "https://github.com/XopoIII/chai/releases/download/$TAG/chai-darwin-x86_64.tar.gz"
       sha256 "$(hash chai-darwin-x86_64.tar.gz)"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/XopoIII/chai/releases/download/v#{version}/chai-linux-arm64.tar.gz"
+      url "https://github.com/XopoIII/chai/releases/download/$TAG/chai-linux-arm64.tar.gz"
       sha256 "$(hash chai-linux-arm64.tar.gz)"
     end
 
     on_intel do
-      url "https://github.com/XopoIII/chai/releases/download/v#{version}/chai-linux-x86_64.tar.gz"
+      url "https://github.com/XopoIII/chai/releases/download/$TAG/chai-linux-x86_64.tar.gz"
       sha256 "$(hash chai-linux-x86_64.tar.gz)"
     end
   end
@@ -91,7 +90,8 @@ end
 FORMULA
 
 cd "$WORK/tap"
-if git diff --quiet && git diff --cached --quiet; then
+if git ls-files --error-unmatch Formula/chai.rb >/dev/null 2>&1 \
+    && git diff --quiet -- Formula/chai.rb; then
     echo "formula is already at $TAG"
     exit 0
 fi

@@ -3,9 +3,13 @@
 macOS users can install chai from the project tap:
 
 ```sh
+brew trust XopoIII/chai
 brew install XopoIII/chai/chai
 brew upgrade chai
 ```
+
+Homebrew 7 refuses to load formulas from a third-party tap until it is trusted;
+`brew trust` is the one-time confirmation, and `brew install` may also ask.
 
 The formula installs the prebuilt archive for the current architecture and verifies the
 sha256 from the release `checksums.txt`. There is no build step and no dependency.
