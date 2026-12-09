@@ -28,10 +28,10 @@ pub(crate) struct Planning {
 }
 
 impl Planning {
-    pub(crate) fn start(relays: Vec<String>, timeout: u64, adaptive: bool) -> Planning {
+    pub(crate) fn start(relays: Vec<String>, config: Config, adaptive: bool) -> Planning {
         let (sender, receiver) = mpsc::channel();
         std::thread::spawn(move || {
-            let _ = sender.send(plan::plan(&relays, timeout, adaptive));
+            let _ = sender.send(plan::plan(&relays, &config, adaptive));
         });
         Planning {
             receiver,

@@ -110,6 +110,9 @@ chai check          # live: runs agy models through the proxy
   browser or clearing cookies does not help.
 - A browser challenge can survive `curl`: Google fingerprints TLS, so `chai check --google`
   may report the relay as reachable while a browser still gets the captcha page.
+- With `smart_dns = yes` chai also asks public Smart DNS providers for their relay
+  addresses and uses one for the Google surfaces when it verifies. Providers are
+  third-party, so an address can disappear; the relay path stays as the fallback.
 - When the check finds the captcha page, `chai install` leaves the Gemini domains direct
   instead of routing them through a relay Google rejects.
 

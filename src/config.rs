@@ -20,6 +20,10 @@ pub(crate) struct Config {
     pub(crate) direct_first: bool,
     /// Optional URL or path with extra relay addresses.
     pub(crate) relay_list: Option<String>,
+    /// Ask public Smart DNS providers for their relay addresses.
+    pub(crate) smart_dns: bool,
+    /// Provider DNS servers; the built-in list is used when empty.
+    pub(crate) smart_dns_providers: Vec<String>,
 }
 
 impl Default for Config {
@@ -38,6 +42,8 @@ impl Default for Config {
             ecs_subnet: None,
             direct_first: false,
             relay_list: None,
+            smart_dns: true,
+            smart_dns_providers: Vec::new(),
         }
     }
 }
@@ -149,6 +155,11 @@ impl Config {
     }
 
     /// Parses a `key = value` configuration document.
+    #[expect(
+        clippy::too_many_lines,
+        clippy::cognitive_complexity,
+        reason = "one flat match keeps every key visible"
+    )]
     pub(crate) fn parse(text: &str) -> Config {
         let mut config = Config::default();
         let mut relays: Vec<String> = Vec::new();
@@ -217,6 +228,21 @@ impl Config {
                         config.relay_list = Some(value);
                     }
                 }
+                "smart_dns" => {
+                    config.smart_dns = matches!(
+                        value.to_ascii_lowercase().as_str(),
+                        "1" | "yes" | "true" | "on"
+                    );
+                }
+                "smart_dns_provider" | "smart_dns_providers" => {
+                    config.smart_dns_providers.extend(
+                        value
+                            .split(',')
+                            .map(str::trim)
+                            .filter(|provider| !provider.is_empty())
+                            .map(str::to_owned),
+                    );
+                }
                 "proxy_port" | "port" => {
                     if let Ok(port) = value.parse::<u16>()
                         && port >= 1024
@@ -249,6 +275,10 @@ impl Config {
         let mut right_relays = other.relays.clone();
         left_relays.sort();
         right_relays.sort();
+        let mut left_providers = self.smart_dns_providers.clone();
+        let mut right_providers = other.smart_dns_providers.clone();
+        left_providers.sort();
+        right_providers.sort();
         left_hosts == right_hosts
             && left_relays == right_relays
             && self.cloud_code_url == other.cloud_code_url
@@ -257,6 +287,8 @@ impl Config {
             && self.ecs_subnet == other.ecs_subnet
             && self.direct_first == other.direct_first
             && self.relay_list == other.relay_list
+            && self.smart_dns == other.smart_dns
+            && left_providers == right_providers
     }
 
     /// Writes a commented default file when none exists.
@@ -331,7 +363,14 @@ timeout = 12\n\
 proxy_port = 8899\n\
 #\n\
 # auto_update - the service checks for a new release once a day and installs it.\n\
-auto_update = no\n";
+auto_update = no\n\
+#\n\
+# smart_dns - ask public Smart DNS providers for their relay addresses when\n\
+# they work from this network. Falls back to the relay path above.\n\
+smart_dns = yes\n\
+# smart_dns_providers - comma-separated provider DNS servers; the built-in\n\
+# list is used when empty.\n\
+# smart_dns_providers = 193.233.112.88, 212.109.195.93\n";
 
 #[cfg(test)]
 mod tests {

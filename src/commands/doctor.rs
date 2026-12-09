@@ -91,6 +91,10 @@ pub(crate) fn run(style: &Style, args: &crate::cli::Args) -> ExitCode {
         checks.push(check);
     }
 
+    if has_curl && let Some(check) = crate::smartdns::doctor_check(&config, config.timeout) {
+        checks.push(check);
+    }
+
     checks.extend(environment_checks(&config));
 
     checks::render(style, args.json, &checks);

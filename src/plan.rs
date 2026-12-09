@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Mutex;
 
+use crate::config::Config;
 use crate::egress;
 use crate::ui::Style;
 use crate::web;
@@ -38,6 +39,8 @@ pub(crate) struct GroupStatus {
     pub(crate) latency_ms: u128,
     pub(crate) error: Option<String>,
     pub(crate) usable: usize,
+    /// True when the group is routed through a Smart DNS provider relay.
+    pub(crate) smart: bool,
 }
 
 /// Everything the browser path needs: per-group health and the DNS rules.
@@ -73,11 +76,9 @@ pub(crate) fn panel(style: &Style, title: &str, plan: &Plan) {
     let mut rows: Vec<(char, &str, String)> = Vec::new();
     for status in statuses {
         match status.address {
-            Some(address) => rows.push((
-                'o',
-                status.name,
-                format!(
-                    "{} of {} domains · {address}{} · {} ms",
+            Some(address) => {
+                let mut detail = format!(
+                    "{} of {} domains · {address}{}",
                     status.usable,
                     status.domains.len(),
                     if status.relays.len() > 1 {
@@ -85,9 +86,16 @@ pub(crate) fn panel(style: &Style, title: &str, plan: &Plan) {
                     } else {
                         String::new()
                     },
-                    status.latency_ms
-                ),
-            )),
+                );
+                if status.smart {
+                    detail.push_str(" · smart dns");
+                } else {
+                    detail.push_str(" · ");
+                    detail.push_str(&status.latency_ms.to_string());
+                    detail.push_str(" ms");
+                }
+                rows.push(('o', status.name, detail));
+            }
             None => rows.push((
                 '!',
                 status.name,
@@ -121,8 +129,10 @@ pub(crate) fn panel(style: &Style, title: &str, plan: &Plan) {
 ///
 /// With `adaptive`, a domain that already works on the direct path is left
 /// there, so only blocked names go through a relay.
-pub(crate) fn plan(relays: &[String], timeout: u64, adaptive: bool) -> Plan {
+pub(crate) fn plan(relays: &[String], config: &Config, adaptive: bool) -> Plan {
+    let timeout = config.timeout;
     let blocked = crate::google::blocked(relays, timeout.min(DOMAIN_TIMEOUT));
+    let smart = crate::smartdns::resolve(config, timeout);
     let mut statuses = evaluate_groups(relays, &blocked, timeout);
     let mut rules: BTreeMap<String, Vec<Ipv4Addr>> = BTreeMap::new();
     let mut domains: BTreeSet<String> = BTreeSet::new();
@@ -167,6 +177,17 @@ pub(crate) fn plan(relays: &[String], timeout: u64, adaptive: bool) -> Plan {
     for suffix in crate::geo::SUFFIXES {
         domains.insert((*suffix).to_owned());
     }
+    if !smart.is_empty() {
+        apply_smart(
+            &mut statuses,
+            &smart,
+            &mut rules,
+            &mut domains,
+            &mut direct,
+            &mut skipped,
+            &mut throttled,
+        );
+    }
     // Only pay for the control query when nothing was routed at all.
     let online = !rules.is_empty() || egress::network_ok();
     Plan {
@@ -205,7 +226,64 @@ fn evaluate_groups(
 
 /// Browser groups whose names Google checks for a captcha.
 fn google_group(name: &str) -> bool {
-    matches!(name, "Gemini" | "Antigravity")
+    web::google_group(name)
+}
+
+/// Replaces relay results with verified Smart DNS relays where they exist.
+fn apply_smart(
+    statuses: &mut [GroupStatus],
+    smart: &BTreeMap<String, Vec<Ipv4Addr>>,
+    rules: &mut BTreeMap<String, Vec<Ipv4Addr>>,
+    domains: &mut BTreeSet<String>,
+    direct: &mut Vec<String>,
+    skipped: &mut Vec<String>,
+    throttled: &mut Vec<String>,
+) {
+    for (domain, addresses) in smart {
+        rules.insert(domain.clone(), addresses.clone());
+        domains.insert(domain.clone());
+        direct.retain(|name| name.as_str() != domain.as_str());
+        skipped.retain(|name| name.as_str() != domain.as_str());
+        throttled.retain(|name| name.as_str() != domain.as_str());
+    }
+    for status in statuses {
+        if google_group(status.name) {
+            use_smart(status, smart);
+        }
+    }
+}
+
+/// Fills one group from the verified Smart DNS addresses.
+fn use_smart(status: &mut GroupStatus, smart: &BTreeMap<String, Vec<Ipv4Addr>>) {
+    let (addresses, usable) = smart_relays(status.domains, smart);
+    if addresses.is_empty() {
+        return;
+    }
+    status.address = addresses.first().copied();
+    status.usable = usable;
+    status.relays = addresses;
+    status.smart = true;
+    status.error = None;
+}
+
+/// Collects verified relays for the domains of one group.
+fn smart_relays(
+    domains: &[&str],
+    smart: &BTreeMap<String, Vec<Ipv4Addr>>,
+) -> (Vec<Ipv4Addr>, usize) {
+    let mut addresses: Vec<Ipv4Addr> = Vec::new();
+    let mut usable = 0;
+    for domain in domains {
+        let Some(found) = smart.get(*domain) else {
+            continue;
+        };
+        usable += 1;
+        addresses.extend(found.iter().copied());
+    }
+    addresses.sort_unstable();
+    addresses.dedup();
+    addresses.truncate(MAX_ADDRESSES);
+    (addresses, usable)
 }
 
 fn evaluate(
@@ -253,6 +331,7 @@ fn evaluate(
             .is_none()
             .then(|| format!("{}: {last_error}", group.anchor)),
         usable: 0,
+        smart: false,
     }
 }
 

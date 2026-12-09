@@ -52,7 +52,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     }
 
     let plan = ui::spin(style, "checking browser surfaces", || {
-        plan::plan(&relays, config.timeout, config.direct_first)
+        plan::plan(&relays, &config, config.direct_first)
     });
     plan::panel(style, "chai web", &plan);
     let Plan {

@@ -132,7 +132,7 @@ pub(crate) fn assess(style: &Style, config: &Config) {
 
     let relays = crate::relaylist::merged(config);
     let plan = ui::spin(style, "checking browser surfaces", || {
-        plan::plan(&relays, config.timeout, config.direct_first)
+        plan::plan(&relays, config, config.direct_first)
     });
     println!();
     plan::panel(style, "what works", &plan);

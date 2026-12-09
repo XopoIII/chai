@@ -98,9 +98,15 @@ pub(crate) const GROUPS: &[Group] = &[
     },
 ];
 
-/// Browser rules are implemented for macOS (resolver files) and Windows (NRPT).
+/// Browser rules are implemented for macOS (resolver files), Windows (NRPT)
+/// and Linux (systemd-resolved).
 pub(crate) fn supported() -> bool {
     cfg!(any(target_os = "macos", windows, target_os = "linux"))
+}
+
+/// Browser groups whose names Google checks for a region or a captcha.
+pub(crate) fn google_group(name: &str) -> bool {
+    matches!(name, "Gemini" | "Antigravity")
 }
 
 pub(crate) use crate::resolver::{

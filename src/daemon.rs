@@ -140,7 +140,7 @@ fn schedule_plan(
     }
     Some(Planning::start(
         relays.to_vec(),
-        config.timeout,
+        config.clone(),
         config.direct_first,
     ))
 }

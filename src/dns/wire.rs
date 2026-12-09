@@ -244,8 +244,19 @@ pub(crate) fn build_empty(packet: &[u8], question: &Question) -> Option<Vec<u8>>
 
 /// Asks a specific resolver and returns the A records.
 pub(crate) fn resolve_via(server: SocketAddr, name: &str) -> Option<Vec<Ipv4Addr>> {
+    resolve_via_timeout(server, name, 2)
+}
+
+/// Asks a specific resolver, waiting no longer than `seconds`.
+pub(crate) fn resolve_via_timeout(
+    server: SocketAddr,
+    name: &str,
+    seconds: u64,
+) -> Option<Vec<Ipv4Addr>> {
     let socket = UdpSocket::bind(("0.0.0.0", 0)).ok()?;
-    socket.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
+    socket
+        .set_read_timeout(Some(Duration::from_secs(seconds.max(1))))
+        .ok()?;
     let id = 0x434a;
     let request = build_query_type(id, name, TYPE_A);
     socket.send_to(&request, server).ok()?;

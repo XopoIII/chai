@@ -147,6 +147,8 @@ proxy_port = 8899
 direct_first = no
 ecs_subnet = 45.131.64.0/24
 # relay_list = https://example.com/chai-relays.txt
+smart_dns = yes
+# smart_dns_providers = 193.233.112.88, 153.80.200.170
 ```
 
 `chai install` copies this file to the system location the service reads. Several relays may
@@ -161,6 +163,12 @@ a connection fails. For browsers every healthy relay is written into the DNS ans
 blocked address does not take the page down. `relay_list` can add addresses from an HTTPS
 URL or a local file; every entry must be a public IPv4 address and the last good list is
 kept when a download fails.
+
+With `smart_dns = yes` chai also asks public Smart DNS providers for their relay
+addresses. Every answer is compared with independent resolvers and checked with a real TLS
+request, so a direct Google address or a dead provider is ignored; when nothing works the
+configured relay stays. Providers are third-party, so their addresses and availability
+change over time; `smart_dns_providers` overrides the built-in list.
 
 `direct_first` is off on purpose. Turning it on keeps a domain on the direct path when its
 front page loads, which is not the same as the app working: Gemini and ChatGPT can serve a
