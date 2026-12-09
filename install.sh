@@ -72,16 +72,13 @@ echo "installed: $INSTALL_DIR/chai"
 "$INSTALL_DIR/chai" --version || true
 echo
 
-# `curl | sh` leaves stdin on the script, so prompts and the installed command
-# read the terminal directly when one is attached.
+# `curl | sh` leaves stdin on the script, so the installed command reads the
+# terminal directly when one is attached. chai asks its own questions (service,
+# updates) exactly once, so the installer does not ask them again.
 if [ -t 1 ] && [ -r /dev/tty ]; then
-    printf 'Run "chai install" now to start chai at boot? [y/N] '
-    answer=""
-    read -r answer < /dev/tty || answer=""
-    case "$answer" in
-        y|Y|yes|YES) "$INSTALL_DIR/chai" install < /dev/tty ;;
-        *) echo "next: run \`chai\` for the menu, or \`chai install\` to keep it running at boot" ;;
-    esac
+    if ! "$INSTALL_DIR/chai" install < /dev/tty; then
+        echo "next: run \`chai\` for the menu, or \`chai install\` to keep it running at boot"
+    fi
 else
     echo "next: run \`chai\` for the menu, or \`chai install\` to keep it running at boot"
 fi

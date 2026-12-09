@@ -111,18 +111,13 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, IntPtr wPa
     }
     Write-Host ""
 
-    $run = $false
+    # chai asks its own questions (service, updates) exactly once, so the
+    # installer does not ask them again.
     if (-not [Console]::IsInputRedirected) {
-        try {
-            $answer = Read-Host 'Run "chai install" now to start chai at boot? [y/N]'
-            $run = $answer -match '^(y|yes)$'
-        }
-        catch {
-            $run = $false
-        }
-    }
-    if ($run) {
         & (Join-Path $installDir "chai.exe") install
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host 'next: run "chai" for the menu, or "chai install" to keep it running at boot'
+        }
     }
     else {
         Write-Host 'next: run "chai" for the menu, or "chai install" to keep it running at boot'

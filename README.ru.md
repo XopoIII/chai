@@ -54,10 +54,10 @@ Windows (PowerShell):
 irm https://github.com/XopoIII/chai/releases/latest/download/install.ps1 | iex
 ```
 
-Оба установщика прописывают `chai` в PATH для текущего окна и новых терминалов, а затем
-спрашивают `Run "chai install" now to start chai at boot?`. Ответьте да — и больше ничего
-вводить не нужно; ответьте нет, чтобы запустить `chai install` позже. `chai install`
-запросит sudo на macOS и Linux и UAC на Windows. Все нативные shell — PowerShell, cmd, Git Bash, MSYS2 и fish —
+Оба установщика прописывают `chai` в PATH для текущего окна и новых терминалов и сразу
+запускают `chai install`, если есть терминал: все вопросы задаются один раз — про службу и
+про ежедневную проверку обновлений. Ответьте нет, чтобы запустить `chai install` позже.
+`chai install` запросит sudo на macOS и Linux и UAC на Windows. Все нативные shell — PowerShell, cmd, Git Bash, MSYS2 и fish —
 наследуют этот PATH; внутри WSL обёртка `chai` вызывает Windows-бинарник.
 
 На Windows установщик также отключает автоматический DNS-over-HTTPS (DNS Windows и политики
