@@ -26,9 +26,13 @@ const WATCH_TICKS: u32 = 30;
 const SWITCH_PAUSE: Duration = Duration::from_secs(30);
 /// Shortest gap between two watchdog-driven rebuilds.
 const WATCH_PAUSE: Duration = Duration::from_secs(60);
+/// The same gap while the uplink is down: retry faster to catch the return.
+const WATCH_DOWN_PAUSE: Duration = Duration::from_secs(15);
 
 /// Long-running mode started by the platform service manager.
 pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
+    let stamped = style.stamped();
+    let style = &stamped;
     let config = Config::load();
     if let Err(error) = crate::geo::configure(config.ecs_subnet.as_deref()) {
         style.warn("ecs", &error);
@@ -63,9 +67,11 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
             break;
         }
         ensure_alive(style, &mut proxy, &mut resolver);
+        refresh_upstream(style, resolver.as_ref(), ticks);
         let switch = switch_due(proxy.as_ref(), &mut failures, &mut switched);
         let broken = ticks.is_multiple_of(WATCH_TICKS) && watch.broken(config.timeout);
-        let rebuild = switch || watch_due(broken, &mut watched);
+        let down = broken && crate::planner::held_for(&crate::config::data_dir()).is_some();
+        let rebuild = switch || watch_due(broken, down, &mut watched);
         if rebuild && broken {
             style.warn("watch", "a routed surface stopped answering; rebuilding");
         }
@@ -184,15 +190,41 @@ fn switch_due(proxy: Option<&Proxy>, failures: &mut u64, switched: &mut Option<I
 }
 
 /// True when the watchdog should rebuild now, at most once per pause.
-fn watch_due(broken: bool, last: &mut Option<Instant>) -> bool {
+///
+/// While the last plan found nothing the uplink is down, so the watchdog
+/// retries faster to catch the moment the network comes back.
+fn watch_due(broken: bool, down: bool, last: &mut Option<Instant>) -> bool {
     if !broken {
         return false;
     }
-    let ready = last.is_none_or(|at| at.elapsed() >= WATCH_PAUSE);
+    let pause = if down { WATCH_DOWN_PAUSE } else { WATCH_PAUSE };
+    let ready = last.is_none_or(|at| at.elapsed() >= pause);
     if ready {
         *last = Some(Instant::now());
     }
     ready
+}
+
+/// Re-reads the resolver the network uses, so a VPN or Wi-Fi change is picked
+/// up without restarting the service.
+fn refresh_upstream(style: &Style, resolver: Option<&DnsRelay>, ticks: u32) {
+    if !ticks.is_multiple_of(WATCH_TICKS) {
+        return;
+    }
+    let Some(active) = resolver else {
+        return;
+    };
+    let upstream = crate::planner::upstream_resolver();
+    if upstream != active.upstream() {
+        active.set_upstream(upstream);
+        style.info(
+            "dns",
+            &format!(
+                "upstream {}",
+                upstream.map_or_else(|| "system".to_owned(), |address| address.to_string())
+            ),
+        );
+    }
 }
 
 /// Starts a routing check when one is due and the port is free.
@@ -349,8 +381,15 @@ mod tests {
     #[test]
     fn a_broken_surface_rebuilds_at_most_once_per_pause() {
         let mut last = None;
-        assert!(!watch_due(false, &mut last));
-        assert!(watch_due(true, &mut last));
-        assert!(!watch_due(true, &mut last));
+        assert!(!watch_due(false, false, &mut last));
+        assert!(watch_due(true, false, &mut last));
+        assert!(!watch_due(true, false, &mut last));
+    }
+
+    #[test]
+    fn a_down_uplink_also_rate_limits_the_retry() {
+        let mut last = None;
+        assert!(watch_due(true, true, &mut last));
+        assert!(!watch_due(true, true, &mut last));
     }
 }

@@ -80,6 +80,23 @@ chai check          # live: runs agy models through the proxy
 - To rule the service out entirely, run `chai run -- models`. It starts its own proxy in
   the foreground and touches nothing.
 
+## A VPN is on and the sites stop working
+
+- chai does not touch the VPN handshake. A VPN that cannot connect is its own problem; chai
+  only reports the consequence, because its relay path runs through the tunnel.
+- `chai status` shows `uplink down · holding the last good rules for N min` while the
+  network is missing: chai keeps the last working rules and retries every few seconds.
+- `502 Bad Gateway` in the client log means the loopback proxy could not open any relay. It
+  retries the whole set for five seconds first, so a short reconnect usually passes; a
+  longer outage surfaces as `502`.
+- With a full tunnel everything works as before: the relay still hides the exit address from
+  Google. With a split tunnel keep the relay addresses out of the tunnel
+  (`chai relay list`, `chai web --dry-run`).
+- After connecting or disconnecting a VPN the upstream DNS is re-read within half a minute;
+  `chai service restart` forces it at once.
+- A kill switch that blocks traffic outside the tunnel must allow the relay, or the tunnel
+  must carry everything.
+
 ## The browser opens but a site is broken
 
 - Turn off secure DNS (DNS over HTTPS) in the browser. With it on, the browser ignores the

@@ -57,7 +57,8 @@ impl Planning {
     }
 }
 
-fn upstream_resolver() -> Option<std::net::SocketAddr> {
+/// The resolver that was active before chai, used to forward every other name.
+pub(crate) fn upstream_resolver() -> Option<std::net::SocketAddr> {
     use std::net::{IpAddr, Ipv4Addr, SocketAddr};
     if let Ok(text) = std::fs::read_to_string("/etc/resolv.conf") {
         for line in text.lines() {
@@ -110,6 +111,42 @@ pub(crate) fn settle_plan(
     Some(job)
 }
 
+/// File that marks a plan which found nothing while the old rules stay.
+const HOLD_FILE: &str = "hold.stamp";
+
+/// Marks that the previous rules are held because no relay answered.
+fn mark_hold() {
+    let _ = std::fs::write(
+        hold_path(&crate::config::data_dir()),
+        now_seconds().to_string(),
+    );
+}
+
+/// Clears the mark once a plan found working routes again.
+fn clear_hold() {
+    let _ = std::fs::remove_file(hold_path(&crate::config::data_dir()));
+}
+
+/// Seconds since the last plan found nothing, when the old rules are held.
+///
+/// The service writes the mark into its own data directory, so the status
+/// screen asks for that directory explicitly instead of its own.
+pub(crate) fn held_for(dir: &std::path::Path) -> Option<u64> {
+    let text = std::fs::read_to_string(hold_path(dir)).ok()?;
+    let since: u64 = text.trim().parse().ok()?;
+    Some(now_seconds().saturating_sub(since))
+}
+
+fn hold_path(dir: &std::path::Path) -> std::path::PathBuf {
+    dir.join(HOLD_FILE)
+}
+
+fn now_seconds() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |duration| duration.as_secs())
+}
+
 /// Applies a fresh plan without ever dropping rules that still work.
 fn apply_plan(
     style: &Style,
@@ -120,9 +157,11 @@ fn apply_plan(
     watch: &mut crate::watch::Watch,
 ) {
     if fresh.rules.is_empty() {
+        mark_hold();
         report_empty(style, &fresh, resolver.is_some());
         return;
     }
+    clear_hold();
     // Check registration on a name that is really routed: an anchor can be
     // skipped while the rest of its group works.
     let anchor = fresh
@@ -252,5 +291,17 @@ mod tests {
         assert!(plan_slot(None, 0));
         assert!(!plan_slot(None, 1));
         assert!(plan_slot(None, RETRY_TICKS));
+    }
+
+    #[test]
+    fn the_hold_mark_is_read_from_any_data_directory() {
+        let dir = std::env::temp_dir().join(format!("chai-hold-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(held_for(&dir).is_none());
+        std::fs::write(hold_path(&dir), "0").unwrap();
+        assert!(held_for(&dir).is_some());
+        std::fs::remove_file(hold_path(&dir)).unwrap();
+        assert!(held_for(&dir).is_none());
+        let _ = std::fs::remove_dir(&dir);
     }
 }

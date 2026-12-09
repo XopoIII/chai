@@ -186,6 +186,26 @@ the relay serves.
 relay's country; set it to your own network when the relay is far away and thumbnails pick a
 distant image server.
 
+## A VPN or another tunnel is running
+
+chai and a VPN coexist: chai routes only its own names, answers only its own DNS and keeps
+its proxy on loopback. The AI traffic still leaves through the relay, so Google sees the
+relay address, not the VPN exit.
+
+- Full tunnel: nothing to change. chai reaches the relay through the tunnel; run `chai check`
+  and, when it passes, keep it as is.
+- Split tunnel: keep the chai relay out of the tunnel. The addresses come from
+  `chai relay list` and `chai web --dry-run`; a Smart DNS address can change over time, so
+  re-check after a switch.
+- After connecting or disconnecting a VPN, the service picks up the new DNS upstream within
+  half a minute; `chai service restart` does it at once.
+- A kill switch that blocks traffic outside the tunnel must allow the relay, or the tunnel
+  has to carry everything. While the network is down chai holds the last good rules, retries
+  every few seconds and shows `uplink down` in `chai status`.
+- To use the VPN for everything instead, stop chai: `chai service stop` and either
+  `chai uninstall` or `unset HTTPS_PROXY HTTP_PROXY https_proxy http_proxy`, so `agy` does
+  not point at a stopped proxy.
+
 ## Safety
 
 - `chai` and `chai run` change nothing on disk. Only `chai install` writes system files.

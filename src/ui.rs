@@ -4,13 +4,16 @@ use std::io::{self, IsTerminal, Write as _};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// Output style chosen from the terminal and the environment.
 #[derive(Debug, Clone)]
 pub(crate) struct Style {
     color: bool,
     ascii: bool,
+    /// Local offset in seconds when every line is prefixed with the time, as
+    /// the service log needs.
+    stamp: Option<i64>,
 }
 
 impl Style {
@@ -26,7 +29,37 @@ impl Style {
         Style {
             color,
             ascii: force_plain || !tty,
+            stamp: None,
         }
+    }
+
+    /// A copy that prefixes every line with the local time.
+    ///
+    /// The service writes to a file that is read long after the fact, so a row
+    /// without a clock is hard to line up with a client log. The offset is
+    /// asked from `date` once, which keeps the rest of the output library-free.
+    pub(crate) fn stamped(&self) -> Style {
+        Style {
+            color: self.color,
+            ascii: self.ascii,
+            stamp: Some(local_offset_seconds()),
+        }
+    }
+
+    fn stamp(&self) -> String {
+        let Some(offset) = self.stamp else {
+            return String::new();
+        };
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |duration| duration.as_secs());
+        let local = (now as i64 + offset).rem_euclid(86_400);
+        format!(
+            "[{:02}:{:02}:{:02}] ",
+            local / 3_600,
+            local % 3_600 / 60,
+            local % 60
+        )
     }
 
     /// True when the output can be redrawn in place.
@@ -114,7 +147,8 @@ impl Style {
             _ => detail,
         };
         let name = format!("{name:<22}");
-        println!("  {} {} {}", icon, self.bold(&name), detail);
+        let stamp = self.stamp();
+        println!("  {stamp}{} {} {}", icon, self.bold(&name), detail);
     }
 
     pub(crate) fn ok(&self, name: &str, detail: &str) {
@@ -132,7 +166,8 @@ impl Style {
 
     pub(crate) fn hint(&self, text: &str) {
         let arrow = if self.ascii { "->" } else { "→" };
-        println!("  {} {}", self.dim(arrow), self.dim(text));
+        let stamp = self.stamp();
+        println!("  {stamp}{} {}", self.dim(arrow), self.dim(text));
     }
 
     /// Draws a bordered status panel with one row per checked item.
@@ -184,7 +219,8 @@ impl Style {
     pub(crate) fn banner(&self, subtitle: &str) {
         let title = format!("chai {}", env!("CARGO_PKG_VERSION"));
         if self.ascii {
-            println!("== {title} == {subtitle}");
+            let stamp = self.stamp();
+            println!("{stamp}== {title} == {subtitle}");
             return;
         }
         println!();
@@ -333,4 +369,45 @@ fn animate(stop: &AtomicBool, label: &str, ascii: bool) {
 pub(crate) fn spin<T>(style: &Style, label: &str, work: impl FnOnce() -> T) -> T {
     let _spinner = Spinner::start(style, label);
     work()
+}
+
+/// Local UTC offset in seconds, asked from `date` once per stamped style.
+fn local_offset_seconds() -> i64 {
+    let Ok(output) = std::process::Command::new("date").arg("+%z").output() else {
+        return 0;
+    };
+    parse_offset(&String::from_utf8_lossy(&output.stdout))
+}
+
+/// Parses a `date +%z` offset such as `+1000` or `-0530`.
+fn parse_offset(text: &str) -> i64 {
+    let text = text.trim();
+    let (sign, digits) = match text.as_bytes().first() {
+        Some(b'-') => (-1, &text[1..]),
+        Some(b'+') => (1, &text[1..]),
+        _ => return 0,
+    };
+    let hours: i64 = digits
+        .get(..2)
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0);
+    let minutes: i64 = digits
+        .get(2..4)
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0);
+    sign * (hours * 3_600 + minutes * 60)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_the_utc_offset() {
+        assert_eq!(parse_offset("+1000\n"), 36_000);
+        assert_eq!(parse_offset("-0530"), -19_800);
+        assert_eq!(parse_offset("+0000"), 0);
+        assert_eq!(parse_offset(""), 0);
+        assert_eq!(parse_offset("junk"), 0);
+    }
 }

@@ -23,6 +23,22 @@ const STALL: Duration = Duration::from_secs(10);
 #[cfg(test)]
 const STALL: Duration = Duration::from_millis(200);
 
+/// How long a CONNECT waits for the uplink to come back before answering 502.
+///
+/// A VPN reconnect or a route change blackholes the relay for a few seconds;
+/// retrying inside the same CONNECT turns an error in the client into a slow
+/// response.
+#[cfg(not(test))]
+const CONNECT_GRACE: Duration = Duration::from_secs(5);
+#[cfg(test)]
+const CONNECT_GRACE: Duration = Duration::from_millis(120);
+
+/// Pause between two attempts inside the grace window.
+#[cfg(not(test))]
+const CONNECT_PAUSE: Duration = Duration::from_millis(500);
+#[cfg(test)]
+const CONNECT_PAUSE: Duration = Duration::from_millis(20);
+
 /// Upper bound on the CONNECT request line and headers.
 const MAX_HEAD: usize = 32_768;
 
@@ -73,7 +89,7 @@ pub(crate) fn handle(mut client: TcpStream, routes: &Pins, health: &Health) -> s
     };
 
     let targets = targets(&host, routes, health);
-    let Some((mut upstream, index)) = open(&targets, 0, &host, port, health) else {
+    let Some((mut upstream, index)) = open_retry(&targets, &host, port, health) else {
         let _ = client.write_all(b"HTTP/1.1 502 Bad Gateway\r\n\r\n");
         return Ok(());
     };
@@ -256,6 +272,26 @@ fn open(
     None
 }
 
+/// Opens a candidate, retrying the whole set for [`CONNECT_GRACE`].
+fn open_retry(
+    targets: &[Target],
+    host: &str,
+    port: u16,
+    health: &Health,
+) -> Option<(TcpStream, usize)> {
+    let started = std::time::Instant::now();
+    loop {
+        if let Some(found) = open(targets, 0, host, port, health) {
+            return Some(found);
+        }
+        if started.elapsed() >= CONNECT_GRACE {
+            return None;
+        }
+        debug("no relay reachable yet; waiting for the uplink");
+        thread::sleep(CONNECT_PAUSE);
+    }
+}
+
 fn dial_address(address: &str, port: u16) -> std::io::Result<TcpStream> {
     let socket = if let Ok(parsed) = address.parse::<IpAddr>() {
         SocketAddr::new(parsed, port)
@@ -378,6 +414,17 @@ mod tests {
                 Target::Relay("1.1.1.1".to_owned())
             ]
         );
+    }
+
+    #[test]
+    fn an_unreachable_relay_is_retried_before_the_502() {
+        let health = Health::default();
+        let targets = vec![Target::Relay("127.0.0.1".to_owned())];
+        let started = std::time::Instant::now();
+        // Port 1 on loopback refuses immediately, so the grace window runs dry.
+        assert!(open_retry(&targets, "example.com", 1, &health).is_none());
+        assert!(started.elapsed() >= CONNECT_GRACE);
+        assert!(health.epoch() >= 2, "the set is tried more than once");
     }
 
     #[test]

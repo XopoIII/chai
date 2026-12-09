@@ -38,6 +38,7 @@ pub(crate) struct DnsRelay {
     running: Arc<AtomicBool>,
     alive: Arc<AtomicBool>,
     rules: Arc<RwLock<Rules>>,
+    upstream: Arc<RwLock<Option<SocketAddr>>>,
 }
 
 impl DnsRelay {
@@ -57,6 +58,18 @@ impl DnsRelay {
             *table = rules;
         }
     }
+
+    /// The resolver every name outside the rules is forwarded to.
+    pub(crate) fn upstream(&self) -> Option<SocketAddr> {
+        self.upstream.read().map_or(None, |upstream| *upstream)
+    }
+
+    /// Replaces the upstream resolver, e.g. after the network changed.
+    pub(crate) fn set_upstream(&self, upstream: Option<SocketAddr>) {
+        if let Ok(mut current) = self.upstream.write() {
+            *current = upstream;
+        }
+    }
 }
 
 /// Returns true when the loopback port can be bound right now.
@@ -72,9 +85,11 @@ pub(crate) fn start(port: u16, rules: Rules, upstream: Option<SocketAddr>) -> io
     let running = Arc::new(AtomicBool::new(true));
     let alive = Arc::new(AtomicBool::new(true));
     let rules = Arc::new(RwLock::new(rules));
+    let upstream = Arc::new(RwLock::new(upstream));
     let stop = Arc::clone(&running);
     let living = Arc::clone(&alive);
     let table = Arc::clone(&rules);
+    let resolver = Arc::clone(&upstream);
     thread::spawn(move || {
         let mut buffer = [0u8; 4096];
         let mut failures = 0;
@@ -83,7 +98,7 @@ pub(crate) fn start(port: u16, rules: Rules, upstream: Option<SocketAddr>) -> io
                 Ok((length, peer)) => {
                     failures = 0;
                     let packet = &buffer[..length];
-                    if let Some(answer) = answer(&table, upstream, packet) {
+                    if let Some(answer) = answer(&table, &resolver, packet) {
                         let _ = socket.send_to(&answer, peer);
                     }
                 }
@@ -107,15 +122,23 @@ pub(crate) fn start(port: u16, rules: Rules, upstream: Option<SocketAddr>) -> io
         running,
         alive,
         rules,
+        upstream,
     })
 }
 
 /// Answers from the current table, or forwards the packet upstream.
-fn answer(table: &RwLock<Rules>, upstream: Option<SocketAddr>, packet: &[u8]) -> Option<Vec<u8>> {
+fn answer(
+    table: &RwLock<Rules>,
+    upstream: &RwLock<Option<SocketAddr>>,
+    packet: &[u8],
+) -> Option<Vec<u8>> {
     // The guard is released before any socket work so a slow upstream cannot
     // hold up a rule replacement.
     let local = table.read().ok().and_then(|rules| respond(&rules, packet));
-    local.or_else(|| forward(upstream, packet))
+    local.or_else(|| {
+        let upstream = upstream.read().ok().and_then(|current| *current);
+        forward(upstream, packet)
+    })
 }
 
 fn respond(rules: &Rules, packet: &[u8]) -> Option<Vec<u8>> {

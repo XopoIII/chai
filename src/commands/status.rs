@@ -109,6 +109,15 @@ fn now_rows(config: &Config, state: service::Status, newest: Option<&str>) -> Ve
     } else {
         ('i', "browser", "no rules yet".to_owned())
     });
+    if state.installed
+        && let Some(seconds) = crate::planner::held_for(&crate::config::system_data_dir())
+    {
+        rows.push((
+            '!',
+            "uplink",
+            format!("down · holding the last good rules for {}", age(seconds)),
+        ));
+    }
     if state.installed {
         rows.push((
             'i',
@@ -124,6 +133,17 @@ fn now_rows(config: &Config, state: service::Status, newest: Option<&str>) -> Ve
         rows.push(('!', "update", format!("v{version} available · chai update")));
     }
     rows
+}
+
+/// A short human age for the hold row.
+fn age(seconds: u64) -> String {
+    if seconds < 90 {
+        format!("{seconds} s")
+    } else if seconds < 5_400 {
+        format!("{} min", seconds / 60)
+    } else {
+        format!("{} h", seconds / 3_600)
+    }
 }
 
 fn tool_rows(config: &Config, verbose: bool) -> Vec<Row> {
