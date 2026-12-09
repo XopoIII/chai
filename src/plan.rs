@@ -10,16 +10,20 @@ use std::net::Ipv4Addr;
 use std::sync::Mutex;
 
 use crate::egress;
+use crate::ui::Style;
 use crate::web;
 
 /// Upper bound on the addresses written into one DNS answer.
 const MAX_ADDRESSES: usize = 4;
 
 /// Domains are probed faster than relays: a plan must stay short.
-const DOMAIN_TIMEOUT: u64 = 6;
+const DOMAIN_TIMEOUT: u64 = 8;
 
 /// Domains probed at the same time.
-const PROBE_THREADS: usize = 8;
+const PROBE_THREADS: usize = 12;
+
+/// A transient failure is retried once before a domain is left direct.
+const RETRY_PAUSE: std::time::Duration = std::time::Duration::from_millis(400);
 
 /// Health of one browser surface.
 #[derive(Debug)]
@@ -58,6 +62,57 @@ impl Plan {
             .collect::<BTreeSet<&Ipv4Addr>>()
             .len()
     }
+}
+
+/// Draws the per-surface panel used by `chai web` and the installer.
+pub(crate) fn panel(style: &Style, title: &str, plan: &Plan) {
+    let statuses = &plan.statuses;
+    let domains = plan.domains.len();
+    let mut rows: Vec<(char, &str, String)> = Vec::new();
+    for status in statuses {
+        match status.address {
+            Some(address) => rows.push((
+                'o',
+                status.name,
+                format!(
+                    "{} of {} domains · {address}{} · {} ms",
+                    status.usable,
+                    status.domains.len(),
+                    if status.relays.len() > 1 {
+                        format!(" +{}", status.relays.len() - 1)
+                    } else {
+                        String::new()
+                    },
+                    status.latency_ms
+                ),
+            )),
+            None => rows.push((
+                '!',
+                status.name,
+                format!(
+                    "{} · left direct",
+                    status
+                        .error
+                        .as_deref()
+                        .unwrap_or("no relay passed the TLS check")
+                ),
+            )),
+        }
+    }
+    rows.push((
+        'i',
+        "domains",
+        if domains == 0 {
+            "none".to_owned()
+        } else {
+            domains.to_string()
+        },
+    ));
+    let borrowed: Vec<(char, &str, &str)> = rows
+        .iter()
+        .map(|(kind, label, detail)| (*kind, *label, detail.as_str()))
+        .collect();
+    style.panel(title, &borrowed);
 }
 
 /// Probes every group anchor, then every domain on every healthy relay.
@@ -171,6 +226,9 @@ fn evaluate(group: &web::Group, relays: &[String], timeout: u64) -> GroupStatus 
 struct DomainResult {
     relays: Vec<Ipv4Addr>,
     throttled: bool,
+    /// True when a retry could plausibly succeed: no status line at all, or a
+    /// transfer that stalled. A refused name is never retried.
+    retryable: bool,
 }
 
 /// Probes each domain on every candidate relay, in parallel across domains.
@@ -203,17 +261,34 @@ fn record(found: &Mutex<BTreeMap<String, DomainResult>>, domain: &str, result: D
 }
 
 fn probe_domain(candidates: &[Ipv4Addr], domain: &str, timeout: u64) -> DomainResult {
+    let first = attempt(candidates, domain, timeout);
+    if !first.relays.is_empty() || !first.retryable {
+        return first;
+    }
+    // A single slow probe under load must not remove a working domain for five
+    // minutes, so give a transient failure one more chance.
+    std::thread::sleep(RETRY_PAUSE);
+    attempt(candidates, domain, timeout)
+}
+
+fn attempt(candidates: &[Ipv4Addr], domain: &str, timeout: u64) -> DomainResult {
     let mut relays = Vec::new();
     let mut throttled = false;
+    let mut retryable = false;
     for address in candidates.iter().take(MAX_ADDRESSES) {
         let check = egress::probe(&address.to_string(), domain, timeout);
         if check.ok {
             relays.push(*address);
-        } else if check.throttled {
-            throttled = true;
+        } else {
+            throttled |= check.throttled;
+            retryable |= check.code == 0 || check.throttled;
         }
     }
-    DomainResult { relays, throttled }
+    DomainResult {
+        relays,
+        throttled,
+        retryable,
+    }
 }
 
 #[cfg(test)]
@@ -224,6 +299,7 @@ mod tests {
     fn a_domain_without_candidates_stays_direct() {
         let result = probe_domain(&[], "gemini.google.com", 1);
         assert_eq!(result.relays.len(), 0);
+        assert!(!result.retryable);
         assert!(!result.throttled);
     }
 

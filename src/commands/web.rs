@@ -48,6 +48,8 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
+    let plan = plan::plan(&relays, config.timeout);
+    plan::panel(style, "chai web", &plan);
     let Plan {
         statuses,
         rules,
@@ -55,9 +57,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
         skipped,
         throttled,
         ..
-    } = plan::plan(&relays, config.timeout);
-
-    show_panel(style, &statuses, domains.len());
+    } = plan;
     if !skipped.is_empty() {
         style.info(
             "skipped",
@@ -99,55 +99,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
         return elevate(style, args);
     }
 
-    apply(style, args, &statuses, rules, domains)
-}
-
-fn show_panel(style: &Style, statuses: &[GroupStatus], domains: usize) {
-    let mut rows: Vec<(char, &str, String)> = Vec::new();
-    for status in statuses {
-        match status.address {
-            Some(address) => rows.push((
-                'o',
-                status.name,
-                format!(
-                    "{} of {} domains · {address}{} · {} ms",
-                    status.usable,
-                    status.domains.len(),
-                    if status.relays.len() > 1 {
-                        format!(" +{}", status.relays.len() - 1)
-                    } else {
-                        String::new()
-                    },
-                    status.latency_ms
-                ),
-            )),
-            None => rows.push((
-                '!',
-                status.name,
-                format!(
-                    "{} · left direct",
-                    status
-                        .error
-                        .as_deref()
-                        .unwrap_or("no relay passed the TLS check")
-                ),
-            )),
-        }
-    }
-    rows.push((
-        'i',
-        "domains",
-        if domains == 0 {
-            "none".to_owned()
-        } else {
-            domains.to_string()
-        },
-    ));
-    let borrowed: Vec<(char, &str, &str)> = rows
-        .iter()
-        .map(|(kind, label, detail)| (*kind, *label, detail.as_str()))
-        .collect();
-    style.panel("chai web", &borrowed);
+    apply(style, args, rules, domains)
 }
 
 fn dry_run(
@@ -277,11 +229,15 @@ fn elevate(style: &Style, _args: &Args) -> ExitCode {
 fn apply(
     style: &Style,
     args: &Args,
-    statuses: &[GroupStatus],
     rules: BTreeMap<String, Vec<Ipv4Addr>>,
     domains: BTreeSet<String>,
 ) -> ExitCode {
     let port = args.port.unwrap_or(53);
+    let anchor = rules
+        .keys()
+        .next()
+        .cloned()
+        .unwrap_or_else(|| "gemini.google.com".to_owned());
     let relay = match dns::start(port, rules, upstream_resolver()) {
         Ok(relay) => relay,
         Err(error) => {
@@ -297,11 +253,7 @@ fn apply(
     match web::apply(&domains, args.force) {
         Ok(count) => {
             style.ok("resolver", &format!("{count} files written"));
-            let anchor = statuses
-                .iter()
-                .find(|status| status.address.is_some())
-                .map_or("gemini.google.com", |status| status.anchor);
-            if web::registered(anchor) {
+            if web::registered(&anchor) {
                 style.ok("system dns", &format!("{anchor} -> 127.0.0.1"));
             } else {
                 style.warn(
@@ -323,7 +275,6 @@ fn apply(
     }
 
     signals::install();
-    show_panel(style, statuses, domains.len());
     style.ok("dns", &format!("127.0.0.1:{}", relay.port));
     style.info("browser", "disable secure DNS; HTTP/3 needs relay support");
     style.info("stop", "Ctrl-C restores the previous resolver state");

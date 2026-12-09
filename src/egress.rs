@@ -2,6 +2,39 @@
 
 use std::process::Command;
 
+/// How a probe pins the protocol version.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Variant {
+    /// Whatever curl negotiates by default.
+    Default,
+    Http1,
+    Tls12,
+    Tls13,
+}
+
+impl Variant {
+    /// The three protocol checks used by the matrix and the installer.
+    pub(crate) const ALL: [Variant; 3] = [Variant::Http1, Variant::Tls12, Variant::Tls13];
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Variant::Default => "default",
+            Variant::Http1 => "HTTP/1.1",
+            Variant::Tls12 => "TLS 1.2",
+            Variant::Tls13 => "TLS 1.3",
+        }
+    }
+
+    fn args(self) -> &'static [&'static str] {
+        match self {
+            Variant::Default => &[],
+            Variant::Http1 => &["--http1.1"],
+            Variant::Tls12 => &["--tlsv1.2", "--tls-max", "1.2"],
+            Variant::Tls13 => &["--tlsv1.3", "--tls-max", "1.3"],
+        }
+    }
+}
+
 /// The result of probing one relay address.
 #[derive(Debug)]
 pub(crate) struct RelayCheck {
@@ -12,7 +45,32 @@ pub(crate) struct RelayCheck {
     /// TLS and HTTP completed but the body stopped arriving. That is the shape
     /// of throttling, not of a relay that refuses the name.
     pub(crate) throttled: bool,
+    /// The client or server refused the pinned protocol version.
+    pub(crate) unsupported: bool,
     pub(crate) error: Option<String>,
+}
+
+/// How one probe ended, as shown in the matrix.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Verdict {
+    Ok,
+    Unsupported,
+    Throttled,
+    Failed,
+}
+
+impl RelayCheck {
+    pub(crate) fn verdict(&self) -> Verdict {
+        if self.ok {
+            Verdict::Ok
+        } else if self.unsupported {
+            Verdict::Unsupported
+        } else if self.throttled {
+            Verdict::Throttled
+        } else {
+            Verdict::Failed
+        }
+    }
 }
 
 #[cfg(unix)]
@@ -26,25 +84,36 @@ const DEV_NULL: &str = "NUL";
 /// hostname for SNI and certificate validation (`--resolve`). A relay that
 /// serves the correct certificate for the host answers with any HTTP status.
 pub(crate) fn probe(address: &str, host: &str, timeout_secs: u64) -> RelayCheck {
+    probe_variant(address, host, timeout_secs, Variant::Default)
+}
+
+/// Probes a relay while pinning the protocol version.
+pub(crate) fn probe_variant(
+    address: &str,
+    host: &str,
+    timeout_secs: u64,
+    variant: Variant,
+) -> RelayCheck {
     let resolve = format!("{host}:443:{address}");
     let url = format!("https://{host}/");
     let timeout = timeout_secs.to_string();
-    let output = Command::new("curl")
-        .args([
-            "-sS",
-            "-o",
-            DEV_NULL,
-            "-w",
-            "%{http_code} %{time_total} %{size_download}",
-            "--max-time",
-            timeout.as_str(),
-            "--noproxy",
-            "*",
-            "--resolve",
-            resolve.as_str(),
-            url.as_str(),
-        ])
-        .output();
+    let mut command = Command::new("curl");
+    command.args([
+        "-sS",
+        "-o",
+        DEV_NULL,
+        "-w",
+        "%{http_code} %{time_total} %{size_download}",
+        "--max-time",
+        timeout.as_str(),
+        "--noproxy",
+        "*",
+        "--resolve",
+        resolve.as_str(),
+        url.as_str(),
+    ]);
+    command.args(variant.args());
+    let output = command.output();
 
     match output {
         Ok(output) => {
@@ -63,7 +132,11 @@ pub(crate) fn probe(address: &str, host: &str, timeout_secs: u64) -> RelayCheck 
                 .and_then(|value| value.parse::<u64>().ok())
                 .unwrap_or(0);
             let latency_ms = (seconds * 1000.0).round() as u128;
+            let stderr = String::from_utf8_lossy(&output.stderr).to_ascii_lowercase();
             let ok = output.status.success() && (100..600).contains(&code);
+            // curl exits with 4 when the installed build lacks an option.
+            let unsupported =
+                !ok && (output.status.code() == Some(4) || looks_unsupported(&stderr));
             let throttled = is_throttled(ok, code, latency_ms, timeout_secs);
             let error = if ok {
                 None
@@ -71,6 +144,8 @@ pub(crate) fn probe(address: &str, host: &str, timeout_secs: u64) -> RelayCheck 
                 let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
                 Some(if throttled {
                     format!("stopped after {download} bytes")
+                } else if unsupported {
+                    format!("{} refused", variant.label())
                 } else if stderr.is_empty() {
                     format!("HTTP {code}")
                 } else {
@@ -83,6 +158,7 @@ pub(crate) fn probe(address: &str, host: &str, timeout_secs: u64) -> RelayCheck 
                 latency_ms,
                 ok,
                 throttled,
+                unsupported,
                 error,
             }
         }
@@ -92,6 +168,7 @@ pub(crate) fn probe(address: &str, host: &str, timeout_secs: u64) -> RelayCheck 
             latency_ms: 0,
             ok: false,
             throttled: false,
+            unsupported: false,
             error: Some(format!("curl: {error}")),
         },
     }
@@ -103,6 +180,24 @@ pub(crate) fn probe(address: &str, host: &str, timeout_secs: u64) -> RelayCheck 
 /// this only fires when the server did answer and then went silent.
 fn is_throttled(ok: bool, code: u16, latency_ms: u128, timeout_secs: u64) -> bool {
     !ok && code != 0 && latency_ms.saturating_add(500) >= u128::from(timeout_secs) * 1000
+}
+
+/// Returns true when the client or the server rejected the pinned protocol.
+fn looks_unsupported(stderr: &str) -> bool {
+    [
+        "not supported",
+        "unsupported",
+        "does not support",
+        "doesn't support",
+        "not found built-in",
+        "build-time decision",
+        "unknown option",
+        "unrecognized option",
+        "schannel",
+        "tlsv1",
+    ]
+    .iter()
+    .any(|needle| stderr.contains(needle))
 }
 
 /// Returns true when the machine can resolve a name through a public resolver.

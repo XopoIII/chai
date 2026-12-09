@@ -10,7 +10,9 @@ chai web
 ```
 
 `chai web --dry-run` performs the whole check and a live DNS self-test without touching
-the system. `chai revert` also removes web rules.
+the system. `chai check --matrix` probes every domain on every relay over HTTP/1.1,
+TLS 1.2 and TLS 1.3 and writes `matrix.tsv` to the state directory. `chai revert` also
+removes web rules.
 
 ## Why the CLI proxy is not enough
 

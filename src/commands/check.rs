@@ -27,6 +27,9 @@ struct Outcome {
 pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     let config = Config::load();
     Config::write_default_if_missing();
+    if args.matrix {
+        return crate::matrix::run(style, &config);
+    }
     if !args.json {
         style.banner("live check");
     }

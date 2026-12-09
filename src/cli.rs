@@ -43,6 +43,7 @@ pub(crate) struct Args {
     pub(crate) no_proxy: bool,
     pub(crate) plain: bool,
     pub(crate) json: bool,
+    pub(crate) matrix: bool,
     pub(crate) verbose: bool,
     pub(crate) check: bool,
     pub(crate) system: bool,
@@ -127,6 +128,7 @@ pub(crate) fn parse_args() -> Result<Args, String> {
             "--no-auto-update" => args.auto_update = Some(false),
             "--plain" | "--no-color" => args.plain = true,
             "--json" => args.json = true,
+            "--matrix" => args.matrix = true,
             "--check" => args.check = true,
             "--system" => args.system = true,
             "--verbose" | "-v" => args.verbose = true,
@@ -167,6 +169,7 @@ Usage:
   chai update [--check]    check GitHub and install the latest release
   chai doctor [--json]     check the environment without changing anything
   chai check [--json]      run agy models through the proxy and verify it works
+  chai check --matrix      probe every browser domain on every relay and protocol
   chai web [--dry-run]     browser rules for one session; Ctrl-C restores them
   chai revert              restore files recorded in the journal
   chai patch [action]      inspect, back up or restore the agy binary

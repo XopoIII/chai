@@ -204,11 +204,14 @@ fn apply_plan(
         report_empty(style, &fresh, resolver.is_some());
         return;
     }
+    // Check registration on a name that is really routed: an anchor can be
+    // skipped while the rest of its group works.
     let anchor = fresh
-        .statuses
-        .iter()
-        .find(|status| status.address.is_some())
-        .map_or("gemini.google.com", |status| status.anchor);
+        .rules
+        .keys()
+        .next()
+        .cloned()
+        .unwrap_or_else(|| "gemini.google.com".to_owned());
     let relays = fresh.relay_count();
     let Plan {
         rules,
@@ -268,7 +271,7 @@ fn apply_plan(
                         return;
                     }
                 }
-                if browser::registered(anchor) {
+                if browser::registered(&anchor) {
                     style.ok("system dns", &format!("{anchor} -> 127.0.0.1"));
                 } else {
                     style.warn("system dns", &format!("{anchor} is not routed yet"));

@@ -56,6 +56,11 @@ distribution (bash, zsh and fish) and opens the proxy port to the WSL subnet. `c
 install` or `chai wsl remove` repeats or reverts just the WSL part; `chai uninstall`
 restores the registry values and removes the firewall rule.
 
+Before asking for a password the installer measures the network: it probes every browser
+surface on every configured relay over HTTP/1.1, TLS 1.2 and TLS 1.3, prints what will work,
+lists the domains that stay on the normal resolver, and saves the grid for a bug report. So
+the first install already answers "is my relay good enough for these sites".
+
 `chai install` asks once whether chai may check for and install updates daily; answer no to
 keep updates manual with `chai update`. After that `chai` opens the menu, and `agy` works in
 any new terminal. It also
@@ -84,6 +89,7 @@ cargo build --release --locked
 | `chai run -- <agy args>` | run `agy` through a session proxy, nothing installed |
 | `chai exec <cmd>` | run any command through the same proxy (`claude`, `codex`, ...) |
 | `chai check` | live end-to-end test: `agy models` through the proxy |
+| `chai check --matrix` | probe every browser domain on every relay and protocol, save the grid |
 | `chai doctor` | read-only diagnostics: relay, uplink, hosts pins, stale proxy, foreign tools |
 | `chai update [--check]` | install or check the latest release (sha256 verified) |
 | `chai web [--dry-run]` | browser rules for one session; Ctrl-C restores them |

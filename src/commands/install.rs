@@ -7,7 +7,6 @@ use std::process::Command;
 use std::process::ExitCode;
 
 use crate::cli::Args;
-#[cfg(not(windows))]
 use crate::config::Config;
 use crate::service;
 use crate::ui::Style;
@@ -32,6 +31,10 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
     let home = user_home();
     #[cfg(not(windows))]
     let config = user_config(&home);
+
+    // Measure from the user's network before asking for a password: the result
+    // tells the user what will work, and nothing on the system is changed.
+    assess(style, &Config::load());
 
     if !service::is_root() {
         let code = elevate(style, args, "install", auto_update);
@@ -264,6 +267,26 @@ fn install_system(style: &Style, home: &Path, args: &Args, auto_update: bool) ->
         style.info("log", &service::log_path().display().to_string());
     }
     ExitCode::SUCCESS
+}
+
+/// Reports what works from this network before anything is installed.
+fn assess(style: &Style, config: &Config) {
+    style.info(
+        "check",
+        "measuring relays and browser surfaces; nothing is changed",
+    );
+    crate::matrix::assess(style, config);
+    for check in crate::environment::checks(config) {
+        if check.ok {
+            style.info(&check.name, &check.detail);
+        } else {
+            style.warn(&check.name, &check.detail);
+        }
+    }
+    let findings = crate::legacy::findings(&config.hosts);
+    if !findings.is_empty() {
+        style.warn("other tools", &findings.join("; "));
+    }
 }
 
 /// Copies the invoking user's config to the system path.
