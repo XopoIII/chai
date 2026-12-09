@@ -162,6 +162,7 @@ fn backup(path: &Path) -> Result<(), String> {
 }
 
 /// True when a DNS rule namespace covers a chai domain.
+#[cfg(any(windows, test))]
 fn overlaps(namespace: &str, domain: &str) -> bool {
     let namespace = namespace.trim_start_matches('.').to_ascii_lowercase();
     let domain = domain.to_ascii_lowercase();
