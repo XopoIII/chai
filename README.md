@@ -7,9 +7,9 @@ Antigravity CLI (`agy`) and the AI websites in a region-locked network. No VPN, 
 tiers; TLS stays end to end and certificates are never replaced.
 
 > **Disclaimer.** chai is an independent research and interoperability project. It is not
-> affiliated with, endorsed by or supported by Google, OpenAI, Anthropic, Roblox or anyone
-> else. It does not touch accounts or credentials and does not bypass authentication or
-> payment. The optional `chai patch apply` changes four bytes of the `agy` binary after
+> affiliated with, endorsed by or supported by Google, OpenAI, Anthropic, GitHub, Roblox or
+> anyone else. It does not touch accounts or credentials and does not bypass authentication
+> or payment. The optional `chai patch apply` changes four bytes of the `agy` binary after
 > keeping a backup; without it the binary is left untouched. Traffic is routed through a
 > relay you configure; use it at your own risk, in line with the terms of the services you
 > use and the laws that apply to you. Provided "as is", without warranty of any kind.
@@ -21,9 +21,9 @@ tiers; TLS stays end to end and certificates are never replaced.
 - `chai install` adds a background service that starts at boot and keeps working after the
   terminal is closed:
   - loopback proxy on `127.0.0.1:8899` for `agy` and any other CLI;
-  - scoped DNS rules for Gemini, AI Studio, Antigravity, ChatGPT, Claude and Copilot:
-    `/etc/resolver`
-    on macOS, NRPT on Windows, split DNS through systemd-resolved on Linux;
+  - scoped DNS rules for Gemini, AI Studio, Antigravity, ChatGPT, Claude and Copilot, as
+    `/etc/resolver` on macOS, NRPT on Windows and split DNS through systemd-resolved on
+    Linux;
   - a managed block in `~/.zshenv` so `agy` and other tools use the proxy automatically;
   - one measurement of the network after the password: protocols, routing plan and the
     domains that stay direct, so the first install already says what works.
@@ -58,8 +58,9 @@ irm https://github.com/XopoIII/chai/releases/latest/download/install.ps1 | iex
 Both installers put `chai` on the PATH for the current window and new terminals and then
 start `chai install` when a terminal is attached, so the setup asks its questions once:
 install the service, and check for updates daily. Answer no to run `chai install` later
-yourself. `chai install` asks for sudo on macOS and Linux and for UAC on Windows. Every native shell — PowerShell, cmd, Git Bash, MSYS2 and fish —
-inherits that PATH; inside WSL a `chai` wrapper calls the Windows binary.
+yourself. `chai install` asks for sudo on macOS and Linux and for UAC on Windows. Every
+native shell (PowerShell, cmd, Git Bash, MSYS2, fish) inherits that PATH; inside WSL a `chai`
+wrapper calls the Windows binary.
 
 On Windows the installer also turns off automatic DNS-over-HTTPS (Windows DNS plus Chrome
 and Edge policies) while chai is installed, writes the proxy block into every WSL2
@@ -134,6 +135,9 @@ agy / browser
   is never replaced by an empty one.
 - A relay that answers and then stalls mid-transfer is reported as throttling, not as a
   missing relay; `chai doctor` and `chai check --matrix` show the bytes received.
+- A region-blocked API is routed like a page when the relay serves it: the Copilot chat API
+  behind `github.com/copilot` answers `403 forbidden: access denied` directly and `200`
+  through the relay, so only that host is routed and `github.com` stays direct.
 
 ## Configuration
 
@@ -199,7 +203,8 @@ distant image server.
 Implemented: macOS, Windows 11 with WSL2 and Linux with systemd-resolved; relay failover
 with several addresses; five-minute plan rebuild; protocol matrix; environment diagnostics;
 daily self-update; optional `agy` patch; shared relay list; configurable ECS subnet; a
-Homebrew tap.
+Homebrew tap; Smart DNS providers for the Google surfaces; routing for region-blocked APIs
+such as GitHub Copilot.
 
 Still open:
 
