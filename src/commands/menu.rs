@@ -50,6 +50,9 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
             "10" | "support" => {
                 let _ = commands::support::run(style);
             }
+            "11" | "patch" => {
+                let _ = commands::patch::run(style, Some("apply"), true);
+            }
             "0" | "q" | "quit" | "exit" => break,
             "" => {}
             other => {
@@ -92,6 +95,7 @@ fn print_menu() {
     println!("   8  Revert recorded changes");
     println!("   9  Uninstall everything and remove all files");
     println!("  10  Save a support file");
+    println!("  11  Patch Antigravity CLI (optional, backup kept)");
     println!("   0  Quit");
     println!();
 }

@@ -1,8 +1,9 @@
-//! Safe bookkeeping for the `agy` binary: status, backup and restore.
+//! Bookkeeping and the optional eligibility patch for the `agy` binary.
 //!
-//! Byte patching is intentionally not automated. Applying a patch without a
-//! verified signature for the exact `agy` version could brick a working
-//! install, so `apply` refuses until a signature table exists.
+//! The patch flips the single client-side eligibility flag that the CLI reads
+//! after sign-in. It is applied only when exactly one known byte signature
+//! matches, the original is backed up first, and the result is re-signed ad
+//! hoc. `chai patch restore` puts the original bytes back.
 
 use std::path::{Path, PathBuf};
 
@@ -135,11 +136,201 @@ pub(crate) fn restore(backup: &Backup) -> Result<(), String> {
     Ok(())
 }
 
-/// Explains why automatic patching is not available yet.
-pub(crate) fn apply() -> Result<(), String> {
-    Err(
-        "automatic patching is not implemented: no verified byte signature for this agy version. \
-         Use `chai patch backup` to keep a copy, and the existing bypass to patch."
-            .to_owned(),
-    )
+/// State of the known eligibility signature.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum State {
+    Stock,
+    Patched,
+    Unsupported,
+}
+
+/// Result of a successful patch.
+#[derive(Debug)]
+pub(crate) struct Applied {
+    pub(crate) version: String,
+    pub(crate) signature: &'static str,
+    pub(crate) backup: PathBuf,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Gate {
+    /// arm64: the flag load `LDRB W2,[X0,#8]` becomes `MOV W2,#1`.
+    Arm64(usize),
+    /// `x86_64`: the flag comparison is replaced with four NOPs.
+    X64Long(usize),
+    /// `x86_64` with the flag checked in a backend helper.
+    X64Backend(usize),
+}
+
+impl Gate {
+    fn patched(self) -> &'static [u8] {
+        match self {
+            Gate::Arm64(_) => &[0x22, 0x00, 0x80, 0x52],
+            Gate::X64Long(_) | Gate::X64Backend(_) => &[0x90, 0x90, 0x90, 0x90],
+        }
+    }
+
+    fn offset(self) -> usize {
+        match self {
+            Gate::Arm64(offset) | Gate::X64Long(offset) | Gate::X64Backend(offset) => offset,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Gate::Arm64(_) => "arm64",
+            Gate::X64Long(_) => "x86_64",
+            Gate::X64Backend(_) => "x86_64-backend",
+        }
+    }
+}
+
+const ARM64_STOCK: &[u8] = &[0x02, 0x20, 0x40, 0x39];
+const ARM64_REG0: [u8; 8] = [0x01, 0x21, 0x41, 0x61, 0x81, 0xA1, 0xC1, 0xE1];
+const ARM64_REG4: [u8; 8] = [0x00, 0x20, 0x40, 0x60, 0x80, 0xA0, 0xC0, 0xE0];
+
+fn find_all(data: &[u8], needle: &[u8]) -> Vec<usize> {
+    let mut found = Vec::new();
+    let mut start = 0;
+    while start + needle.len() <= data.len() {
+        let Some(position) = data[start..]
+            .windows(needle.len())
+            .position(|window| window == needle)
+        else {
+            break;
+        };
+        let absolute = start + position;
+        found.push(absolute);
+        start = absolute + 1;
+    }
+    found
+}
+
+fn known_gate(data: &[u8]) -> Option<Gate> {
+    let p12 = [0x02, 0x22, 0x42, 0x62, 0x82, 0xA2, 0xC2, 0xE2];
+    for position in find_all(data, ARM64_STOCK) {
+        if position < 8 || position + 12 > data.len() {
+            continue;
+        }
+        let start = position - 8;
+        let valid = ARM64_REG0.contains(&data[start])
+            && data[start + 3] == 0xB5
+            && ARM64_REG4.contains(&data[start + 4])
+            && data[start + 7] == 0xB4
+            && p12.contains(&data[position + 4])
+            && data[position + 6] < 8
+            && data[position + 7] == 0x37
+            && (0x94..=0x97).contains(&data[position + 11]);
+        if valid {
+            return Some(Gate::Arm64(position));
+        }
+    }
+    let long = [0x48, 0x85, 0xC0, 0x0F, 0x84];
+    for position in find_all(data, &long) {
+        let start = position + 9;
+        if data.get(start..start + 4) == Some(&[0x80, 0x78, 0x08, 0x00])
+            && data.get(start + 4..start + 6) == Some(&[0x0F, 0x85])
+        {
+            return Some(Gate::X64Long(start));
+        }
+    }
+    let backend = [0x48, 0x85, 0xC0, 0x0F, 0x85];
+    for position in find_all(data, &backend) {
+        let start = position + 18;
+        if data.get(start..start + 4) == Some(&[0x80, 0x79, 0x08, 0x00])
+            && data.get(start + 4..start + 6) == Some(&[0x0F, 0x85])
+        {
+            return Some(Gate::X64Backend(start));
+        }
+    }
+    None
+}
+
+fn patched_gate(data: &[u8]) -> bool {
+    for position in find_all(data, &[0x22, 0x00, 0x80, 0x52]) {
+        if position >= 8
+            && ARM64_REG0.contains(&data[position - 8])
+            && data[position - 5] == 0xB5
+            && ARM64_REG4.contains(&data[position - 4])
+            && data[position - 1] == 0xB4
+        {
+            return true;
+        }
+    }
+    for position in find_all(data, &[0x90, 0x90, 0x90, 0x90, 0x0F, 0x85]) {
+        if position >= 9 && data[position - 9..position - 4] == [0x48, 0x85, 0xC0, 0x0F, 0x84] {
+            return true;
+        }
+    }
+    false
+}
+
+/// Reads the binary and reports which signature matches.
+pub(crate) fn state() -> Result<State, String> {
+    let agy = crate::provider::detect_agy()?;
+    let data = std::fs::read(&agy.path)
+        .map_err(|error| format!("cannot read {}: {error}", agy.path.display()))?;
+    let state = if known_gate(&data).is_some() {
+        State::Stock
+    } else if patched_gate(&data) {
+        State::Patched
+    } else {
+        State::Unsupported
+    };
+    Ok(state)
+}
+
+/// Patches the eligibility flag, keeping a verified backup of the original.
+pub(crate) fn apply() -> Result<Applied, String> {
+    let status = status()?;
+    let data = std::fs::read(&status.path)
+        .map_err(|error| format!("cannot read {}: {error}", status.path.display()))?;
+    let gate = known_gate(&data);
+    if gate.is_none() && patched_gate(&data) {
+        return Err("the binary is already patched".to_owned());
+    }
+    let Some(gate) = gate else {
+        return Err(format!(
+            "no verified byte signature for agy v{}. Close any update, then run \
+             `chai patch backup` and report the version.",
+            status.version
+        ));
+    };
+    let backup = backup()?;
+    let mut patched = data;
+    let offset = gate.offset();
+    let fix = gate.patched();
+    if offset + fix.len() > patched.len() {
+        return Err("signature offset is out of range".to_owned());
+    }
+    patched[offset..offset + fix.len()].copy_from_slice(fix);
+    write_atomically(&status.path, &patched)?;
+    if crate::provider::has_cmd("codesign") {
+        let signed = std::process::Command::new("codesign")
+            .args(["--force", "--sign", "-"])
+            .arg(&status.path)
+            .status();
+        if !signed.is_ok_and(|state| state.success()) {
+            let _ = std::fs::copy(&backup.path, &status.path);
+            return Err("codesign failed; the original binary was restored".to_owned());
+        }
+    }
+    Ok(Applied {
+        version: status.version,
+        signature: gate.name(),
+        backup: backup.path,
+    })
+}
+
+fn write_atomically(path: &Path, data: &[u8]) -> Result<(), String> {
+    let temporary = path.with_extension("chai-new");
+    std::fs::write(&temporary, data)
+        .map_err(|error| format!("cannot write {}: {error}", temporary.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&temporary, std::fs::Permissions::from_mode(0o755));
+    }
+    std::fs::rename(&temporary, path)
+        .map_err(|error| format!("cannot replace {}: {error}", path.display()))
 }

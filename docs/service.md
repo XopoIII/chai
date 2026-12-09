@@ -46,7 +46,8 @@ picked up automatically. Edit the system copy and run `chai service restart`.
 ## The shell block
 
 For `agy` to use the service without typing `chai` first, the installer adds one marked
-block to `~/.zshenv`:
+block to every shell it finds: `~/.zshenv` (zsh), `~/.config/fish/config.fish` (fish) and
+`~/.bash_profile` (bash).
 
 ```sh
 # >>> chai >>>

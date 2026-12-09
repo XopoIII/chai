@@ -6,10 +6,11 @@ binaries, no paid tiers.
 
 > **Disclaimer.** chai is an independent research and interoperability project. It is not
 > affiliated with, endorsed by or supported by Google, OpenAI, Anthropic, Roblox or anyone
-> else. It does not modify application files, credentials or accounts, and it does not
-> bypass authentication or payment. Traffic is routed through a relay you configure; use it
-> at your own risk, in line with the terms of the services you use and the laws that apply
-> to you. Provided "as is", without warranty of any kind.
+> else. It does not touch accounts or credentials and does not bypass authentication or
+> payment. The optional `chai patch apply` changes four bytes of the `agy` binary after
+> keeping a backup; without it the binary is left untouched. Traffic is routed through a
+> relay you configure; use it at your own risk, in line with the terms of the services you
+> use and the laws that apply to you. Provided "as is", without warranty of any kind.
 
 ## What it does
 
@@ -42,7 +43,9 @@ irm https://github.com/XopoIII/chai/releases/latest/download/install.ps1 | iex
 chai install
 ```
 
-After that `chai` opens the menu, and `agy` works in any new terminal.
+After that `chai` opens the menu, and `agy` works in any new terminal. If `agy` says the
+account "is not currently available in your location", run `chai patch apply` once; it
+patches four bytes of the binary, keeps a backup and is reverted by `chai patch restore`.
 
 From source:
 
@@ -70,7 +73,7 @@ cargo build --release --locked
 | `chai web [--dry-run]` | browser rules for one session; Ctrl-C restores them |
 | `chai revert` | restore files recorded in the journal |
 | `chai support` | write `chai-support.txt` for a bug report (no secrets) |
-| `chai patch status\|backup` | inspect or back up the `agy` binary |
+| `chai patch status\|apply\|restore` | optional eligibility patch, with backup and revert |
 
 ## How it works
 
@@ -108,6 +111,8 @@ be comma-separated; the fastest healthy one wins.
 
 - `chai` and `chai run` change nothing on disk. Only `chai install` writes system files.
 - Resolver files that belong to another tool are never overwritten without `--force`.
+- `chai patch apply` is the only command that changes the `agy` binary; the original is
+  backed up first and `chai patch restore` puts it back.
 - `chai uninstall` or menu item 9 removes everything; nothing is left behind.
 - Passwords and tokens are never read or stored.
 

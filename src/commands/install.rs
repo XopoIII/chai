@@ -2,16 +2,15 @@
 
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+#[cfg(not(windows))]
+use std::process::Command;
+use std::process::ExitCode;
 
 use crate::cli::Args;
 use crate::config::Config;
 use crate::service;
 use crate::ui::Style;
 use crate::web;
-
-const BEGIN: &str = "# >>> chai >>>";
-const END: &str = "# <<< chai <<<";
 
 /// Installs the service, its configuration and the shell environment.
 pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
@@ -28,8 +27,8 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
     if !service::is_root() {
         let code = elevate(style, args, "install");
         if code == ExitCode::SUCCESS
-            && !env_present(&home, &config)
-            && let Err(error) = write_env_block(style, &home, &config)
+            && !crate::shellenv::present(&home, &config)
+            && let Err(error) = crate::shellenv::write(style, &home, &config)
         {
             style.warn("shell", &error);
         }
@@ -39,7 +38,7 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
     style.banner("install the background service");
     let code = install_system(style, &home, args);
     if code == ExitCode::SUCCESS {
-        match write_env_block(style, &home, &config) {
+        match crate::shellenv::write(style, &home, &config) {
             Ok(()) => {}
             Err(error) => style.warn("shell", &error),
         }
@@ -83,7 +82,7 @@ pub(crate) fn uninstall(style: &Style, args: &Args) -> ExitCode {
         }
     }
     web::clear_state();
-    match remove_env_block(&home) {
+    match crate::shellenv::remove(&home) {
         Ok(true) => style.ok("shell", "proxy variables removed"),
         Ok(false) => {}
         Err(error) => {
@@ -310,163 +309,4 @@ fn user_config_path(home: &Path) -> PathBuf {
 fn user_config(home: &Path) -> Config {
     std::fs::read_to_string(user_config_path(home))
         .map_or_else(|_| Config::default(), |text| Config::parse(&text))
-}
-
-fn env_block(config: &Config) -> String {
-    let url = format!("http://127.0.0.1:{}", config.proxy_port);
-    let cloud = config
-        .cloud_code_url
-        .as_deref()
-        .unwrap_or("https://daily-cloudcode-pa.googleapis.com");
-    format!(
-        "{BEGIN}\n\
-# chai background proxy; `chai uninstall` removes this block\n\
-export CLOUD_CODE_URL=\"{cloud}\"\n\
-export HTTPS_PROXY=\"{url}\"\n\
-export HTTP_PROXY=\"{url}\"\n\
-export https_proxy=\"{url}\"\n\
-export http_proxy=\"{url}\"\n\
-export NO_PROXY=\"localhost,127.0.0.1,::1\"\n\
-export no_proxy=\"localhost,127.0.0.1,::1\"\n\
-{END}\n"
-    )
-}
-
-#[cfg(unix)]
-fn shell_env_path(home: &Path) -> Option<PathBuf> {
-    Some(home.join(".zshenv"))
-}
-
-#[cfg(windows)]
-fn shell_env_path(_home: &Path) -> Option<PathBuf> {
-    None
-}
-
-fn write_env_block(style: &Style, home: &Path, config: &Config) -> Result<(), String> {
-    let Some(path) = shell_env_path(home) else {
-        style.info(
-            "shell",
-            "set HTTPS_PROXY by hand on this platform; the service port is shown by `chai status`",
-        );
-        return Ok(());
-    };
-    let block = env_block(config);
-    let existing = std::fs::read_to_string(&path).unwrap_or_default();
-    let updated = upsert_block(&existing, &block);
-    if updated == existing {
-        style.info("shell", "proxy variables already present");
-        return Ok(());
-    }
-    std::fs::write(&path, updated)
-        .map_err(|error| format!("cannot write {}: {error}", path.display()))?;
-    if service::is_root()
-        && let Some(owner) = std::env::var_os("SUDO_USER")
-    {
-        let _ = Command::new("chown").arg(&owner).arg(&path).status();
-    }
-    style.ok("shell", &format!("{BEGIN} added to {}", path.display()));
-    Ok(())
-}
-
-/// Returns true when the shell file already has our block for this port.
-fn env_present(home: &Path, config: &Config) -> bool {
-    let Some(path) = shell_env_path(home) else {
-        return true;
-    };
-    let Ok(text) = std::fs::read_to_string(&path) else {
-        return false;
-    };
-    text.contains(BEGIN) && text.contains(&format!("127.0.0.1:{}", config.proxy_port))
-}
-
-fn remove_env_block(home: &Path) -> Result<bool, String> {
-    let Some(path) = shell_env_path(home) else {
-        return Ok(false);
-    };
-    let Ok(text) = std::fs::read_to_string(&path) else {
-        return Ok(false);
-    };
-    let Some(updated) = strip_block(&text) else {
-        return Ok(false);
-    };
-    std::fs::write(&path, updated)
-        .map_err(|error| format!("cannot write {}: {error}", path.display()))?;
-    Ok(true)
-}
-
-fn range(text: &str) -> Option<(usize, usize)> {
-    let start = text.find(BEGIN)?;
-    let rest = &text[start..];
-    let mut end = start + rest.find(END)? + END.len();
-    if text[end..].starts_with('\n') {
-        end += 1;
-    }
-    Some((start, end))
-}
-
-fn upsert_block(text: &str, block: &str) -> String {
-    if let Some((start, end)) = range(text) {
-        return format!("{}{}{}", &text[..start], block, &text[end..]);
-    }
-    if text.is_empty() {
-        return block.to_owned();
-    }
-    if text.ends_with('\n') {
-        format!("{text}{block}")
-    } else {
-        format!("{text}\n{block}")
-    }
-}
-
-fn strip_block(text: &str) -> Option<String> {
-    let (start, end) = range(text)?;
-    let mut out = format!("{}{}", &text[..start], &text[end..]);
-    if out == "\n" {
-        out.clear();
-    }
-    Some(out)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn adds_a_block_once() {
-        let original = "export PATH=/bin\n";
-        let first = upsert_block(original, &env_block(&Config::default()));
-        assert!(first.contains(BEGIN));
-        assert!(first.starts_with(original));
-        let second = upsert_block(&first, &env_block(&Config::default()));
-        assert_eq!(first, second);
-    }
-
-    #[test]
-    fn replaces_the_block_for_a_new_port() {
-        let first = upsert_block("export X=1\n", &env_block(&Config::default()));
-        let second = upsert_block(
-            &first,
-            &env_block(&Config {
-                proxy_port: 9000,
-                ..Config::default()
-            }),
-        );
-        assert!(second.contains("127.0.0.1:9000"));
-        assert!(!second.contains("127.0.0.1:8899"));
-        assert_eq!(second.matches(BEGIN).count(), 1);
-    }
-
-    #[test]
-    fn strips_the_block_and_keeps_the_rest() {
-        let text = upsert_block("export X=1\n", &env_block(&Config::default()));
-        assert_eq!(strip_block(&text).unwrap(), "export X=1\n");
-        assert!(strip_block("export X=1\n").is_none());
-    }
-
-    #[test]
-    fn block_round_trips_through_a_missing_file() {
-        let text = upsert_block("", &env_block(&Config::default()));
-        assert!(text.starts_with(BEGIN));
-        assert_eq!(strip_block(&text).unwrap(), "");
-    }
 }

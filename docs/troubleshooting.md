@@ -39,6 +39,14 @@ chai service restart
 The shell block in `~/.zshenv` still exports the old port; run `chai install` again to
 rewrite it.
 
+## `agy` says the account is not available in this location
+
+That message comes from the client after `loadCodeAssist` returns an ineligible flag. It is
+an account-level check, not DNS. `chai patch apply` flips that one client-side flag, keeps
+a backup of the original binary and re-signs it; `chai patch restore --yes` puts the
+original bytes back. `agy` updates replace the binary, so re-apply after a major update and
+check with `chai patch status`.
+
 ## `agy` fails with the service installed
 
 Check the order of events:

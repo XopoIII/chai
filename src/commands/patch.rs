@@ -11,17 +11,34 @@ pub(crate) fn run(style: &Style, action: Option<&str>, confirm: bool) -> ExitCod
         "status" => status(style),
         "backup" => backup(style),
         "restore" => restore(style, confirm),
-        "apply" => match patch::apply() {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(message) => {
-                style.err("patch", &message);
-                ExitCode::from(1)
-            }
-        },
+        "apply" => apply(style, confirm),
         other => {
             style.err("patch", &format!("unknown action: {other}"));
             style.hint("use status, backup, restore or apply");
             ExitCode::from(2)
+        }
+    }
+}
+
+fn apply(style: &Style, confirm: bool) -> ExitCode {
+    if !confirm {
+        style.warn("patch", "this changes the agy binary; a backup is kept");
+        style.hint("close agy, then re-run with --yes, or use `chai patch restore` later");
+        return ExitCode::from(1);
+    }
+    match patch::apply() {
+        Ok(applied) => {
+            style.ok(
+                "patched",
+                &format!("agy v{} · {} signature", applied.version, applied.signature),
+            );
+            style.ok("backup", &applied.backup.display().to_string());
+            style.hint("start agy again; `chai patch restore --yes` reverts this");
+            ExitCode::SUCCESS
+        }
+        Err(message) => {
+            style.err("patch", &message);
+            ExitCode::from(1)
         }
     }
 }
@@ -39,6 +56,21 @@ fn status(style: &Style) -> ExitCode {
                 ),
             );
             style.info("sha256", status.hash.as_deref().unwrap_or("unavailable"));
+            match patch::state() {
+                Ok(patch::State::Stock) => {
+                    style.info(
+                        "state",
+                        "stock · `chai patch apply --yes` removes the location gate",
+                    );
+                }
+                Ok(patch::State::Patched) => {
+                    style.info("state", "patched · `chai patch restore --yes` reverts it");
+                }
+                Ok(patch::State::Unsupported) => {
+                    style.warn("state", "no verified byte signature for this version");
+                }
+                Err(message) => style.warn("state", &message),
+            }
             if status.backups.is_empty() {
                 style.info("backups", "none");
             } else {

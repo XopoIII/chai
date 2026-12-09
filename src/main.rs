@@ -19,6 +19,7 @@ mod proxy;
 mod resolver;
 mod service;
 mod sha256;
+mod shellenv;
 mod signals;
 mod ui;
 mod web;
