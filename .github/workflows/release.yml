@@ -70,7 +70,21 @@ jobs:
           cd dist
           sha256sum -- * > checksums.txt
           cat checksums.txt
-      - name: Publish
+      - name: Find curated notes
+        id: notes
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if [ -f "docs/releases/${version}.md" ]; then
+            echo "path=docs/releases/${version}.md" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Publish with curated notes
+        if: steps.notes.outputs.path != ''
+        uses: softprops/action-gh-release@v3
+        with:
+          files: dist/*
+          body_path: ${{ steps.notes.outputs.path }}
+      - name: Publish with generated notes
+        if: steps.notes.outputs.path == ''
         uses: softprops/action-gh-release@v3
         with:
           files: dist/*
