@@ -56,6 +56,26 @@ jobs:
       - name: Shell scripts
         run: shellcheck scripts/*.sh install.sh
 
+  docs:
+    name: Docs site
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - name: Install dependencies
+        working-directory: ./site
+        run: npm ci
+      # The build generates the content tree from docs/ and fails on a link it cannot map,
+      # so a dead internal link surfaces here and not after the deploy.
+      - name: Build
+        working-directory: ./site
+        run: npm run build
+
   deny:
     name: Dependency policy
     runs-on: ubuntu-latest

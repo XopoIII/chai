@@ -1,0 +1,63 @@
+name: Docs
+
+# Publishes on every push to main rather than on a release: documentation describes what
+# the tool does now, and a release-triggered run deploys from the tag, which the
+# `github-pages` environment refuses ("Tag ... is not allowed to deploy to github-pages due
+# to environment protection rules"). Pull requests build the site in ci.yml without
+# deploying, so a broken page or a dead link is caught before the merge.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - 'site/**'
+      - 'scripts/build-docs-site.mjs'
+      - 'README.md'
+      - 'README.ru.md'
+      - '.github/workflows/docs.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: gh-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - name: Install dependencies
+        working-directory: ./site
+        run: npm ci
+      - name: Build
+        working-directory: ./site
+        run: npm run build
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v5.0.0
+        with:
+          path: ./site/dist
+
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5.0.1
