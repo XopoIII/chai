@@ -29,6 +29,8 @@ All notable changes to chai are recorded here. The format follows
 - `providers_list` points at a versioned list of extra Smart DNS providers, so a provider that
   moves can be followed without a new release; the header names the format and a future one is
   rejected instead of misread.
+- `catalog` carries relays and providers in one versioned file (`# chai catalog v1`), and the
+  repository publishes `catalog.txt` built from both sources.
 - `chai update` keeps the binary it replaces, and `chai update --rollback` puts it back and
   restarts the service, so a release that does not start is one command away from undone.
 - Every document is published in English and Russian: `docs/` and `docs/ru/`.

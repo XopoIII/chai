@@ -67,6 +67,23 @@ providers rotate their addresses, so regenerate it before a release with
 `sh scripts/refresh-relays.sh`. chai always re-probes the addresses and drops a
 dead one, so a stale list is a fallback problem, not a broken configuration.
 
+## One catalog for both lists
+
+`relays.txt` and the provider list describe two kinds of address and used to
+travel separately. `catalog =` points at one versioned file that names both:
+
+```text
+# chai catalog v1
+relay = 45.91.138.24
+provider = 153.80.200.170
+```
+
+A bare address counts as a relay, so a plain list still works. At install time
+the catalog wins over `relay_list` and `providers_list` and fills both cached
+lists; a broken catalog leaves the cached ones in place. The repository publishes
+[`catalog.txt`](../catalog.txt) generated from `relays.txt` and the built-in
+providers.
+
 ## Built-in Smart DNS providers
 
 `smart_dns = yes` (the default) asks these public DNS servers for their relay

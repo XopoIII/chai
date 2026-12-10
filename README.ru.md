@@ -167,6 +167,7 @@ relay_list = https://raw.githubusercontent.com/XopoIII/chai/main/relays.txt
 smart_dns = yes
 # smart_dns_providers = 193.233.112.88, 153.80.200.170
 # providers_list = https://raw.githubusercontent.com/XopoIII/chai/main/providers.txt
+# catalog = https://raw.githubusercontent.com/XopoIII/chai/main/catalog.txt
 ```
 
 Адрес relay больше не зашит в программу. При `smart_dns = yes` проверенный relay провайдера
@@ -186,7 +187,8 @@ update` обновляет его, `chai relay list` показывает ито
 Провайдеры сторонние, их адреса и доступность меняются; `smart_dns_providers` заменяет
 встроенный список, а `providers_list` указывает на версионированный список
 (`# chai providers v1`, один публичный IPv4 на строку), который можно обновить без
-нового релиза. Домен входа `accounts.google.com` маршрутизируется вместе с Gemini:
+нового релиза; `catalog` делает то же самое для релеев и провайдеров одним файлом.
+Домен входа `accounts.google.com` маршрутизируется вместе с Gemini:
 Google привязывает сессию к региону, который видит там, поэтому если оставить его
 напрямую, Gemini может писать «not supported in your country», даже когда сам он идёт
 через прокси.

@@ -21,6 +21,8 @@ pub(crate) struct Config {
     pub(crate) relay_list: Option<String>,
     /// Optional URL or path with extra Smart DNS providers (format v1).
     pub(crate) providers_list: Option<String>,
+    /// Optional URL or path with one versioned catalog for relays and providers.
+    pub(crate) catalog: Option<String>,
     /// Ask public Smart DNS providers for their relay addresses.
     pub(crate) smart_dns: bool,
     /// Provider DNS servers; the built-in list is used when empty.
@@ -44,6 +46,7 @@ impl Default for Config {
             direct_first: false,
             relay_list: None,
             providers_list: None,
+            catalog: None,
             smart_dns: true,
             smart_dns_providers: Vec::new(),
         }
@@ -230,6 +233,11 @@ impl Config {
                         config.relay_list = Some(value);
                     }
                 }
+                "catalog" | "catalog_list" => {
+                    if !value.is_empty() {
+                        config.catalog = Some(value);
+                    }
+                }
                 "providers_list" | "provider_source" => {
                     if !value.is_empty() {
                         config.providers_list = Some(value);
@@ -295,6 +303,7 @@ impl Config {
             && self.direct_first == other.direct_first
             && self.relay_list == other.relay_list
             && self.providers_list == other.providers_list
+            && self.catalog == other.catalog
             && self.smart_dns == other.smart_dns
             && left_providers == right_providers
     }
@@ -351,7 +360,12 @@ smart_dns = yes\n\
 # providers_list - HTTPS URL or local file with extra Smart DNS providers, one\n\
 # public IPv4 address per line and a `# chai providers v1` header. The built-in\n\
 # list stays as the fallback.\n\
-# providers_list = https://example.org/chai-providers.txt\n";
+# providers_list = https://example.org/chai-providers.txt\n\
+#\n\
+# catalog - HTTPS URL or local file with one versioned catalog for both lists:\n\
+# a `# chai catalog v1` header, then `relay = <ip>` and `provider = <ip>` lines.\n\
+# When set, it replaces relay_list and providers_list at install time.\n\
+# catalog = https://raw.githubusercontent.com/XopoIII/chai/main/catalog.txt\n";
 
 #[cfg(test)]
 mod tests {

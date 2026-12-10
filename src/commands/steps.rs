@@ -128,15 +128,23 @@ pub(crate) fn install_system(
 
     let system = std::fs::read_to_string(&target)
         .map_or_else(|_| Config::load(), |text| Config::parse(&text));
+    // A catalog names both lists at once; when it is set it wins, so install
+    // never writes one list from a catalog and the other from a separate source.
     if let Some((kind, detail)) =
-        crate::relaylist::sync_to(style, &system, &crate::config::system_data_dir())
+        crate::catalog::sync_to(style, &system, &crate::config::system_data_dir())
     {
-        rows.push((kind, "relays".to_owned(), detail));
-    }
-    if let Some((kind, detail)) =
-        crate::providerlist::sync_to(style, &system, &crate::config::system_data_dir())
-    {
-        rows.push((kind, "providers".to_owned(), detail));
+        rows.push((kind, "catalog".to_owned(), detail));
+    } else {
+        if let Some((kind, detail)) =
+            crate::relaylist::sync_to(style, &system, &crate::config::system_data_dir())
+        {
+            rows.push((kind, "relays".to_owned(), detail));
+        }
+        if let Some((kind, detail)) =
+            crate::providerlist::sync_to(style, &system, &crate::config::system_data_dir())
+        {
+            rows.push((kind, "providers".to_owned(), detail));
+        }
     }
 
     match crate::ui::spin(style, "writing the unit", || service::write_unit(&binary)) {

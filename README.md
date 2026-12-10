@@ -166,6 +166,7 @@ relay_list = https://raw.githubusercontent.com/XopoIII/chai/main/relays.txt
 smart_dns = yes
 # smart_dns_providers = 193.233.112.88, 153.80.200.170
 # providers_list = https://raw.githubusercontent.com/XopoIII/chai/main/providers.txt
+# catalog = https://raw.githubusercontent.com/XopoIII/chai/main/catalog.txt
 ```
 
 No relay address is baked in. With `smart_dns = yes` a verified provider relay serves every
@@ -182,7 +183,9 @@ request, so a direct Google address or a dead provider is ignored; when no provi
 verifies, the configured addresses are used. Providers are third-party, so their addresses
 and availability change over time; `smart_dns_providers` overrides the built-in list, and
 `providers_list` points at a versioned list (`# chai providers v1`, one public IPv4 address
-per line) that can be refreshed without a new release. The Google sign-in domain (`accounts.google.com`) is routed together with Gemini: Google ties
+per line) that can be refreshed without a new release; `catalog` does the same for relays
+and providers in one file. The Google sign-in domain (`accounts.google.com`) is routed
+together with Gemini: Google ties
 the signed-in session to the region it sees there, so leaving it direct can still say "not
 supported in your country" while Gemini itself is proxied.
 

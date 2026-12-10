@@ -4,6 +4,7 @@
 //! in place that keeps the loopback proxy and the scoped DNS relay alive after
 //! the terminal closes; every file it writes is journaled and removable.
 
+mod catalog;
 mod checks;
 mod cli;
 mod clock;
