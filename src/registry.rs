@@ -11,6 +11,8 @@ use crate::config;
 use crate::ui::Style;
 
 struct Setting {
+    /// Human name of the program the value belongs to.
+    scope: &'static str,
     key: &'static str,
     name: &'static str,
     kind: &'static str,
@@ -19,18 +21,21 @@ struct Setting {
 
 const SETTINGS: &[Setting] = &[
     Setting {
+        scope: "Windows DNS",
         key: r"HKLM\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters",
         name: "EnableAutoDoh",
         kind: "REG_DWORD",
         data: "0",
     },
     Setting {
+        scope: "Chrome",
         key: r"HKLM\SOFTWARE\Policies\Google\Chrome",
         name: "DnsOverHttpsMode",
         kind: "REG_SZ",
         data: "off",
     },
     Setting {
+        scope: "Edge",
         key: r"HKLM\SOFTWARE\Policies\Microsoft\Edge",
         name: "DnsOverHttpsMode",
         kind: "REG_SZ",
@@ -118,10 +123,13 @@ pub(crate) fn apply(style: &Style) {
             changed += 1;
             style.ok(
                 "secure dns",
-                &format!("{} {} set", setting.name, setting.data),
+                &format!("{}: {} {} set", setting.scope, setting.name, setting.data),
             );
         } else {
-            style.warn("secure dns", &format!("cannot set {}", setting.name));
+            style.warn(
+                "secure dns",
+                &format!("cannot set {} for {}", setting.name, setting.scope),
+            );
         }
     }
     let path = journal_path();

@@ -1,8 +1,11 @@
 //! Terminal styling: colours, symbols and plain-mode output.
 
+use std::fs::File;
 use std::io::{self, IsTerminal, Write as _};
-use std::sync::Arc;
+#[cfg(windows)]
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -14,6 +17,9 @@ pub(crate) struct Style {
     /// Local offset in seconds when every line is prefixed with the time, as
     /// the service log needs.
     stamp: Option<i64>,
+    /// Optional file that receives a plain copy of every printed line. The
+    /// Windows service has no stdout of its own, so it logs through this.
+    log: Option<Arc<Mutex<File>>>,
 }
 
 impl Style {
@@ -30,6 +36,7 @@ impl Style {
             color,
             ascii: force_plain || !tty,
             stamp: None,
+            log: None,
         }
     }
 
@@ -42,7 +49,39 @@ impl Style {
         Style {
             color: self.color,
             ascii: self.ascii,
-            stamp: Some(local_offset_seconds()),
+            stamp: Some(crate::clock::local_offset_seconds()),
+            log: self.log.clone(),
+        }
+    }
+
+    /// A copy that appends a plain copy of every line to `path`.
+    ///
+    /// Only the Windows task needs it: launchd and systemd already redirect the
+    /// service output to the log file.
+    #[cfg(windows)]
+    pub(crate) fn with_log(&self, path: &Path) -> io::Result<Style> {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)?;
+        Ok(Style {
+            color: false,
+            log: Some(Arc::new(Mutex::new(file))),
+            ..self.clone()
+        })
+    }
+
+    /// Prints one line and mirrors it to the log, when one is attached.
+    fn emit(&self, line: &str) {
+        println!("{line}");
+        let Some(log) = &self.log else {
+            return;
+        };
+        if let Ok(mut file) = log.lock() {
+            let _ = writeln!(file, "{line}");
         }
     }
 
@@ -148,7 +187,12 @@ impl Style {
         };
         let name = format!("{name:<22}");
         let stamp = self.stamp();
-        println!("  {stamp}{} {} {}", icon, self.bold(&name), detail);
+        self.emit(&format!(
+            "  {stamp}{} {} {}",
+            icon,
+            self.bold(&name),
+            detail
+        ));
     }
 
     pub(crate) fn ok(&self, name: &str, detail: &str) {
@@ -167,7 +211,7 @@ impl Style {
     pub(crate) fn hint(&self, text: &str) {
         let arrow = if self.ascii { "->" } else { "→" };
         let stamp = self.stamp();
-        println!("  {stamp}{} {}", self.dim(arrow), self.dim(text));
+        self.emit(&format!("  {stamp}{} {}", self.dim(arrow), self.dim(text)));
     }
 
     /// Draws a bordered status panel with one row per checked item.
@@ -175,25 +219,25 @@ impl Style {
         let width: usize = 62;
         if self.ascii {
             let head = format!("+- {title} ");
-            println!(
+            self.emit(&format!(
                 "{head}{}",
                 "-".repeat(width.saturating_sub(head.chars().count()))
-            );
+            ));
             for (kind, label, detail) in rows {
                 let detail = self.ascii_text(detail);
                 let line = format!("{} {:<10} {}", self.icon(*kind), label, detail);
                 let pad = width.saturating_sub(line.chars().count() + 2);
-                println!("| {line}{} |", " ".repeat(pad));
+                self.emit(&format!("| {line}{} |", " ".repeat(pad)));
             }
-            println!("+{}", "-".repeat(width + 2));
+            self.emit(&format!("+{}", "-".repeat(width + 2)));
             return;
         }
         let head = format!("── {title} ");
-        println!(
+        self.emit(&format!(
             "  ╭{}{}╮",
             head,
             "─".repeat(width.saturating_sub(head.chars().count()))
-        );
+        ));
         for (kind, label, detail) in rows {
             let detail = self.ascii_text(detail);
             let icon = self.mark(*kind);
@@ -205,57 +249,57 @@ impl Style {
             let label = format!("{label:<10}");
             let raw = format!("{} {label} {detail}", self.icon(*kind));
             let pad = width.saturating_sub(raw.chars().count());
-            println!(
+            self.emit(&format!(
                 "  │ {} {} {}{} │",
                 icon,
                 self.bold(&label),
                 colored,
                 " ".repeat(pad)
-            );
+            ));
         }
-        println!("  ╰{}╯", "─".repeat(width));
+        self.emit(&format!("  ╰{}╯", "─".repeat(width)));
     }
 
     pub(crate) fn banner(&self, subtitle: &str) {
         let title = format!("chai {}", env!("CARGO_PKG_VERSION"));
         if self.ascii {
             let stamp = self.stamp();
-            println!("{stamp}== {title} == {subtitle}");
+            self.emit(&format!("{stamp}== {title} == {subtitle}"));
             return;
         }
-        println!();
-        println!(
+        self.emit("");
+        self.emit(&format!(
             "  {}  {}",
             self.cyan(&self.bold(&title)),
             self.dim(subtitle)
-        );
-        println!(
+        ));
+        self.emit(&format!(
             "  {}",
             self.dim("────────────────────────────────────────────")
-        );
-        println!();
+        ));
+        self.emit("");
     }
 
     /// One-line heading: the product name and a short state on the right.
     pub(crate) fn title(&self, text: &str, detail: &str) {
         let detail = self.ascii_text(detail);
         if detail.is_empty() {
-            println!("  {}", self.cyan(&self.bold(text)));
+            self.emit(&format!("  {}", self.cyan(&self.bold(text))));
         } else {
-            println!("  {}  {}", self.cyan(&self.bold(text)), detail);
+            self.emit(&format!("  {}  {}", self.cyan(&self.bold(text)), detail));
         }
-        println!();
+        self.emit("");
     }
 
     /// A dim section label above a group of rows or items.
     pub(crate) fn section(&self, title: &str) {
-        println!("  {}", self.dim(title));
+        self.emit(&format!("  {}", self.dim(title)));
     }
 
     /// A menu line: a right-aligned key and its label.
     pub(crate) fn item(&self, key: &str, text: &str) {
         let key = format!("{key:>2}");
-        println!("   {}  {}", self.bold(&key), text);
+        self.emit(&format!("   {}  {}", self.bold(&key), text));
     }
 
     /// Rows sharing one label column; only attention rows tint their value.
@@ -268,12 +312,12 @@ impl Style {
                 'x' => self.red(&value),
                 _ => value,
             };
-            println!(
+            self.emit(&format!(
                 "  {} {} {}",
                 icon,
                 self.dim(&format!("{label:<width$}")),
                 value
-            );
+            ));
         }
     }
 }
@@ -371,43 +415,21 @@ pub(crate) fn spin<T>(style: &Style, label: &str, work: impl FnOnce() -> T) -> T
     work()
 }
 
-/// Local UTC offset in seconds, asked from `date` once per stamped style.
-fn local_offset_seconds() -> i64 {
-    let Ok(output) = std::process::Command::new("date").arg("+%z").output() else {
-        return 0;
-    };
-    parse_offset(&String::from_utf8_lossy(&output.stdout))
-}
-
-/// Parses a `date +%z` offset such as `+1000` or `-0530`.
-fn parse_offset(text: &str) -> i64 {
-    let text = text.trim();
-    let (sign, digits) = match text.as_bytes().first() {
-        Some(b'-') => (-1, &text[1..]),
-        Some(b'+') => (1, &text[1..]),
-        _ => return 0,
-    };
-    let hours: i64 = digits
-        .get(..2)
-        .and_then(|value| value.parse().ok())
-        .unwrap_or(0);
-    let minutes: i64 = digits
-        .get(2..4)
-        .and_then(|value| value.parse().ok())
-        .unwrap_or(0);
-    sign * (hours * 3_600 + minutes * 60)
-}
-
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
 
     #[test]
-    fn parses_the_utc_offset() {
-        assert_eq!(parse_offset("+1000\n"), 36_000);
-        assert_eq!(parse_offset("-0530"), -19_800);
-        assert_eq!(parse_offset("+0000"), 0);
-        assert_eq!(parse_offset(""), 0);
-        assert_eq!(parse_offset("junk"), 0);
+    fn mirrors_every_line_to_the_log_file() {
+        let path = std::env::temp_dir().join(format!("chai-ui-log-{}.txt", std::process::id()));
+        let style = Style::detect(true).with_log(&path).unwrap();
+        style.ok("wsl", "proxy 127.0.0.1:8899 answers");
+        style.warn("proxy", "not listening");
+        let text = std::fs::read_to_string(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert!(text.contains("[ ok ]"));
+        assert!(text.contains("proxy 127.0.0.1:8899 answers"));
+        assert!(text.contains("[warn]"));
+        assert!(text.contains("not listening"));
     }
 }

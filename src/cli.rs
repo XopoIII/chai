@@ -54,6 +54,8 @@ pub(crate) struct Args {
     pub(crate) auto_update: Option<bool>,
     pub(crate) hosts_clean: bool,
     pub(crate) dns_clean: bool,
+    /// `chai relay scan --write <path>`: save the verified list.
+    pub(crate) write: Option<String>,
     /// True in the elevated copy of `chai install`; hidden from the help.
     pub(crate) elevated: bool,
 }
@@ -137,6 +139,13 @@ pub(crate) fn parse_args() -> Result<Args, String> {
             "--check" => args.check = true,
             "--system" => args.system = true,
             "--verbose" | "-v" => args.verbose = true,
+            "--write" => {
+                index += 1;
+                match raw.get(index) {
+                    Some(path) => args.write = Some(path.clone()),
+                    None => return Err("--write requires a path".to_owned()),
+                }
+            }
             "--relay" => {
                 index += 1;
                 match raw.get(index) {
@@ -189,8 +198,10 @@ Usage:
   chai web [--dry-run]     browser rules for one session; Ctrl-C restores them
   chai revert              restore files recorded in the journal
   chai patch [action]      inspect, back up or restore the agy binary
-  chai relay [action]      list or update extra relay addresses (list, update)
-                           actions: status (default), backup, restore, apply
+  chai relay [action]      list, update, scan or check relay addresses
+                           scan asks Smart DNS providers and verifies the result;
+                           check <ip>... tests addresses found anywhere
+  chai relay scan --write relays.txt   save a verified list for `relay_list`
   chai proxy               run only the proxy (for debugging)
   chai version             print the version
   chai help                print this help
@@ -200,6 +211,7 @@ configured port and, on macOS, the scoped DNS relay for browser access.
 
 Flags:
   --relay <ip>    use a specific relay address
+  --write <path>  save the verified list from `chai relay scan`
   --port <n>      DNS port for the service or web mode (default 53)
   --force         accept foreign resolver files and clean foreign hosts/DNS entries
   --yes           do not ask for confirmation

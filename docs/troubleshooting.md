@@ -39,6 +39,37 @@ chai service restart
 The shell block in `~/.zshenv` still exports the old port; run `chai install` again to
 rewrite it.
 
+## WSL has no network after installing
+
+Every HTTPS tool in the distribution fails at once (`ECONNREFUSED`, a timeout, or
+`opencode update` cannot reach the version server), while the same URL works on Windows.
+Check what the shell exports and how the distribution sees the host:
+
+```sh
+echo "$HTTPS_PROXY"
+wslinfo --networking-mode
+ip route show default
+```
+
+- In `mirrored` mode the host is `127.0.0.1`; the default gateway is the LAN router.
+- In `NAT` mode the host is the default gateway; `127.0.0.1` is the distribution itself.
+
+Then ask the proxy itself:
+
+```sh
+curl -x "$HTTPS_PROXY" -sS -o /dev/null -w '%{http_code}\n' https://github.com/
+```
+
+`000` with `Could not connect` means nothing listens on that address. Run `chai wsl install`
+to rewrite the block for the current networking mode; it probes the proxy and falls back to
+the other host, and leaves the shell direct when neither answers. Open a new shell
+afterwards. Blocks written by releases before 0.17.2 always used the default gateway and
+need this one-time rewrite.
+
+If the block is current but the proxy is down, `chai service start` brings it back; the
+block deliberately leaves the shell direct while nothing answers, so a new terminal is
+enough once the service is up.
+
 ## `agy` says the account is not available in this location
 
 That message comes from the client after `loadCodeAssist` returns an ineligible flag. It is
@@ -77,6 +108,9 @@ chai check          # live: runs agy models through the proxy
   fails: if it says the network works, the relay address is probably blocked, not broken.
 - A relay that answers and then stops mid-transfer is throttling, not a DNS problem. The
   log and `chai doctor` report how many bytes arrived before the stall.
+- `chai relay scan` asks the Smart DNS providers now and prints a verified `relay =` line;
+  `chai relay check <ip>...` tests an address from any other list. [`relays.md`](relays.md)
+  explains where those addresses come from and what a healthy answer looks like.
 - To rule the service out entirely, run `chai run -- models`. It starts its own proxy in
   the foreground and touches nothing.
 
@@ -110,8 +144,9 @@ chai check          # live: runs agy models through the proxy
   The nameserver must be `127.0.0.1`.
 - A domain that the relay cannot serve is deliberately left on the normal resolver, so it
   may still be blocked. `chai web --dry-run --verbose` lists those names.
-- `claude.ai` is usually left direct: the relay answers `HTTP 403`, which Cloudflare returns
-  for that address.
+- `claude.ai` can answer `HTTP 403` with a Cloudflare challenge through a relay. chai still
+  routes it: a browser can solve the challenge, while the direct path is a hard region
+  block.
 
 ## Another tool still routes chai domains
 
@@ -136,7 +171,7 @@ chai check          # live: runs agy models through the proxy
 - A browser challenge can survive `curl`: Google fingerprints TLS, so `chai check --google`
   may report the relay as reachable while a browser still gets the captcha page.
 - With `smart_dns = yes` chai also asks public Smart DNS providers for their relay
-  addresses and uses one for the Google surfaces when it verifies. Providers are
+  addresses and uses one for the surfaces a provider serves when it verifies. Providers are
   third-party, so an address can disappear; the relay path stays as the fallback.
 - Gemini checks the signed-in session at `accounts.google.com`. chai routes that domain
   through the same kind of provider as Gemini; if only Gemini is proxied, the account
@@ -207,6 +242,7 @@ chai never removes another tool's configuration by itself.
 | --- | --- |
 | macOS | `/usr/local/var/log/chai.log` |
 | Linux | `journalctl -u chai` |
-| Windows | `chai service status`, then Event Viewer under `chai` |
+| Windows | `%ProgramData%\chai\data\chai.log` (`chai support` appends its tail) |
 
-The macOS log is truncated at service start once it passes 1 MB.
+The log is truncated at service start once it passes 1 MB. On Windows the service appends
+to `chai.log` itself, because the scheduled task has no console to keep its output.

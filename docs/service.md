@@ -56,7 +56,13 @@ in place; an empty plan is thrown away and the previous rules keep serving.
 - `relay_list` in the config points at an HTTPS URL or a local file with extra addresses.
   `chai relay update` refreshes it, `chai relay list` shows the merged set, and `chai install`
   refreshes it into the system state directory. Entries must be public IPv4 addresses, so a
-  malformed list cannot point the service at a loopback or LAN address.
+  malformed list cannot point the service at a loopback or LAN address. The repository
+  publishes a generated list at `relays.txt`; `docs/relays.md` explains where the addresses
+  come from and how to verify a candidate.
+- `chai relay scan` asks the Smart DNS providers for every routed surface and verifies each
+  answer now; `--write <path>` saves the result in the `relay_list` format. `chai relay check
+  <ip>...` tests addresses found anywhere (another provider, a public list, your own VPS)
+  against all six surfaces.
 
 ## Where the files go
 
@@ -65,7 +71,7 @@ in place; an empty plan is thrown away and the previous rules keep serving.
 | Binary | `/usr/local/bin/chai` | `/usr/local/bin/chai` | `%ProgramData%\chai\chai.exe` |
 | Config | `/usr/local/etc/chai/config.conf` | `/etc/chai/config.conf` | `%ProgramData%\chai\config.conf` |
 | State | `/usr/local/var/chai` | `/var/lib/chai` | `%ProgramData%\chai\data` |
-| Log | `/usr/local/var/log/chai.log` | `journalctl -u chai` | `chai service status` |
+| Log | `/usr/local/var/log/chai.log` | `journalctl -u chai` | `%ProgramData%\chai\data\chai.log` |
 | Unit | `/Library/LaunchDaemons/dev.chai.daemon.plist` | `/etc/systemd/system/chai.service` | `schtasks` task `chai` |
 | Shell | `~/.zshenv` managed block | `~/.zshenv` managed block | set `HTTPS_PROXY` by hand |
 
@@ -115,19 +121,40 @@ values that did not exist before. Restart the browsers once after installing.
 
 ## Windows and WSL2
 
-WSL2 runs in its own virtual network, so `127.0.0.1` inside a distribution is not the
-Windows host. On Windows the service listens on all interfaces but accepts only loopback
-and the `172.16.0.0/12` range WSL2 uses, and `chai install` adds one firewall rule for the
-proxy port, scoped to that range. The block is written to `~/.bashrc`, `~/.zshrc`, `~/.profile` and
-`~/.config/fish/config.fish` (when present), and exports:
+The address a distribution must use depends on the WSL networking mode:
+
+- `networkingMode=NAT` (the default): WSL2 runs in its own virtual network, so the Windows
+  host is the default gateway (`ip route show default`). The service listens on all
+  interfaces but accepts only loopback and the `172.16.0.0/12` range, and `chai install`
+  adds one firewall rule for the proxy port scoped to that range.
+- `networkingMode=mirrored` (`.wslconfig`): the distribution shares the Windows loopback, so
+  `127.0.0.1` is the host and the default gateway is the LAN router. Using the gateway here
+  points every program at a port nothing listens on, which surfaces as `ECONNREFUSED` in
+  tools such as `opencode` or `git`.
+
+The block written to `~/.bashrc`, `~/.zshrc`, `~/.profile` and
+`~/.config/fish/config.fish` (when present) decides at shell start:
 
 ```sh
-chai_host="$(ip route show default | awk '{print $3}')"
-export HTTPS_PROXY="http://$chai_host:8899"
+if [ "$(wslinfo --networking-mode 2>/dev/null)" = mirrored ]; then
+  chai_host=127.0.0.1
+else
+  chai_host="$(ip route show default 2>/dev/null | awk '{print $3}')"
+fi
 ```
 
-The address is evaluated when the shell starts, because WSL2 changes it on reboot.
-`chai wsl remove` deletes the block and the firewall rule.
+It then probes the proxy port and tries the other candidate before exporting anything. If
+nothing answers, the block leaves the shell direct instead of breaking every program in the
+distribution. The port and `CLOUD_CODE_URL` come from the installed config, and the
+installer reports the address the probe found:
+
+```
+[ ok ] wsl Ubuntu: proxy block written, proxy 127.0.0.1:8899 answers
+```
+
+Reinstalling rewrites the block in place, so after upgrading to a release that changes it
+run `chai wsl install` once; the daily auto-update replaces only the binary. `chai wsl
+remove` deletes the block and the firewall rule.
 
 ## Replacing another bypass tool
 

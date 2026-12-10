@@ -1,0 +1,165 @@
+# Relays
+
+A `relay` is not a VPN and not a proxy subscription. It is a public TLS
+passthrough (SNI) proxy: chai opens a TCP connection to that address, sends the
+TLS handshake for the real hostname, and the relay forwards the bytes without
+decrypting them. The certificate still belongs to the target site, so the relay
+cannot read or change traffic.
+
+That is why `relay =` expects a bare public IPv4 address, not a `vless://` or
+`ss://` link, and why a Chinese "airport" subscription or an API relay station
+cannot be used: those speak a different protocol.
+
+## Quick start
+
+```sh
+chai relay scan                    # ask Smart DNS providers and verify now
+chai relay check 45.91.138.24      # test an address found anywhere
+chai relay list                    # configured and cached addresses
+chai relay update                  # refresh relay_list from its URL or file
+```
+
+`scan` prints a ready `relay =` line; `check` probes the addresses against every
+routed surface (Gemini, Antigravity, Accounts, ChatGPT, Claude, Copilot) and
+prints HTTP codes. Add the result to the system config and restart the service:
+
+```ini
+relay = 45.91.138.24, 91.218.247.249
+```
+
+`--write` saves the verified result in the `relay_list` format:
+
+```sh
+chai relay scan --write relays.txt
+```
+
+## relay_list
+
+`relay_list` points at an HTTPS URL or a local file. The format is one public
+IPv4 address per line; `#` starts a comment.
+
+```ini
+relay_list = https://raw.githubusercontent.com/XopoIII/chai/main/relays.txt
+```
+
+The repository publishes a generated list at `relays.txt`. It is a snapshot:
+providers rotate their addresses, so regenerate it before a release with
+`sh scripts/refresh-relays.sh`. chai always re-probes the addresses and drops a
+dead one, so a stale list is a fallback problem, not a broken configuration.
+
+## Built-in Smart DNS providers
+
+`smart_dns = yes` (the default) asks these public DNS servers for their relay
+answers. The first value is the name shown by `chai relay scan`; a provider that
+does not serve a surface is skipped after the TLS check.
+
+| Provider | DNS servers |
+| --- | --- |
+| Pereval (US) | `153.80.200.170` |
+| GeoHide EU | `143.20.64.192`, `5.175.161.40` |
+| GeoHide US | `192.255.159.240`, `107.175.76.134` |
+| GeoHide | `193.233.112.88` |
+| Malw.link | `179.254.166.171`, `95.216.204.218` |
+| Comss.one | `212.109.195.93` |
+| Dagami | `48.102.213.179` |
+| DNS-AI | `45.151.102.219` |
+| MagicDNS | `217.144.190.216` |
+
+`smart_dns_providers =` in the config replaces this list; entries are plain DNS
+addresses. `chai relay scan` labels addresses from a custom list as `custom`.
+
+## External sources
+
+The relay addresses are the A records these services return for a covered
+domain. Query the service for the domain you need, then verify the answer with
+`chai relay check` or `curl`.
+
+### Russian
+
+- [xbox-dns.ru](https://xbox-dns.ru/) — Gemini, ChatGPT, Claude, Copilot.
+  DoH `https://xbox-dns.ru/dns-query`; DNS `176.99.11.77`, `80.78.247.254`
+  (also `111.88.96.54`, `111.88.96.55`). On our plain-DNS test it answered
+  `0.0.0.0` for ChatGPT/Claude, so use its DoH path when the plain answer is a
+  sinkhole.
+- [Comss.one DNS](https://www.comss.ru/page.php?id=7315) — `212.109.195.93`,
+  `83.220.169.155`, `195.133.25.16`; DoH `https://dns.comss.one/dns-query`.
+  On our plain-DNS test it returned the real OpenAI addresses for
+  `chatgpt.com`, so it was not acting as a relay for that name from here.
+- [GeoHide](https://geohide.ru/) — the built-in `GeoHide*` entries. Its DNS
+  returned a pool of relay addresses; the candidates we tested timed out on
+  ChatGPT from our network, but they may work elsewhere.
+- [aigide.me: DNS for Gemini](https://aigide.me/gemini/dns) — a periodic
+  measurement of which DNS services still work for Gemini in Russia; a good
+  place to discover current providers.
+- [Habr: ChatGPT without a VPN](https://habr.com/ru/articles/870494/) describes
+  the same Smart DNS model in Russian.
+
+### Iranian
+
+- [403.online](https://403.online/), [Shecan](https://shecan.ir/), Radar,
+  Begzar and Electro are Smart DNS services with the same mechanism: ask their
+  resolver for the blocked name and the A record is their relay.
+- [SoroushMB/DNS-Master](https://github.com/SoroushMB/DNS-Master) keeps a
+  catalog of Iranian DNS services in `assets/dns_catalog.json`. It lists DNS
+  servers, not relays; their answers are the relays.
+
+### Chinese
+
+Chinese guides mostly route through VPN/TUN nodes or third-party API gateways,
+not through SNI relays:
+
+- [air-rem/antigravity-guide](https://github.com/air-rem/antigravity-guide)
+  recommends a global/TUN proxy node for Antigravity.
+- Chinese projects that bridge the CLI to an API relay station (AICodeMirror
+  and similar) need an API key and replace the endpoint; they are not
+  transparent relays and cannot be used in `relay =`.
+- [confeden/Antigravity](https://github.com/confeden/Antigravity) uses its own
+  paid relays under `*.relay-aiu.nova-app.eu`, discovered through their DNS
+  service. They belong to that paid product, not to a free list.
+
+### Your own relay
+
+The most stable option is a small VPS outside the blocked region:
+
+- [sniproxy](https://github.com/dlundquist/sniproxy) — classic TLS/SNI
+  passthrough; one TCP port is enough.
+- [getmeridian/meridian](https://github.com/getmeridian/meridian) — a relay/exit
+  system built for AI services.
+
+Put its public IPv4 address in `relay =`, or publish a one-line list and point
+`relay_list` at it. TLS stays end-to-end, so the VPS only sees encrypted bytes
+and the hostname.
+
+## Manual verification
+
+```sh
+nslookup chatgpt.com 153.80.200.170
+curl -sS -m 10 --resolve chatgpt.com:443:<IP> -o /dev/null -w '%{http_code}\n' https://chatgpt.com/
+```
+
+Expected results:
+
+- `200` — the relay serves the name.
+- `403` for `claude.ai` — Cloudflare's challenge for the relay address. chai
+  routes it anyway: the browser can solve the challenge, while the direct path
+  is a hard region block.
+- `404` for `api.individual.githubcopilot.com` — normal for the API root; the
+  relay is reachable.
+- `000`, a timeout or `Could not connect` — the relay does not serve that name,
+  is blocked, or is dead. Try the next address.
+
+`chai relay check` does the same for every surface at once and prints the codes.
+
+Note: with chai installed, Windows NRPT rules answer Google names locally, so
+`nslookup gemini.google.com 1.1.1.1` returns the chai relay, not Google. Use
+`chai web --dry-run` or `chai relay scan` for those names.
+
+## Caveats
+
+- Provider relays are third-party and move without notice. Verify before adding
+  and expect to refresh the list.
+- A relay can be alive for one name and refuse another; that is why `scan` and
+  `check` probe the real hostname instead of pinging the address.
+- Do not hammer a provider with repeated scans. `smart_dns` caches verified
+  answers for half an hour; use `scan` when you are actually choosing an
+  address.

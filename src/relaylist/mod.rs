@@ -6,12 +6,15 @@
 //! removes the addresses the user already has.
 
 use std::net::Ipv4Addr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use crate::cli::Args;
 use crate::config::Config;
 use crate::ui::Style;
+
+mod probe;
+use probe::{check, scan};
 
 /// Upper bound on relays taken from any source.
 const MAX_RELAYS: usize = 8;
@@ -32,11 +35,7 @@ pub(crate) fn merged(config: &Config) -> Vec<String> {
 }
 
 /// Refreshes the list into a specific state directory; failures only warn.
-pub(crate) fn sync_to(
-    style: &Style,
-    config: &Config,
-    dir: &std::path::Path,
-) -> Option<(char, String)> {
+pub(crate) fn sync_to(style: &Style, config: &Config, dir: &Path) -> Option<(char, String)> {
     let source = config.relay_list.as_deref()?;
     match fetch(style, source) {
         Ok(addresses) if addresses.is_empty() => {
@@ -50,27 +49,31 @@ pub(crate) fn sync_to(
     }
 }
 
-/// Handles `chai relay list|update`.
+/// Handles `chai relay list|update|scan|check`.
 pub(crate) fn run(style: &Style, action: Option<&str>, args: &Args) -> ExitCode {
     let config = Config::load();
     match action.unwrap_or("list") {
-        "list" => {
-            let relays = merged(&config);
-            for relay in &relays {
-                style.info("relay", relay);
-            }
-            if relays.len() < 2 {
-                style.hint("add a second address with `relay =` or `relay_list =`");
-            }
-            ExitCode::SUCCESS
-        }
+        "list" => list(style, &config),
         "update" => update(style, &config, args.verbose),
+        "scan" => scan(style, &config, args),
+        "check" => check(style, &config, args),
         other => {
             style.err("relay", &format!("unknown action: {other}"));
-            style.hint("use list or update");
+            style.hint("use list, update, scan or check");
             ExitCode::from(2)
         }
     }
+}
+
+fn list(style: &Style, config: &Config) -> ExitCode {
+    let relays = merged(config);
+    for relay in &relays {
+        style.info("relay", relay);
+    }
+    if relays.len() < 2 {
+        style.hint("add a second address with `relay =` or `relay_list =`");
+    }
+    ExitCode::SUCCESS
 }
 
 fn update(style: &Style, config: &Config, verbose: bool) -> ExitCode {
@@ -145,7 +148,7 @@ fn download(url: &str) -> Result<String, String> {
 }
 
 /// Accepts one public IPv4 address per line; comments start with `#`.
-fn parse_relay(line: &str) -> Option<String> {
+pub(super) fn parse_relay(line: &str) -> Option<String> {
     let value = line.split('#').next()?.trim();
     if value.is_empty() {
         return None;
@@ -174,7 +177,7 @@ fn store(addresses: &[String]) -> Result<(), String> {
     store_in(&crate::config::data_dir(), addresses)
 }
 
-fn store_in(dir: &std::path::Path, addresses: &[String]) -> Result<(), String> {
+fn store_in(dir: &Path, addresses: &[String]) -> Result<(), String> {
     let path = dir.join("relays.list");
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)

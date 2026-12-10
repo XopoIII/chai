@@ -6,6 +6,7 @@
 
 mod checks;
 mod cli;
+mod clock;
 mod commands;
 mod config;
 mod daemon;

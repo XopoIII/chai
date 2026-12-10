@@ -130,6 +130,20 @@ fn environment_checks(config: &Config) -> Vec<Check> {
             "clean".to_owned()
         },
     });
+    #[cfg(windows)]
+    if crate::wsl::available() {
+        let stale = crate::wsl::stale_blocks();
+        if !stale.is_empty() {
+            checks.push(Check {
+                name: "wsl".to_owned(),
+                ok: false,
+                detail: format!(
+                    "{}: old proxy block; run `chai wsl install`",
+                    stale.join(", ")
+                ),
+            });
+        }
+    }
     checks
 }
 

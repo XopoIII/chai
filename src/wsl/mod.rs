@@ -8,96 +8,11 @@
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
+use crate::config::Config;
 use crate::ui::Style;
 
-/// Shell block written inside every distribution.
-const INSTALL_SCRIPT: &str = r#"set -eu
-add() {
-  file="$1"
-  [ -f "$file" ] || return 0
-  grep -q '^# >>> chai >>>$' "$file" && return 0
-  cat >> "$file" <<'CHAI_BLOCK'
-
-# >>> chai >>>
-# chai: Windows service proxy; the host address changes on reboot
-chai_host="$(ip route show default 2>/dev/null | awk '{print $3}')"
-if [ -n "$chai_host" ]; then
-  export CLOUD_CODE_URL="https://daily-cloudcode-pa.googleapis.com"
-  export HTTPS_PROXY="http://$chai_host:8899"
-  export HTTP_PROXY="http://$chai_host:8899"
-  export https_proxy="$HTTPS_PROXY"
-  export http_proxy="$HTTP_PROXY"
-  export NO_PROXY="localhost,127.0.0.1,::1"
-  export no_proxy="$NO_PROXY"
-fi
-# <<< chai <<<
-CHAI_BLOCK
-}
-add "$HOME/.bashrc"
-add "$HOME/.zshrc"
-add "$HOME/.profile"
-add_fish() {
-  directory="$HOME/.config/fish"
-  file="$directory/config.fish"
-  [ -d "$directory" ] || return 0
-  [ -f "$file" ] || : > "$file"
-  grep -q '^# >>> chai >>>$' "$file" && return 0
-  cat >> "$file" <<'CHAI_FISH'
-
-# >>> chai >>>
-# chai: Windows service proxy; the host address changes on reboot
-set -l chai_host (ip route show default 2>/dev/null | awk '{print $3}')
-if test -n "$chai_host"
-    set -gx CLOUD_CODE_URL "https://daily-cloudcode-pa.googleapis.com"
-    set -gx HTTPS_PROXY "http://$chai_host:8899"
-    set -gx HTTP_PROXY "http://$chai_host:8899"
-    set -gx https_proxy "$HTTPS_PROXY"
-    set -gx http_proxy "$HTTP_PROXY"
-    set -gx NO_PROXY "localhost,127.0.0.1,::1"
-    set -gx no_proxy "$NO_PROXY"
-end
-# <<< chai <<<
-CHAI_FISH
-}
-add_fish
-add_command() {
-  file="$1"
-  [ -f "$file" ] || return 0
-  grep -q '^# >>> chai command >>>$' "$file" && return 0
-  cat >> "$file" <<'CHAI_COMMAND'
-
-# >>> chai command >>>
-# chai: run the Windows binary from WSL; a native chai wins
-{{CHAI_COMMAND}}# <<< chai command <<<
-CHAI_COMMAND
-}
-add_command "$HOME/.bashrc"
-add_command "$HOME/.zshrc"
-add_command "$HOME/.profile"
-add_fish_command() {
-  directory="$HOME/.config/fish"
-  file="$directory/config.fish"
-  [ -d "$directory" ] || return 0
-  [ -f "$file" ] || : > "$file"
-  grep -q '^# >>> chai command >>>$' "$file" && return 0
-  cat >> "$file" <<'CHAI_FISH_COMMAND'
-
-# >>> chai command >>>
-# chai: run the Windows binary from WSL; a native chai wins
-{{CHAI_FISH_COMMAND}}# <<< chai command <<<
-CHAI_FISH_COMMAND
-}
-add_fish_command
-"#;
-
-/// Removes the block from the same files.
-const REMOVE_SCRIPT: &str = r#"set -eu
-for file in "$HOME/.bashrc" "$HOME/.zshrc" "$HOME/.profile" "$HOME/.config/fish/config.fish"; do
-  [ -f "$file" ] || continue
-  sed -i '/^# >>> chai >>>$/,/^# <<< chai <<<$/d' "$file"
-  sed -i '/^# >>> chai command >>>$/,/^# <<< chai command <<<$/d' "$file"
-done
-"#;
+mod scripts;
+use scripts::{INSTALL_SCRIPT, REMOVE_SCRIPT};
 
 /// Returns true when this is Windows and `wsl.exe` exists.
 pub(crate) fn available() -> bool {
@@ -106,20 +21,35 @@ pub(crate) fn available() -> bool {
 
 /// Writes the proxy block into every installed distribution.
 pub(crate) fn install(style: &Style) -> Result<(), String> {
+    let config = install_config();
     firewall(style, true);
-    let script = install_script();
+    let script = install_script(&config);
     run(style, &script, "proxy block written")
 }
 
+/// The config the service reads, so the block and the proxy agree on the port.
+fn install_config() -> Config {
+    std::fs::read_to_string(crate::config::system_config_path())
+        .ok()
+        .map_or_else(Config::load, |text| Config::parse(&text))
+}
+
 /// The install script with the `chai` wrapper filled in for this host.
-fn install_script() -> String {
+fn install_script(config: &Config) -> String {
     let exe = host_binary()
         .as_deref()
         .and_then(|path| to_wsl_path(&path.to_string_lossy()));
     let (posix, fish) = shims(exe.as_deref());
+    let endpoint = config
+        .cloud_code_url
+        .as_deref()
+        .unwrap_or("https://daily-cloudcode-pa.googleapis.com");
     INSTALL_SCRIPT
         .replace("{{CHAI_COMMAND}}", &posix)
         .replace("{{CHAI_FISH_COMMAND}}", &fish)
+        .replace("{{PORT}}", &config.proxy_port.to_string())
+        .replace("{{CLOUD_POSIX}}", &posix_quote(endpoint))
+        .replace("{{CLOUD_FISH}}", &fish_quote(endpoint))
 }
 
 /// The Windows binary to call from WSL: the installed one when present.
@@ -187,17 +117,41 @@ pub(crate) fn remove(style: &Style) -> Result<(), String> {
     run(style, REMOVE_SCRIPT, "proxy block removed")
 }
 
-/// Allows the WSL subnet to reach the proxy port on the Windows side.
+/// Allows the WSL subnet (NAT mode) or loopback (mirrored mode) to reach the
+/// proxy port. Only touches the rule when the current process may do so.
 #[cfg(windows)]
 fn firewall(style: &Style, add: bool) {
     const RULE: &str = "name=chai proxy (WSL)";
+    let present = rule_exists(RULE);
+    let elevated = crate::service::is_root();
+    if !add {
+        if !present {
+            return;
+        }
+        if !elevated {
+            style.warn("firewall", "run as administrator to remove the WSL rule");
+            return;
+        }
+        let _ = std::process::Command::new("netsh")
+            .args(["advfirewall", "firewall", "delete", "rule", RULE])
+            .output();
+        return;
+    }
+    if !elevated {
+        if present {
+            style.info("firewall", "the WSL rule is already present");
+        } else {
+            style.warn(
+                "firewall",
+                "cannot add the WSL rule without administrator rights",
+            );
+        }
+        return;
+    }
+    let port = install_config().proxy_port;
     let _ = std::process::Command::new("netsh")
         .args(["advfirewall", "firewall", "delete", "rule", RULE])
         .output();
-    if !add {
-        return;
-    }
-    let port = crate::config::Config::load().proxy_port;
     let output = std::process::Command::new("netsh")
         .args([
             "advfirewall",
@@ -224,6 +178,14 @@ fn firewall(style: &Style, add: bool) {
     }
 }
 
+#[cfg(windows)]
+fn rule_exists(rule: &str) -> bool {
+    std::process::Command::new("netsh")
+        .args(["advfirewall", "firewall", "show", "rule", rule])
+        .output()
+        .is_ok_and(|output| output.status.success())
+}
+
 #[cfg(not(windows))]
 fn firewall(_style: &Style, _add: bool) {}
 
@@ -242,7 +204,7 @@ fn run(style: &Style, script: &str, done: &str) -> Result<(), String> {
             .output()
             .map_err(|error| format!("cannot run wsl.exe: {error}"))?;
         if output.status.success() {
-            style.ok("wsl", &format!("{distro}: {done}"));
+            report(style, &distro, done, &output.stdout);
         } else {
             let error = String::from_utf8_lossy(&output.stderr).trim().to_owned();
             style.warn("wsl", &format!("{distro}: {error}"));
@@ -251,9 +213,54 @@ fn run(style: &Style, script: &str, done: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Prints the block result together with the proxy probe the script ran from
+/// inside the distribution.
+#[cfg(windows)]
+fn report(style: &Style, distro: &str, done: &str, stdout: &[u8]) {
+    let text = String::from_utf8_lossy(stdout);
+    let probe = text
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("chai-wsl "));
+    let generic = || style.ok("wsl", &format!("{distro}: {done}"));
+    match probe {
+        Some(rest) => match rest.strip_prefix("ok ") {
+            Some(address) => style.ok("wsl", &format!("{distro}: {done}, proxy {address} answers")),
+            None if rest == "down" => style.warn(
+                "wsl",
+                &format!("{distro}: {done}, but no proxy answers; the shell stays direct"),
+            ),
+            None if rest == "unknown" => style.info(
+                "wsl",
+                &format!("{distro}: {done}; cannot probe the proxy from here"),
+            ),
+            None => generic(),
+        },
+        None => generic(),
+    }
+}
+
 #[cfg(not(windows))]
 fn run(_style: &Style, _script: &str, _done: &str) -> Result<(), String> {
     Err("WSL integration is only available on Windows".to_owned())
+}
+
+/// Distributions whose proxy block predates the mirrored-network detection.
+///
+/// Read-only: `chai doctor` uses it to point at a one-time `chai wsl install`.
+#[cfg(windows)]
+pub(crate) fn stale_blocks() -> Vec<String> {
+    let Ok(distros) = distros() else {
+        return Vec::new();
+    };
+    distros
+        .into_iter()
+        .filter(|distro| {
+            std::process::Command::new("wsl.exe")
+                .args(["-d", distro, "-e", "sh", "-c", scripts::STALE_SCRIPT])
+                .output()
+                .is_ok_and(|output| output.status.success())
+        })
+        .collect()
 }
 
 #[cfg(windows)]
@@ -342,6 +349,35 @@ mod tests {
         assert_eq!(base64(b"a"), "YQ==");
         assert_eq!(base64(b"ab"), "YWI=");
         assert_eq!(base64(b"abc"), "YWJj");
+    }
+
+    #[test]
+    fn fills_the_port_and_the_endpoint_from_the_config() {
+        let config = Config {
+            proxy_port: 9000,
+            cloud_code_url: Some("https://example.test".to_owned()),
+            ..Config::default()
+        };
+        let script = install_script(&config);
+        assert!(script.contains("chai_port='9000'"));
+        assert!(script.contains("https://example.test"));
+        assert!(script.contains("wslinfo --networking-mode"));
+        assert!(!script.contains("{{"));
+    }
+
+    #[test]
+    fn leaves_the_shell_direct_when_no_proxy_answers() {
+        let script = install_script(&Config::default());
+        assert!(script.contains("chai-wsl down"));
+        assert!(script.contains("unset CLOUD_CODE_URL"));
+    }
+
+    #[test]
+    fn replaces_the_block_instead_of_skipping_it() {
+        let script = install_script(&Config::default());
+        assert!(!script.contains("grep -q '^# >>> chai >>>$'"));
+        assert!(script.contains("write_blocks"));
+        assert!(script.contains("# <<< chai command <<<"));
     }
 
     #[test]

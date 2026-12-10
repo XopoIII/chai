@@ -64,9 +64,12 @@ wrapper calls the Windows binary.
 
 On Windows the installer also turns off automatic DNS-over-HTTPS (Windows DNS plus Chrome
 and Edge policies) while chai is installed, writes the proxy block into every WSL2
-distribution (bash, zsh and fish) and opens the proxy port to the WSL subnet. `chai wsl
-install` or `chai wsl remove` repeats or reverts just the WSL part; `chai uninstall`
-restores the registry values and removes the firewall rule.
+distribution (bash, zsh and fish) and opens the proxy port to the WSL subnet. The block
+detects the WSL networking mode: mirrored distributions use the shared loopback
+(`127.0.0.1`), NAT distributions use the default gateway, and a proxy that does not answer
+is left out so the shell keeps its direct network. `chai wsl install` or `chai wsl remove`
+repeats or reverts just the WSL part; after upgrading run `chai wsl install` once to rewrite
+the block. `chai uninstall` restores the registry values and removes the firewall rule.
 
 `chai install --dry-run` measures the network and prints what would change without touching
 the system. The real install asks for a password first and only then runs the measurement
@@ -108,6 +111,8 @@ cargo build --release --locked
 | `chai update [--check]` | install or check the latest release (sha256 verified) |
 | `chai web [--dry-run]` | browser rules for one session; Ctrl-C restores them |
 | `chai relay list\|update` | show or refresh extra relay addresses from `relay_list` |
+| `chai relay scan [--write f]` | ask Smart DNS providers now, verify every answer, print `relay =` |
+| `chai relay check <ip>...` | test addresses from any source against every routed surface |
 | `chai revert` | restore files recorded in the journal |
 | `chai support` | write `chai-support.txt` for a bug report (no secrets) |
 | `chai patch status\|apply\|restore` | optional eligibility patch, with backup and revert |
@@ -155,14 +160,14 @@ timeout = 12
 proxy_port = 8899
 direct_first = no
 ecs_subnet = 45.131.64.0/24
-# relay_list = https://example.com/chai-relays.txt
+relay_list = https://raw.githubusercontent.com/XopoIII/chai/main/relays.txt
 smart_dns = yes
 # smart_dns_providers = 193.233.112.88, 153.80.200.170
 ```
 
-No relay address is baked in. With `smart_dns = yes` a verified provider relay serves the
-Google names, and the `relay` line is optional: add it to pin your own address, and use
-several comma-separated. The provider relay goes first for the name it was verified for;
+No relay address is baked in. With `smart_dns = yes` a verified provider relay serves every
+surface a provider answers for, and the `relay` line is optional: add it to pin your own
+address, and use several comma-separated. The provider relay goes first for the name it was verified for;
 the configured addresses follow as the fallback. For browsers every healthy address is
 written into the DNS answer, so one blocked address does not take the page down. `relay_list`
 can add addresses from an HTTPS URL or a local file; every entry must be a public IPv4
@@ -221,9 +226,9 @@ relay address, not the VPN exit.
 
 Implemented: macOS, Windows 11 with WSL2 and Linux with systemd-resolved; relay failover
 with several addresses; five-minute plan rebuild; protocol matrix; environment diagnostics;
-daily self-update; optional `agy` patch; shared relay list; configurable ECS subnet; a
-Homebrew tap; Smart DNS providers for the Google surfaces; routing for region-blocked APIs
-such as GitHub Copilot.
+daily self-update; optional `agy` patch; shared relay list; a generated public relay list;
+configurable ECS subnet; a Homebrew tap; Smart DNS providers for every routed surface;
+routing for region-blocked APIs such as GitHub Copilot.
 
 Still open:
 
@@ -233,8 +238,6 @@ Still open:
 - Antigravity IDE: only the CLI is patched, not the Electron app.
 - macOS notarization: it needs an Apple Developer ID and a paid membership, so the
   archives stay ad-hoc signed.
-- A public relay directory. `relay_list` accepts a URL, but there is no list to point it at
-  yet.
 - Some CloudFront distributions throttle a few domains (Roblox devforum assets) regardless
   of DNS; no local fix exists.
 
@@ -244,6 +247,7 @@ Still open:
   bypass tool.
 - [`docs/browser-web.md`](docs/browser-web.md) — browser domains, DNS and caveats.
 - [`docs/troubleshooting.md`](docs/troubleshooting.md) — busy ports, broken pages, logs.
+- [`docs/relays.md`](docs/relays.md) — what a relay is, where to find one, and how to verify it.
 - [`docs/tooling.md`](docs/tooling.md) — language and toolchain policy.
 - [`docs/homebrew.md`](docs/homebrew.md) — the tap, upgrades and why notarization is absent.
 

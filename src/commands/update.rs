@@ -107,6 +107,27 @@ pub(crate) fn refresh_if_due() -> Option<String> {
     latest_tag().ok()
 }
 
+/// Rewrites the WSL proxy block with the binary that was just installed.
+///
+/// The running process is still the previous version, so it must not write the
+/// block itself. The elevated copy skips this: the parent already runs as the
+/// right user and does it once, after the new binary is on disk.
+#[cfg(windows)]
+fn refresh_wsl(style: &Style) {
+    if std::env::var_os("CHAI_ELEVATED").is_some() || !crate::wsl::available() {
+        return;
+    }
+    let binary = destination();
+    match Command::new(binary).args(["wsl", "install"]).status() {
+        Ok(status) if status.success() => {}
+        Ok(_) => style.warn("wsl", "the new binary could not rewrite the proxy block"),
+        Err(error) => style.warn("wsl", &error.to_string()),
+    }
+}
+
+#[cfg(not(windows))]
+fn refresh_wsl(_style: &Style) {}
+
 /// True when the running binary lives in a Homebrew cellar, which owns updates.
 fn managed_by_brew() -> bool {
     std::env::current_exe().is_ok_and(|path| {
@@ -159,7 +180,11 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     }
 
     if service::is_installed() && !service::is_root() {
-        return elevate(style, args);
+        let code = elevate(style, args);
+        if code == ExitCode::SUCCESS {
+            refresh_wsl(style);
+        }
+        return code;
     }
 
     let target = destination();
@@ -174,6 +199,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
                     Err(error) => style.warn("service", &error),
                 }
             }
+            refresh_wsl(style);
             ExitCode::SUCCESS
         }
         Err(error) => {

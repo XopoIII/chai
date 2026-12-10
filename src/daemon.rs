@@ -31,6 +31,18 @@ const WATCH_DOWN_PAUSE: Duration = Duration::from_secs(15);
 
 /// Long-running mode started by the platform service manager.
 pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
+    rotate_log();
+    // The Windows task runs without a console, so stdout goes nowhere. Mirror
+    // every line to the service log instead, which `chai support` reads.
+    #[cfg(windows)]
+    let logged = if crate::config::system_mode() {
+        style.with_log(&service::log_path()).ok()
+    } else {
+        None
+    };
+    #[cfg(windows)]
+    let stamped = logged.as_ref().unwrap_or(style).stamped();
+    #[cfg(not(windows))]
     let stamped = style.stamped();
     let style = &stamped;
     let config = Config::load();
@@ -38,7 +50,6 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
         style.warn("ecs", &error);
     }
     signals::install();
-    rotate_log();
     service::cleanup_old_binary();
     style.banner("relay service");
 
