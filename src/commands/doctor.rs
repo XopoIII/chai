@@ -212,6 +212,9 @@ fn repair(style: &Style, config: &Config) {
             ),
         }
     }
+    if status.installed && !status.active && crate::commands::update::previous_binary().is_some() {
+        style.hint("if the service stopped after an update: `chai update --rollback`");
+    }
 
     #[cfg(windows)]
     if crate::wsl::available() {

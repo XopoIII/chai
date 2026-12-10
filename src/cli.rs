@@ -55,6 +55,8 @@ pub(crate) struct Args {
     pub(crate) check: bool,
     /// `chai doctor --fix`: repair the service and the WSL block.
     pub(crate) fix: bool,
+    /// `chai update --rollback`: put the binary from before the last update back.
+    pub(crate) rollback: bool,
     /// `chai support --report`: write the machine-readable report instead.
     pub(crate) report: bool,
     pub(crate) system: bool,
@@ -132,6 +134,7 @@ pub(crate) fn parse_args() -> Result<Args, String> {
             "--persist" => args.persist = true,
             "--force" => args.force = true,
             "--fix" => args.fix = true,
+            "--rollback" => args.rollback = true,
             "--report" => args.report = true,
             "--port" => {
                 index += 1;
@@ -218,6 +221,7 @@ Usage:
   chai support [--report]  save chai-support.txt, or a machine-readable report
   chai wsl [install|remove] Windows: write the proxy block into WSL2 distros
   chai update [--check]    check GitHub and install the latest release
+  chai update --rollback   put the binary from before the last update back
   chai doctor [--json]     check the environment without changing anything
   chai doctor --fix        repair the service and the WSL proxy block
   chai check [--json]      run agy models through the proxy and verify it works

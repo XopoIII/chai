@@ -274,6 +274,19 @@ On Windows the command asks for administrator rights through UAC (the same for `
 uninstall`, `chai update` and `chai service start|stop|restart`), so an elevated terminal
 is not needed; the output of the elevated copy is replayed in the current window.
 
+## An update broke the service
+
+Every `chai update` keeps the binary it replaces next to the installed one, so the previous
+version is one command away:
+
+```sh
+chai update --rollback      # puts the kept binary back and restarts the service
+chai service status         # check that it is running again
+```
+
+The backup is one file, not a history: the next update replaces it. `chai doctor --fix`
+mentions this command when the service is installed but not running and a backup exists.
+
 ## `chai` is not recognized (Windows)
 
 The installer adds `%LOCALAPPDATA%\chai\bin` to the user PATH and to the window that ran

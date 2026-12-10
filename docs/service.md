@@ -194,8 +194,9 @@ Stop the other relay and the browser part comes up by itself within half a minut
 
 `chai update --check` asks GitHub for the newest tag. `chai update` downloads the archive,
 verifies `checksums.txt` with the built-in SHA-256, extracts it, replaces the installed
-binary and restarts the service. The installed binary is owned by root, so the command
-asks for sudo itself (UAC on Windows).
+binary and restarts the service. The binary being replaced is kept next to the target, so
+`chai update --rollback` puts it back if the new version does not start. The installed
+binary is owned by root, so the command asks for sudo itself (UAC on Windows).
 
 When `auto_update = yes` is set in the system config, the service checks once a day, verifies
 the archive with the built-in SHA-256, replaces its own binary and restarts itself through

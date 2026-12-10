@@ -139,6 +139,9 @@ fn managed_by_brew() -> bool {
 /// Checks the latest release and installs it unless `--check` was passed.
 pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     style.banner("updates");
+    if args.rollback {
+        return rollback(style);
+    }
     if !args.check && managed_by_brew() {
         style.info("update", "installed by Homebrew; run `brew upgrade chai`");
         return ExitCode::SUCCESS;
@@ -217,6 +220,56 @@ fn destination() -> PathBuf {
     }
 }
 
+/// The binary replaced by the last update, when there is one.
+pub(crate) fn previous_binary() -> Option<PathBuf> {
+    let target = destination();
+    let name = target.file_name()?.to_string_lossy().into_owned();
+    let path = target.with_file_name(format!("{name}.previous"));
+    path.exists().then_some(path)
+}
+
+/// Copies the binary that is about to be replaced, so an update can be undone.
+fn keep_previous(target: &Path) -> Result<(), String> {
+    if !target.exists() {
+        return Ok(());
+    }
+    let name = target
+        .file_name()
+        .map_or_else(|| "chai".into(), |name| name.to_string_lossy().into_owned());
+    let previous = target.with_file_name(format!("{name}.previous"));
+    std::fs::copy(target, &previous)
+        .map(|_| ())
+        .map_err(|error| format!("cannot keep {}: {error}", previous.display()))
+}
+
+/// Puts the binary from before the last update back and restarts the service.
+fn rollback(style: &Style) -> ExitCode {
+    let Some(previous) = previous_binary() else {
+        style.err("rollback", "no binary from a previous update was kept");
+        style.hint("the next `chai update` keeps one before replacing the binary");
+        return ExitCode::from(1);
+    };
+    let target = destination();
+    match crate::replace::replace(&previous, &target) {
+        Ok(()) => {
+            style.ok("rolled back", &target.display().to_string());
+            let _ = std::fs::remove_file(&previous);
+            if service::is_installed() {
+                let _ = service::stop();
+                match service::start() {
+                    Ok(()) => style.ok("service", "restarted on the previous version"),
+                    Err(error) => style.warn("service", &error),
+                }
+            }
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            style.err("rollback", &error);
+            ExitCode::from(1)
+        }
+    }
+}
+
 fn apply(style: &Style, version: &str, target: &Path) -> Result<(), String> {
     let asset = asset_name()?;
     let directory = std::env::temp_dir().join(format!("chai-update-{}", std::process::id()));
@@ -232,6 +285,7 @@ fn apply(style: &Style, version: &str, target: &Path) -> Result<(), String> {
 
     let binary = find_binary(&directory, asset)
         .ok_or_else(|| "the archive does not contain the chai binary".to_owned())?;
+    keep_previous(target)?;
     crate::replace::replace(&binary, target)?;
     let _ = std::fs::remove_dir_all(&directory);
     style.info("version", &format!("now v{version}"));
@@ -416,49 +470,25 @@ fn asset_name() -> Result<&'static str, String> {
     }
 }
 
-fn parts(version: &str) -> Vec<u64> {
-    version
-        .trim_start_matches(['v', 'V'])
-        .split('.')
-        .map(|part| {
-            part.chars()
-                .take_while(char::is_ascii_digit)
-                .collect::<String>()
-                .parse::<u64>()
-                .unwrap_or(0)
-        })
-        .collect()
-}
+mod version;
 
-pub(crate) fn is_newer(candidate: &str, current: &str) -> bool {
-    let new = parts(candidate);
-    let old = parts(current);
-    for index in 0..new.len().max(old.len()) {
-        let left = new.get(index).copied().unwrap_or(0);
-        let right = old.get(index).copied().unwrap_or(0);
-        if left != right {
-            return left > right;
-        }
-    }
-    false
-}
+pub(crate) use version::is_newer;
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn compares_versions_numerically() {
-        assert!(is_newer("0.10.0", "0.9.0"));
-        assert!(is_newer("1.0.0", "0.99.99"));
-        assert!(!is_newer("0.3.0", "0.3.0"));
-        assert!(!is_newer("0.2.9", "0.3.0"));
-        assert!(is_newer("v0.3.1", "0.3.0"));
-    }
-
-    #[test]
-    fn parses_parts_with_suffixes() {
-        assert_eq!(parts("v1.2.3"), vec![1, 2, 3]);
-        assert_eq!(parts("0.3.0-beta"), vec![0, 3, 0]);
+    fn the_binary_about_to_be_replaced_is_kept_next_to_it() {
+        let dir = std::env::temp_dir().join(format!("chai-previous-{}", std::process::id()));
+        assert!(std::fs::create_dir_all(&dir).is_ok());
+        let target = dir.join("chai-test");
+        assert!(std::fs::write(&target, b"old").is_ok());
+        assert!(keep_previous(&target).is_ok());
+        let previous = dir.join("chai-test.previous");
+        assert_eq!(std::fs::read(&previous).ok(), Some(b"old".to_vec()));
+        let _ = std::fs::remove_file(&target);
+        let _ = std::fs::remove_file(&previous);
+        let _ = std::fs::remove_dir(&dir);
     }
 }
