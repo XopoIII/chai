@@ -37,6 +37,7 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
                 ('o', "binary", "into the system path"),
                 ('o', "unit", "a service that starts at boot"),
                 ('o', "browser", "scoped DNS rules for the AI sites"),
+                ('o', "verify", "one real request through the proxy"),
             ],
         );
         println!();

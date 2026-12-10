@@ -156,7 +156,7 @@ fn now_rows(config: &Config, state: service::Status, newest: Option<&str>) -> Ve
         Some((seconds, models)) => (
             'o',
             "model",
-            format!("answered {} ago · {models} models", age(seconds)),
+            format!("answered {} ago · {models} models", crate::ui::age(seconds)),
         ),
         None => (
             'i',
@@ -170,7 +170,10 @@ fn now_rows(config: &Config, state: service::Status, newest: Option<&str>) -> Ve
         rows.push((
             '!',
             "uplink",
-            format!("down · holding the last good rules for {}", age(seconds)),
+            format!(
+                "down · holding the last good rules for {}",
+                crate::ui::age(seconds)
+            ),
         ));
     }
     if state.installed {
@@ -191,16 +194,6 @@ fn now_rows(config: &Config, state: service::Status, newest: Option<&str>) -> Ve
 }
 
 /// A short human age for the hold row.
-fn age(seconds: u64) -> String {
-    if seconds < 90 {
-        format!("{seconds} s")
-    } else if seconds < 5_400 {
-        format!("{} min", seconds / 60)
-    } else {
-        format!("{} h", seconds / 3_600)
-    }
-}
-
 fn tool_rows(config: &Config, verbose: bool) -> Vec<Row> {
     let mut rows = Vec::new();
     match provider::detect_agy() {

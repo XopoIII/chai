@@ -25,7 +25,7 @@ All notable changes to chai are recorded here. The format follows
   counters and the set-aside list.
 - Relay counters order the candidates: an address that failed goes after one that answered,
   and one success cancels one earlier failure.
-- `chai doctor` reports the patch state and a second `agy` installation.
+- `chai doctor` reports the patch state, a second `agy` installation and when the model last answered.
 - `chai update` keeps the binary it replaces, and `chai update --rollback` puts it back and
   restarts the service, so a release that does not start is one command away from undone.
 - Every document is published in English and Russian: `docs/` and `docs/ru/`.

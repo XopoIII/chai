@@ -101,8 +101,8 @@ fn collect(style: &Style, config: &Config) -> Vec<Check> {
     checks
 }
 
-/// Doctor-only rows about the local build: `agy`, extra installs, the patch and
-/// the relays set aside after a region rejection.
+/// Doctor-only rows about the local build: `agy`, extra installs, the patch,
+/// the last model answer and the relays set aside after a region rejection.
 fn tool_checks() -> Vec<Check> {
     let mut checks = Vec::new();
     checks.push(match provider::detect_agy() {
@@ -178,6 +178,20 @@ fn tool_checks() -> Vec<Check> {
             ),
         });
     }
+    // Informational: a missing timestamp is not a failure, but a support report
+    // without one cannot tell "never worked" from "worked ten minutes ago".
+    checks.push(match crate::modelstamp::last() {
+        Some((seconds, models)) => Check {
+            name: "model".to_owned(),
+            ok: true,
+            detail: format!("answered {} ago · {models} models", crate::ui::age(seconds)),
+        },
+        None => Check {
+            name: "model".to_owned(),
+            ok: true,
+            detail: "no successful `chai check` yet".to_owned(),
+        },
+    });
     checks
 }
 

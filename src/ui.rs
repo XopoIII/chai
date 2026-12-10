@@ -22,6 +22,17 @@ pub(crate) struct Style {
     log: Option<Arc<Mutex<File>>>,
 }
 
+/// Formats an age in seconds the way the screens show it.
+pub(crate) fn age(seconds: u64) -> String {
+    if seconds < 90 {
+        format!("{seconds} s")
+    } else if seconds < 5_400 {
+        format!("{} min", seconds / 60)
+    } else {
+        format!("{} h", seconds / 3_600)
+    }
+}
+
 impl Style {
     /// Detects whether colour and Unicode symbols may be used.
     pub(crate) fn detect(force_plain: bool) -> Self {
