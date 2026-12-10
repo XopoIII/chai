@@ -1,0 +1,73 @@
+# Patch: the account gate in `agy` and in the language server
+
+English · [Russian](ru/patch.md)
+
+After sign-in, Google answers `loadCodeAssist` with an `ineligibleTiers` field when the
+account is registered in a country Antigravity does not serve. The client reads that field
+and shows "this account is not eligible". The check is client-side, so `chai patch` removes
+it from every binary that carries it. The original bytes are backed up first, and the change
+is reversible.
+
+```
+chai patch status     # every copy, its version and state
+chai patch apply      # patch every copy found, no questions
+chai patch restore    # put the originals back (--yes)
+```
+
+`chai install`, `chai update` and `chai doctor --fix` run `apply` themselves, so an update
+of Antigravity or of chai does not leave a stock binary behind for long.
+
+## Two kinds of gate
+
+| Target | Where it lives | Method |
+| --- | --- | --- |
+| `agy` / `agy.exe` | every installation on `PATH`, `~/.antigravity/bin`, `Programs\*\bin`, IDE extension folders | the known four-byte branch signature, flipped in place |
+| `language_server` / `language_server.exe` | `Programs\*\resources\bin`, `~/.antigravity-server/bin/<version>/`, inside the macOS bundle, `/opt` on Linux | every `ineligible` literal renamed to `inexigible` |
+
+The language-server patch keeps the string length: `ineligible` and `inexigible` are both
+ten bytes. Offsets, relocations, the Go symbol table and the file size stay untouched, so
+the inverse rename is exact and a stored backup is optional. Renaming the literal also
+renames the protobuf field name the client decodes, which is why the field the server sends
+is simply not read.
+
+A copy with neither the literal nor its replacement is left alone: that is an unknown build,
+and chai reports it instead of writing a guess into a 200 MB binary.
+
+## What is found automatically
+
+- Windows: `%LOCALAPPDATA%\Programs\*\resources\bin\language_server.exe`.
+- The WSL side of a Windows install: `~/.antigravity-server/bin/<version>/language_server`
+  for every distribution and for the root and ordinary home directories, reached through
+  `\\wsl.localhost`.
+- macOS: `/Applications/Antigravity.app/Contents/Resources/bin/language_server` and the
+  user's own `Applications` folder.
+- Linux: `/opt/antigravity`, `/opt/Antigravity` and `/usr/share/antigravity`.
+
+Every copy is patched, not only the one in `PATH`: the Windows app starts the Windows
+server, and a WSL workspace starts the Linux one inside the distribution.
+
+## After an Antigravity update
+
+The app replaces its language server, and the next start downloads the build that matches
+the new app version. The patch is gone until `chai patch apply` runs again; `chai doctor`
+shows `stock` and `chai doctor --fix` (or the next `chai install`) patches it.
+
+On Windows the app checks only `test -x` before it decides to download the WSL server, so a
+file written from Windows must keep the executable bit. chai sets it with `chmod 755`
+through `wsl.exe`; without that the app sees a non-executable file and downloads a fresh,
+stock server over the patched one.
+
+## Reverting
+
+`chai patch restore --yes` restores every recorded backup. A copy whose backup was deleted
+still has an exact inverse: `chai patch restore` falls back to the reverse rename. `chai
+uninstall` restores everything it patched before it removes the files.
+
+## Limits
+
+- The patch removes a client-side check. Google still decides what to serve: Claude and
+  GPT-OSS answer from a blocked region, Gemini needs the relay path (`chai web`), and an
+  account blocked server-side stays blocked.
+- Antigravity's terms do not allow modifying the client. The change is local, reversible
+  and made by the person who runs the command; `--no-patch` skips it during install.
+- Each app update is a new binary: patch it again.

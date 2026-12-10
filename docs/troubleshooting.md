@@ -138,6 +138,10 @@ The sign-in worked and Google answered `ineligible` from `loadCodeAssist`; the a
 eligibility is decided by the country on the Google account, not by the IP the request came
 from.
 
+- `chai patch apply` (also run by `chai install`) removes the client-side gate in every
+  Antigravity language server it finds, including the one inside WSL, so the onboarding
+  continues with the same account. Restart the app after the patch. If it still refuses,
+  the restriction is server-side and only a different account helps.
 - The Antigravity FAQ lists the supported countries and territories. Russia is not on it;
   Kazakhstan, Armenia, Georgia, Ukraine (supported territories) and the rest of the list are.
 - Open the Google Terms of Service page while signed in: the country version shown there is

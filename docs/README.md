@@ -9,12 +9,14 @@ English · [Russian](ru/README.md)
   set-aside list after a region rejection, and the counters.
 - [`service.md`](service.md) — the background service: install, units, the shell
   block, browser access, WSL2, updates, full removal.
-- [`browser-web.md`](browser-web.md) — `chai web`: domain groups, the DNS relay,
+- [`patch.md`](patch.md) - the account gate in `agy` and the Antigravity language server:
+  what is patched, how it is found, and how to revert.
+- [`browser-web.md`](browser-web.md) - `chai web`: domain groups, the DNS relay,
   resolver rules, browser caveats.
 - [`homebrew.md`](homebrew.md) — installing and updating through Homebrew, the
   tap, notarization.
 - [`tooling.md`](tooling.md) — lints, formatting and thresholds for Rust and Go.
 - [`json.md`](json.md) — the JSON shapes of `status`, `doctor`, `check` and `support --report`.
-- [`releases/0.18.0.md`](releases/0.18.0.md) — what changed in the current release.
+- [`releases/0.18.1.md`](releases/0.18.1.md) — what changed in the current release.
 
 Russian versions live in [`docs/ru/`](ru/README.md).

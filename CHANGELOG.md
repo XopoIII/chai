@@ -6,6 +6,17 @@ All notable changes to chai are recorded here. The format follows
 
 ## Unreleased
 
+### Added
+
+- `chai patch` now covers both account gates. `agy` keeps its verified machine-code
+  signature; the Antigravity language server is patched by renaming the `ineligible` literal
+  to `inexigible` (same length, exact inverse). Every copy is found and patched: the Windows
+  app, each WSL distribution, the macOS bundle and a Linux install. `chai install`,
+  `chai update` and `chai doctor --fix` apply it without asking; `chai patch restore`
+  reverts every copy, and `chai uninstall` restores them.
+- The WSL copy keeps its executable bit after a Windows write: the app checks `test -x`
+  before it re-downloads the server, and a write through `\\wsl.localhost` drops that bit.
+
 ### Fixed
 
 - Copilot in the IDE: `api.github.com` joins the Copilot group. The extension exchanges its
