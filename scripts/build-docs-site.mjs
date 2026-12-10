@@ -100,7 +100,7 @@ function describe(body) {
     const plain = text
       .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
       .replace(/[*_`]/g, '')
-      .replace(/<[^>]+>/g, '')
+      .replace(/[<>]/g, '')
       .replace(/\s+/g, ' ')
       .trim();
     if (!plain) continue;
