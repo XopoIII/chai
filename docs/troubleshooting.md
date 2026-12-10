@@ -131,6 +131,23 @@ a backup of the original binary and re-signs it; `chai patch restore --yes` puts
 original bytes back. `agy` updates replace the binary, so re-apply after a major update and
 check with `chai patch status`.
 
+## The Antigravity app says "this account is not eligible"
+
+The sign-in worked and Google answered `ineligible` from `loadCodeAssist`; the app then shows
+"not currently available in your location". This is not a network or relay problem:
+eligibility is decided by the country on the Google account, not by the IP the request came
+from.
+
+- The Antigravity FAQ lists the supported countries and territories. Russia is not on it;
+  Kazakhstan, Armenia, Georgia, Ukraine (supported territories) and the rest of the list are.
+- Open the Google Terms of Service page while signed in: the country version shown there is
+  the one Antigravity checks. If it is wrong, use the region-change request linked from the
+  same FAQ page.
+- A relay in a supported country does not help while the account still says Russia. Moving
+  the account, or using an account created in a supported country, is the fix.
+- `chai` routes `cloudcode-pa.googleapis.com`, so the request itself succeeds; that is why
+  the error changed from a TLS timeout to this clear answer.
+
 ## `agy` fails with the service installed
 
 Check the order of events:
