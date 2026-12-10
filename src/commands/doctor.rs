@@ -101,8 +101,7 @@ fn collect(style: &Style, config: &Config) -> Vec<Check> {
     checks
 }
 
-/// Doctor-only rows about the local build: `agy`, extra installs, the patch,
-/// the last model answer and the relays set aside after a region rejection.
+/// Rows about the local build: `agy`, installs, patches, the model, set-aside relays.
 fn tool_checks() -> Vec<Check> {
     let mut checks = Vec::new();
     checks.push(match provider::detect_agy() {
@@ -167,6 +166,7 @@ fn tool_checks() -> Vec<Check> {
             },
         });
     }
+    checks.extend(ide_check());
     let aside = crate::quarantine::aside();
     if !aside.is_empty() {
         checks.push(Check {
@@ -193,6 +193,84 @@ fn tool_checks() -> Vec<Check> {
         },
     });
     checks
+}
+
+/// One row about the language-server copies: how many are patched or stock.
+fn ide_check() -> Vec<Check> {
+    let servers = crate::lspatch::targets();
+    if servers.is_empty() {
+        return Vec::new();
+    }
+    let (mut patched, mut stock, mut unknown) = (0, 0, 0);
+    for target in &servers {
+        match crate::lspatch::state(&target.path) {
+            Ok(crate::lspatch::State::Patched) => patched += 1,
+            Ok(crate::lspatch::State::Stock) => stock += 1,
+            _ => unknown += 1,
+        }
+    }
+    let detail = format!(
+        "{} copie(s) · {patched} patched · {stock} stock · {unknown} skipped",
+        servers.len()
+    );
+    vec![Check {
+        name: "ide patch".to_owned(),
+        ok: true,
+        detail,
+    }]
+}
+
+/// Patches every stock `agy` and language server; returns true on a change.
+///
+/// An app update replaces the language server, so every copy found is patched.
+fn repair_patches(style: &Style) -> bool {
+    let mut fixed = false;
+    for agy in provider::installed() {
+        if !matches!(
+            crate::patch::state_at(&agy.path),
+            Ok(crate::patch::State::Stock)
+        ) {
+            continue;
+        }
+        match crate::patch::apply_at(&agy) {
+            Ok(applied) => {
+                style.ok(
+                    "agy",
+                    &format!(
+                        "v{} patched · {}",
+                        applied.version,
+                        applied.backup.display()
+                    ),
+                );
+                fixed = true;
+            }
+            Err(error) => style.warn("agy", &error),
+        }
+    }
+    for target in crate::lspatch::targets() {
+        if !matches!(
+            crate::lspatch::state(&target.path),
+            Ok(crate::lspatch::State::Stock)
+        ) {
+            continue;
+        }
+        match crate::lspatch::apply(&target) {
+            Ok(applied) => {
+                style.ok(
+                    "ide",
+                    &format!(
+                        "{} patched · {} occurrences · {}",
+                        crate::lspatch::label(&applied.version),
+                        applied.occurrences,
+                        applied.backup.display()
+                    ),
+                );
+                fixed = true;
+            }
+            Err(error) => style.warn("ide", &error),
+        }
+    }
+    fixed
 }
 
 /// Repairs the states a user cannot fix by editing a file.
@@ -274,6 +352,8 @@ fn repair(style: &Style, config: &Config) {
         crate::foreign::cleanup(style, pinned > 0, rules);
         fixed = true;
     }
+
+    fixed |= repair_patches(style);
 
     if !fixed {
         style.info("repair", "nothing to repair");

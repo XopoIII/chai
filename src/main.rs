@@ -21,6 +21,7 @@ mod geo;
 mod google;
 mod journal;
 mod legacy;
+mod lspatch;
 mod matrix;
 mod modelstamp;
 mod patch;

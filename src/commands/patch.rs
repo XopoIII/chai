@@ -1,7 +1,13 @@
-//! `chai patch`: inspect, back up and restore the `agy` binary.
+//! `chai patch`: inspect, back up and restore every eligibility gate.
+//!
+//! Two kinds of binary carry one: the `agy` CLI and the Antigravity language
+//! server used by the app and the IDE. `apply` walks every copy found on the
+//! machine, patches the ones with a verified signature and says what it did;
+//! one unknown build never stops the others.
 
 use std::process::ExitCode;
 
+use crate::lspatch;
 use crate::patch;
 use crate::ui::Style;
 
@@ -11,7 +17,7 @@ pub(crate) fn run(style: &Style, action: Option<&str>, confirm: bool) -> ExitCod
         "status" => status(style),
         "backup" => backup(style),
         "restore" => restore(style, confirm),
-        "apply" => apply(style, confirm),
+        "apply" => apply(style),
         other => {
             style.err("patch", &format!("unknown action: {other}"));
             style.hint("use status, backup, restore or apply");
@@ -20,27 +26,117 @@ pub(crate) fn run(style: &Style, action: Option<&str>, confirm: bool) -> ExitCod
     }
 }
 
-fn apply(style: &Style, confirm: bool) -> ExitCode {
-    if !confirm {
-        style.warn("patch", "this changes the agy binary; a backup is kept");
-        style.hint("close agy, then re-run with --yes, or use `chai patch restore` later");
-        return ExitCode::from(1);
+/// Patches every copy found: the CLI first, then the language server.
+fn apply(style: &Style) -> ExitCode {
+    let mut failed = false;
+    let installs = crate::provider::installed();
+    if installs.is_empty() {
+        style.info("agy", "no CLI installation found");
     }
-    match patch::apply() {
-        Ok(applied) => {
-            style.ok(
-                "patched",
-                &format!("agy v{} · {} signature", applied.version, applied.signature),
-            );
-            style.ok("backup", &applied.backup.display().to_string());
-            style.hint("start agy again; `chai patch restore --yes` reverts this");
-            ExitCode::SUCCESS
-        }
-        Err(message) => {
-            style.err("patch", &message);
-            ExitCode::from(1)
+    for agy in &installs {
+        match patch::state_at(&agy.path) {
+            Ok(patch::State::Patched) => {
+                style.info(
+                    "agy",
+                    &format!(
+                        "v{} at {} is already patched",
+                        agy.version,
+                        agy.path.display()
+                    ),
+                );
+            }
+            Ok(patch::State::Stock) => match patch::apply_at(agy) {
+                Ok(applied) => {
+                    style.ok(
+                        "agy",
+                        &format!(
+                            "v{} patched · {} signature · {}",
+                            applied.version,
+                            applied.signature,
+                            applied.backup.display()
+                        ),
+                    );
+                }
+                Err(error) => {
+                    style.warn("agy", &error);
+                    failed = true;
+                }
+            },
+            Ok(patch::State::Unsupported) => {
+                style.warn(
+                    "agy",
+                    &format!(
+                        "no verified signature for v{} at {} - left untouched",
+                        agy.version,
+                        agy.path.display()
+                    ),
+                );
+            }
+            Err(error) => {
+                style.warn("agy", &error);
+                failed = true;
+            }
         }
     }
+    failed |= !patch_servers(style);
+    if failed {
+        ExitCode::from(1)
+    } else {
+        style.hint("close and reopen Antigravity; `chai patch restore` reverts everything");
+        ExitCode::SUCCESS
+    }
+}
+
+/// Patches every language server copy. Returns false when a real write failed.
+fn patch_servers(style: &Style) -> bool {
+    let targets = lspatch::targets();
+    if targets.is_empty() {
+        style.info("ide", "no Antigravity language server found");
+        return true;
+    }
+    let mut ok = true;
+    for target in &targets {
+        match lspatch::state(&target.path) {
+            Ok(lspatch::State::Patched) => {
+                style.info(
+                    "ide",
+                    &format!("{} is already patched", target.path.display()),
+                );
+            }
+            Ok(lspatch::State::Stock) => match lspatch::apply(target) {
+                Ok(applied) => {
+                    style.ok(
+                        "ide",
+                        &format!(
+                            "{} {} patched · {} occurrences · {}",
+                            applied.path.display(),
+                            lspatch::label(&applied.version),
+                            applied.occurrences,
+                            applied.backup.display()
+                        ),
+                    );
+                }
+                Err(error) => {
+                    style.warn("ide", &error);
+                    ok = false;
+                }
+            },
+            Ok(lspatch::State::Unsupported) => {
+                style.warn(
+                    "ide",
+                    &format!(
+                        "{} has no verified literal - left untouched",
+                        target.path.display()
+                    ),
+                );
+            }
+            Err(error) => {
+                style.warn("ide", &error);
+                ok = false;
+            }
+        }
+    }
+    ok
 }
 
 fn status(style: &Style) -> ExitCode {
@@ -60,7 +156,7 @@ fn status(style: &Style) -> ExitCode {
                 Ok(patch::State::Stock) => {
                     style.info(
                         "state",
-                        "stock · `chai patch apply --yes` removes the location gate",
+                        "stock · `chai patch apply` removes the location gate",
                     );
                 }
                 Ok(patch::State::Patched) => {
@@ -95,50 +191,141 @@ fn status(style: &Style) -> ExitCode {
                     );
                 }
             }
-            ExitCode::SUCCESS
         }
         Err(message) => {
             style.err("agy", &message);
-            ExitCode::from(1)
         }
     }
+    let targets = lspatch::targets();
+    if targets.is_empty() {
+        style.info("ide", "no Antigravity language server found");
+    }
+    for target in &targets {
+        let state = match lspatch::state(&target.path) {
+            Ok(lspatch::State::Stock) => "stock · `chai patch apply` renames the field",
+            Ok(lspatch::State::Patched) => "patched",
+            Ok(lspatch::State::Unsupported) => "no verified literal · left untouched",
+            Err(_) => "unreadable",
+        };
+        style.info(
+            "ide",
+            &format!(
+                "{} · {:.0} MB · {} · {state}",
+                lspatch::label(&target.version),
+                target.size as f64 / 1_000_000.0,
+                target.path.display()
+            ),
+        );
+    }
+    let backups = lspatch::backups();
+    if !backups.is_empty() {
+        for backup in backups {
+            style.info(
+                "ide backup",
+                &format!(
+                    "{} · {}",
+                    backup.path.display(),
+                    lspatch::label(&backup.version)
+                ),
+            );
+        }
+    }
+    ExitCode::SUCCESS
 }
 
 fn backup(style: &Style) -> ExitCode {
+    let mut failed = false;
     match patch::backup() {
         Ok(backup) => {
             style.ok("backup", &backup.path.display().to_string());
             style.info("version", &backup.version);
             style.info("sha256", &backup.hash);
-            ExitCode::SUCCESS
         }
         Err(message) => {
             style.err("backup", &message);
-            ExitCode::from(1)
+            failed = true;
         }
+    }
+    for target in lspatch::targets() {
+        match lspatch::backup(&target) {
+            Ok(path) => style.ok("ide backup", &path.display().to_string()),
+            Err(error) => {
+                style.warn("ide backup", &error);
+                failed = true;
+            }
+        }
+    }
+    if failed {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
     }
 }
 
 fn restore(style: &Style, confirm: bool) -> ExitCode {
-    let backups = patch::backups();
-    let Some(backup) = backups.last() else {
+    let agy = patch::backups().pop();
+    let servers = lspatch::backups();
+    let in_place: Vec<lspatch::Target> = lspatch::targets()
+        .into_iter()
+        .filter(|target| matches!(lspatch::state(&target.path), Ok(lspatch::State::Patched)))
+        .collect();
+    if agy.is_none() && servers.is_empty() && in_place.is_empty() {
         style.err("restore", "no backup found; run `chai patch backup` first");
         return ExitCode::from(1);
-    };
+    }
     if !confirm {
-        style.warn("restore", "this overwrites the current agy binary");
-        style.info("backup", &backup.path.display().to_string());
-        style.hint("close agy, then re-run with --yes to restore");
+        style.warn("restore", "this overwrites the patched binaries");
+        if let Some(backup) = &agy {
+            style.info("agy", &backup.path.display().to_string());
+        }
+        for backup in &servers {
+            style.info("ide", &backup.path.display().to_string());
+        }
+        for target in &in_place {
+            style.info(
+                "ide",
+                &format!("{} (inverse rename)", target.path.display()),
+            );
+        }
+        style.hint("close the apps, then re-run with --yes to restore");
         return ExitCode::from(1);
     }
-    match patch::restore(backup) {
-        Ok(()) => {
-            style.ok("restore", "agy restored from backup");
-            ExitCode::SUCCESS
+    let mut failed = false;
+    if let Some(backup) = agy {
+        match patch::restore(&backup) {
+            Ok(()) => style.ok("agy", "restored from backup"),
+            Err(message) => {
+                style.warn("agy", &message);
+                failed = true;
+            }
         }
-        Err(message) => {
-            style.err("restore", &message);
-            ExitCode::from(1)
+    }
+    for backup in servers {
+        match lspatch::restore(&backup) {
+            Ok(()) => style.ok("ide", &format!("{} restored", backup.source.display())),
+            Err(message) => {
+                style.warn("ide", &message);
+                failed = true;
+            }
         }
+    }
+    // A copy whose backup is gone still has an exact inverse: the rename was
+    // same-length, so the bytes can be put back without any stored copy.
+    for target in in_place {
+        match lspatch::restore_in_place(&target.path) {
+            Ok(()) => style.ok(
+                "ide",
+                &format!("{} restored by inverse rename", target.path.display()),
+            ),
+            Err(message) => {
+                style.warn("ide", &message);
+                failed = true;
+            }
+        }
+    }
+    if failed {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
     }
 }

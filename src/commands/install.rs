@@ -6,7 +6,7 @@ use std::process::Command;
 use std::process::ExitCode;
 
 use crate::cli::Args;
-use crate::commands::steps::{clis_detail, install_system, patch_row, show_rows};
+use crate::commands::steps::{clis_detail, install_system, patch_ide_row, patch_row, show_rows};
 use crate::config::Config;
 use crate::prompt::{confirm, confirm_default};
 use crate::provider;
@@ -96,6 +96,7 @@ fn finish(style: &Style, args: &Args, home: &Path, config: &Config) {
     style.section("FINISHING");
     let mut rows: Vec<(char, String, String)> = Vec::new();
     rows.push(patch_row(style, args));
+    rows.push(patch_ide_row(style, args));
     if let Some(detail) = clis_detail() {
         rows.push(('o', "cli".to_owned(), detail));
     }
@@ -210,6 +211,7 @@ pub(crate) fn uninstall(style: &Style, args: &Args) -> ExitCode {
     }
     web::clear_state();
     restore_agy(style);
+    restore_servers(style);
     #[cfg(not(windows))]
     match crate::shellenv::remove(&home) {
         Ok(true) => style.ok("shell", "proxy variables removed"),
@@ -248,6 +250,19 @@ fn restore_agy(style: &Style) {
     match crate::patch::restore(&backup) {
         Ok(()) => style.ok("patch", "agy restored to the original binary"),
         Err(error) => style.warn("patch", &error),
+    }
+}
+
+/// Puts the original language servers back so no patched copy is orphaned.
+fn restore_servers(style: &Style) {
+    for backup in crate::lspatch::backups() {
+        match crate::lspatch::restore(&backup) {
+            Ok(()) => style.ok(
+                "patch",
+                &format!("language server restored: {}", backup.source.display()),
+            ),
+            Err(error) => style.warn("patch", &error),
+        }
     }
 }
 

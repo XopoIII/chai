@@ -264,7 +264,7 @@ pub(crate) fn stale_blocks() -> Vec<String> {
 }
 
 #[cfg(windows)]
-fn distros() -> Result<Vec<String>, String> {
+pub(crate) fn distros() -> Result<Vec<String>, String> {
     let output = std::process::Command::new("wsl.exe")
         .args(["-l", "-q"])
         .output()

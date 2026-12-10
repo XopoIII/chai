@@ -60,6 +60,63 @@ pub(crate) fn patch_row(style: &Style, args: &Args) -> (char, String, String) {
     }
 }
 
+/// Patches the app's language server copies too: the account gate lives there.
+pub(crate) fn patch_ide_row(style: &Style, args: &Args) -> (char, String, String) {
+    if args.no_patch {
+        return (
+            'i',
+            "ide patch".to_owned(),
+            "skipped by --no-patch".to_owned(),
+        );
+    }
+    let targets = crate::lspatch::targets();
+    if targets.is_empty() {
+        return (
+            'i',
+            "ide patch".to_owned(),
+            "no Antigravity language server found".to_owned(),
+        );
+    }
+    let mut patched = 0;
+    let mut already = 0;
+    let mut skipped = 0;
+    let mut errors = Vec::new();
+    for target in &targets {
+        match crate::lspatch::state(&target.path) {
+            Ok(crate::lspatch::State::Stock) => {
+                match crate::ui::spin(style, "patching the language server", || {
+                    crate::lspatch::apply(target)
+                }) {
+                    Ok(_) => patched += 1,
+                    Err(error) => errors.push(error),
+                }
+            }
+            Ok(crate::lspatch::State::Patched) => already += 1,
+            Ok(crate::lspatch::State::Unsupported) => skipped += 1,
+            Err(error) => errors.push(error),
+        }
+    }
+    if let Some(error) = errors.first() {
+        return (
+            '!',
+            "ide patch".to_owned(),
+            format!("{patched} patched, {} failed: {error}", errors.len()),
+        );
+    }
+    if patched > 0 {
+        return (
+            'o',
+            "ide patch".to_owned(),
+            format!("{patched} copie(s) patched · {already} already · {skipped} skipped"),
+        );
+    }
+    (
+        'o',
+        "ide patch".to_owned(),
+        format!("{already} already patched · {skipped} skipped"),
+    )
+}
+
 /// Lists other AI command-line tools that inherit the proxy automatically.
 pub(crate) fn clis_detail() -> Option<String> {
     const CANDIDATES: &[&str] = &["claude", "codex", "gemini", "copilot", "cursor-agent"];

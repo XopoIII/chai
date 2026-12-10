@@ -14,6 +14,7 @@ use crate::sha256;
 #[derive(Debug, Clone)]
 pub(crate) struct Backup {
     pub(crate) path: PathBuf,
+    pub(crate) source: PathBuf,
     pub(crate) version: String,
     pub(crate) hash: String,
 }
@@ -59,8 +60,17 @@ pub(crate) fn backups() -> Vec<Backup> {
         }
         let meta = path.with_extension("bak.meta");
         if let Some((version, hash)) = read_meta(&meta) {
+            let source = std::fs::read_to_string(&meta)
+                .ok()
+                .and_then(|text| {
+                    text.lines()
+                        .find_map(|line| line.strip_prefix("source="))
+                        .map(|value| PathBuf::from(value.trim()))
+                })
+                .unwrap_or_default();
             found.push(Backup {
                 path,
+                source,
                 version,
                 hash,
             });
@@ -88,31 +98,32 @@ pub(crate) fn status() -> Result<Status, String> {
 /// Copies the current binary into the backup directory with metadata.
 pub(crate) fn backup() -> Result<Backup, String> {
     let status = status()?;
-    let hash = status
-        .hash
-        .clone()
-        .ok_or_else(|| "cannot hash the current binary".to_owned())?;
+    write_backup(&status.path, &status.version, status.size)
+}
+
+/// Backs up one `agy` copy, whichever installation it belongs to.
+fn write_backup(source: &Path, version: &str, size: u64) -> Result<Backup, String> {
+    let hash = sha256::file_hex(source)
+        .map_err(|error| format!("cannot hash {}: {error}", source.display()))?;
     let dir = backup_dir();
     std::fs::create_dir_all(&dir)
         .map_err(|error| format!("cannot create {}: {error}", dir.display()))?;
 
     let short = &hash[..12.min(hash.len())];
-    let path = dir.join(format!("agy-{}-{short}.bak", status.version));
+    let path = dir.join(format!("agy-{version}-{short}.bak"));
     let meta = path.with_extension("bak.meta");
-    std::fs::copy(&status.path, &path)
-        .map_err(|error| format!("cannot copy {}: {error}", status.path.display()))?;
+    std::fs::copy(source, &path)
+        .map_err(|error| format!("cannot copy {}: {error}", source.display()))?;
     let contents = format!(
-        "version={}\nsize={}\nsha256={}\nsource={}\n",
-        status.version,
-        status.size,
-        hash,
-        status.path.display()
+        "version={version}\nsize={size}\nsha256={hash}\nsource={}\n",
+        source.display()
     );
     std::fs::write(&meta, contents).map_err(|error| format!("cannot write metadata: {error}"))?;
 
     Ok(Backup {
         path,
-        version: status.version,
+        source: source.to_path_buf(),
+        version: version.to_owned(),
         hash,
     })
 }
@@ -130,9 +141,13 @@ pub(crate) fn restore(backup: &Backup) -> Result<(), String> {
             backup.hash
         ));
     }
-    let agy = crate::provider::detect_agy()?;
-    std::fs::copy(&backup.path, &agy.path)
-        .map_err(|error| format!("cannot restore {}: {error}", agy.path.display()))?;
+    let target = if backup.source.as_os_str().is_empty() {
+        crate::provider::detect_agy()?.path
+    } else {
+        backup.source.clone()
+    };
+    std::fs::copy(&backup.path, &target)
+        .map_err(|error| format!("cannot restore {}: {error}", target.display()))?;
     Ok(())
 }
 
@@ -268,37 +283,47 @@ fn patched_gate(data: &[u8]) -> bool {
 /// Reads the binary and reports which signature matches.
 pub(crate) fn state() -> Result<State, String> {
     let agy = crate::provider::detect_agy()?;
-    let data = std::fs::read(&agy.path)
-        .map_err(|error| format!("cannot read {}: {error}", agy.path.display()))?;
-    let state = if known_gate(&data).is_some() {
+    state_at(&agy.path)
+}
+
+/// Same, for one copy among several installations.
+pub(crate) fn state_at(path: &Path) -> Result<State, String> {
+    let data =
+        std::fs::read(path).map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+    Ok(if known_gate(&data).is_some() {
         State::Stock
     } else if patched_gate(&data) {
         State::Patched
     } else {
         State::Unsupported
-    };
-    Ok(state)
+    })
 }
 
 /// Patches the eligibility flag, keeping a verified backup of the original.
 pub(crate) fn apply() -> Result<Applied, String> {
-    let status = status()?;
-    let data = std::fs::read(&status.path)
-        .map_err(|error| format!("cannot read {}: {error}", status.path.display()))?;
+    let agy = crate::provider::detect_agy()?;
+    apply_at(&agy)
+}
+
+/// Patches one `agy` copy, whichever installation it belongs to.
+pub(crate) fn apply_at(agy: &crate::provider::Agy) -> Result<Applied, String> {
+    let data = std::fs::read(&agy.path)
+        .map_err(|error| format!("cannot read {}: {error}", agy.path.display()))?;
     let gate = known_gate(&data);
     if gate.is_none() && patched_gate(&data) {
-        return Err("the binary is already patched".to_owned());
+        return Err(format!("{} is already patched", agy.path.display()));
     }
     let Some(gate) = gate else {
         return Err(format!(
-            "no verified byte signature for agy v{}: the eligibility gate stays \
+            "no verified byte signature for agy v{} at {}: the eligibility gate stays \
              in place, so the CLI keeps refusing. Run `chai update` — a new \
              signature ships with a release — or `chai patch backup` and report \
              the version.",
-            status.version
+            agy.version,
+            agy.path.display()
         ));
     };
-    let backup = backup()?;
+    let backup = write_backup(&agy.path, &agy.version, agy.size)?;
     let mut patched = data;
     let offset = gate.offset();
     let fix = gate.patched();
@@ -306,19 +331,19 @@ pub(crate) fn apply() -> Result<Applied, String> {
         return Err("signature offset is out of range".to_owned());
     }
     patched[offset..offset + fix.len()].copy_from_slice(fix);
-    write_atomically(&status.path, &patched)?;
+    write_atomically(&agy.path, &patched)?;
     if crate::provider::has_cmd("codesign") {
         let signed = std::process::Command::new("codesign")
             .args(["--force", "--sign", "-"])
-            .arg(&status.path)
+            .arg(&agy.path)
             .status();
         if !signed.is_ok_and(|state| state.success()) {
-            let _ = std::fs::copy(&backup.path, &status.path);
+            let _ = std::fs::copy(&backup.path, &agy.path);
             return Err("codesign failed; the original binary was restored".to_owned());
         }
     }
     Ok(Applied {
-        version: status.version,
+        version: agy.version.clone(),
         signature: gate.name(),
         backup: backup.path,
     })
