@@ -40,7 +40,7 @@ for file in "$@"; do
         README.*.md) continue ;;
         # Translated documentation mirrors docs/<name>.md, including sections such as
         # docs/ru/blog/ and docs/ru/releases/.
-        docs/ru/*.md | docs/ru/*/*.md) continue ;;
+        docs/ru/*/*.md | docs/ru/*.md) continue ;;
         # Translated interface strings mirror site/i18n/en.mjs; the Russian landing page
         # mirrors site/content/index.mdx.
         site/i18n/ru.mjs | site/content/ru/*) continue ;;
