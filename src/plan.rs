@@ -229,7 +229,7 @@ fn evaluate(
 ) -> GroupStatus {
     let smart_relays = smart
         .get(group.name)
-        .filter(|addresses| !addresses.is_empty());
+        .filter(|addresses| group.smart && !addresses.is_empty());
     let mut healthy: Vec<(Ipv4Addr, u128)> = Vec::new();
     let mut last_error = String::from("no relay responded");
     if let Some(addresses) = smart_relays {

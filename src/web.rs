@@ -12,6 +12,10 @@ pub(crate) struct Group {
     /// A web page must load over the relay (status below 400) to be routed;
     /// API anchors answer 404 for `/` and still count as reachable.
     pub(crate) strict: bool,
+    /// Smart DNS providers may serve this surface. They are Google-oriented:
+    /// asked for GitHub or xAI they answer with the real address, which is
+    /// exactly the region-blocked one. Those groups use configured relays only.
+    pub(crate) smart: bool,
 }
 
 /// Gemini, AI Studio and related Google surfaces.
@@ -43,6 +47,12 @@ const GEMINI: &[&str] = &[
     "cloudcode-pa.googleapis.com",
     "aiplatform.googleapis.com",
     "s-aiplatform.googleapis.com",
+    // Flow lives on its own host and keeps its session on a webchannel next
+    // to the AI Studio backend. `labs.google` is the old entry point.
+    "flow.google.com",
+    "flow.google",
+    "labs.google",
+    "aisandbox-pa-webchannel.clients6.google.com",
 ];
 
 /// Antigravity CLI endpoints. Routing them through DNS as well means `agy`
@@ -73,7 +83,27 @@ const ACCOUNTS: &[&str] = &["accounts.google.com"];
 
 /// GitHub Copilot web chat. GitHub answers `403 forbidden: access denied` on
 /// this API from a blocked region; the relay gets a normal response instead.
-const COPILOT: &[&str] = &["api.individual.githubcopilot.com"];
+///
+/// `api.githubcopilot.com` is the chat endpoint itself and is blocked on its
+/// own, while the signed-in web app talks to `api.individual.githubcopilot.com`.
+const COPILOT: &[&str] = &[
+    "api.githubcopilot.com",
+    "api.individual.githubcopilot.com",
+    "copilot-proxy.githubusercontent.com",
+];
+
+/// xAI Grok. The site answers `403 This service is not available in your
+/// region` from a blocked region; the relay gets the normal page.
+const GROK: &[&str] = &[
+    "grok.com",
+    "cdn.grok.com",
+    "assets.grok.com",
+    "accounts.x.ai",
+    "api.x.ai",
+    "grok.x.ai",
+    "console.x.ai",
+    "docs.x.ai",
+];
 
 /// Browser groups, in the order they are reported.
 pub(crate) const GROUPS: &[Group] = &[
@@ -82,24 +112,28 @@ pub(crate) const GROUPS: &[Group] = &[
         anchor: "gemini.google.com",
         domains: GEMINI,
         strict: true,
+        smart: true,
     },
     Group {
         name: "Antigravity",
         anchor: "daily-cloudcode-pa.googleapis.com",
         domains: ANTIGRAVITY,
         strict: false,
+        smart: true,
     },
     Group {
         name: "Accounts",
         anchor: "accounts.google.com",
         domains: ACCOUNTS,
         strict: false,
+        smart: true,
     },
     Group {
         name: "ChatGPT",
         anchor: "chatgpt.com",
         domains: CHATGPT,
         strict: true,
+        smart: true,
     },
     Group {
         name: "Claude",
@@ -108,14 +142,23 @@ pub(crate) const GROUPS: &[Group] = &[
         // Cloudflare answers 403 with a JS challenge for the relay address.
         // A browser solves it; a direct connection is a hard region block.
         strict: false,
+        smart: true,
     },
     Group {
         name: "Copilot",
-        anchor: "api.individual.githubcopilot.com",
+        anchor: "api.githubcopilot.com",
         domains: COPILOT,
         // The API answers 404 for `/` and 400 without a token; only a real
         // session gets data. Reachability, not status, decides the route.
         strict: false,
+        smart: false,
+    },
+    Group {
+        name: "Grok",
+        anchor: "grok.com",
+        domains: GROK,
+        strict: true,
+        smart: false,
     },
 ];
 
@@ -134,3 +177,44 @@ pub(crate) use crate::resolver::{
     applied_count, apply, apply_lenient, clear_state, flush_cache, has_state, is_root, registered,
     revert,
 };
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn copilot_routes_the_chat_endpoint_itself() {
+        let group = GROUPS
+            .iter()
+            .find(|group| group.name == "Copilot")
+            .expect("Copilot group");
+        assert!(group.domains.contains(&"api.githubcopilot.com"));
+        assert!(!group.smart);
+    }
+
+    #[test]
+    fn grok_routes_the_site_and_its_bundle_host() {
+        let group = GROUPS
+            .iter()
+            .find(|group| group.name == "Grok")
+            .expect("Grok group");
+        assert!(group.domains.contains(&"grok.com"));
+        assert!(group.domains.contains(&"cdn.grok.com"));
+        assert!(!group.smart);
+    }
+
+    #[test]
+    fn flow_travels_with_gemini() {
+        let group = GROUPS
+            .iter()
+            .find(|group| group.name == "Gemini")
+            .expect("Gemini group");
+        assert!(group.domains.contains(&"flow.google.com"));
+        assert!(
+            group
+                .domains
+                .contains(&"aisandbox-pa-webchannel.clients6.google.com")
+        );
+        assert!(group.smart);
+    }
+}

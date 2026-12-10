@@ -125,6 +125,9 @@ pub(crate) fn relay_for(config: &Config, host: &str, timeout: u64) -> Option<Ipv
                 .iter()
                 .any(|domain| domain.eq_ignore_ascii_case(host))
     })?;
+    if !group.smart {
+        return None;
+    }
     resolve(config, timeout)
         .get(group.name)
         .and_then(|addresses| addresses.first().copied())
@@ -138,6 +141,7 @@ pub(crate) fn relay_for(config: &Config, host: &str, timeout: u64) -> Option<Ipv
 fn anchors() -> Vec<(&'static str, &'static str)> {
     crate::web::GROUPS
         .iter()
+        .filter(|group| group.smart)
         .map(|group| (group.name, group.anchor))
         .collect()
 }
@@ -342,14 +346,19 @@ mod tests {
     }
 
     #[test]
-    fn every_browser_group_is_asked() {
+    fn every_smart_group_is_asked() {
         let anchors = anchors();
-        assert_eq!(anchors.len(), crate::web::GROUPS.len());
+        let smart = crate::web::GROUPS
+            .iter()
+            .filter(|group| group.smart)
+            .count();
+        assert_eq!(anchors.len(), smart);
         for (name, _) in &anchors {
             assert!(crate::web::GROUPS.iter().any(|group| group.name == *name));
         }
         assert!(anchors.iter().any(|(name, _)| *name == "ChatGPT"));
-        assert!(anchors.iter().any(|(name, _)| *name == "Copilot"));
+        assert!(!anchors.iter().any(|(name, _)| *name == "Copilot"));
+        assert!(!anchors.iter().any(|(name, _)| *name == "Grok"));
     }
 
     #[test]
