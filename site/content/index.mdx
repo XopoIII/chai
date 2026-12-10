@@ -1,0 +1,56 @@
+---
+title: "Antigravity and the AI websites in a locked region"
+description: A menu, a background service and a session proxy for Antigravity CLI and the AI websites in a region-locked network.
+template: splash
+editUrl: https://github.com/XopoIII/chai/edit/main/site/content/index.mdx
+hero:
+  title: chai
+  tagline: A menu, a background service and a session proxy for Antigravity CLI (`agy`) and the AI websites in a region-locked network. No VPN, no paid tiers, no replaced certificates.
+  actions:
+    - text: Install
+      link: /chai/overview/#quick-start
+      variant: primary
+    - text: Documentation
+      link: /chai/docs/
+---
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+<CardGrid>
+  <Card title="One install, then it runs at boot">
+    `chai install` adds a background service, a loopback proxy on `127.0.0.1:8899`,
+    scoped DNS rules and a shell block, then measures the network and says what
+    actually works.
+  </Card>
+  <Card title="TLS stays end to end">
+    The client performs its own handshake with the real hostname; chai only chooses
+    which TCP address to open. Certificates are never replaced.
+  </Card>
+  <Card title="CLI and browser, one path">
+    `agy`, Gemini, AI Studio, Flow, ChatGPT, Claude, Copilot and Grok use the same
+    relay set; `chai web` extends it to the browser.
+  </Card>
+  <Card title="A verdict, not a green light">
+    `chai check` runs a real `agy models` request and names the relay that carried
+    it; `chai doctor` separates a dead relay from a bad local build.
+  </Card>
+  <Card title="Reversible by design">
+    The patch keeps the original bytes, `chai update` keeps the previous binary, and
+    `chai uninstall` removes the service, the rules, the shell block, the binary, the
+    configuration and the logs.
+  </Card>
+  <Card title="Open source, no telemetry">
+    MIT licensed, no account, no analytics. The configuration is a text file and the
+    logs stay on your machine.
+  </Card>
+</CardGrid>
+
+## Start here
+
+- [Overview](/chai/overview/) - what chai does, what it needs and how the first install goes.
+- [Documentation](/chai/docs/) - the full table of contents.
+- [Troubleshooting](/chai/troubleshooting/) - when the relay, the service or the model is not right.
+- [Blog](/chai/blog/) - the failure messages people search for, and what actually fixes them.
+
+chai is an independent interoperability project, not affiliated with Google, OpenAI,
+Anthropic, GitHub or anyone else. It does not touch accounts or credentials, does not
+bypass authentication or payment, and is provided as is.

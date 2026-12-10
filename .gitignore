@@ -43,6 +43,13 @@ llms-full.txt
 *.instructions.md
 *.prompt.md
 
+# Documentation site: dependencies, build output and the generated content tree.
+/site/node_modules
+/site/dist
+/site/.astro
+/site/src/content/docs
+/site/src/sidebar.generated.mjs
+
 # Planning notes are local working documents, never part of the repository.
 PLAN.md
 plans/

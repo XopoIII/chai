@@ -5,10 +5,11 @@
 # The rule is enforced rather than agreed because a stray non-English word is invisible to
 # a reviewer who does not read that language, and it is permanent once it lands.
 #
-# Two exceptions, both mirrors rather than originals:
+# The exceptions are mirrors rather than originals:
 #   * a translated top-level README named `README.<lang>.md` (`README.ru.md` today);
-#   * translated documentation under `docs/<lang>/` (`docs/ru/` today).
-# In both cases the English file is canonical: a translation that drifts from it is a bug,
+#   * translated documentation under `docs/<lang>/` (`docs/ru/` today), in any section;
+#   * translated interface strings under `site/i18n/<lang>.mjs` and the Russian landing page.
+# In every case the English file is canonical: a translation that drifts from it is a bug,
 # and `scripts/check-docs.sh` keeps the pairs complete.
 #
 # WHAT IT LOOKS FOR: a LETTER outside ASCII - Cyrillic, Greek, CJK, a Latin letter carrying
@@ -37,8 +38,12 @@ for file in "$@"; do
         *.lock | */package-lock.json | *.png | *.ico) continue ;;
         # Translated top-level READMEs mirror README.md.
         README.*.md) continue ;;
-        # Translated documentation mirrors docs/<name>.md.
-        docs/*/*.md) continue ;;
+        # Translated documentation mirrors docs/<name>.md, including sections such as
+        # docs/ru/blog/ and docs/ru/releases/.
+        docs/ru/*.md | docs/ru/*/*.md) continue ;;
+        # Translated interface strings mirror site/i18n/en.mjs; the Russian landing page
+        # mirrors site/content/index.mdx.
+        site/i18n/ru.mjs | site/content/ru/*) continue ;;
     esac
 
     hits=$(perl -CSD -ne 'if (/(?=\P{ASCII})\p{L}/) { print "  $ARGV:$.: $_" }' -- "$file" 2>/dev/null || true)

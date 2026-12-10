@@ -262,6 +262,9 @@ Antigravity; общий и публичный список relay;
 [`docs/ru/README.md`](docs/ru/README.md) (русский). Что изменилось между
 релизами — в [`CHANGELOG.md`](CHANGELOG.md).
 
+Те же страницы опубликованы сайтом: <https://xopoiii.github.io/chai/> (русский:
+<https://xopoiii.github.io/chai/ru/>).
+
 - [`docs/service.md`](docs/service.md) — служба, её файлы и как заменить другой обходной
   инструмент. [Русский](docs/ru/service.md).
 - [`docs/browser-web.md`](docs/browser-web.md) — браузерные домены, DNS и оговорки.

@@ -52,6 +52,25 @@ for file in "$LANG_DIR"/releases/*.md; do
     fi
 done
 
+# Blog posts are paired by slug, because the site's language switcher pairs the two pages.
+for file in docs/blog/*.md; do
+    [ -e "$file" ] || continue
+    name=$(basename "$file")
+    if [ ! -f "$LANG_DIR/blog/$name" ]; then
+        echo "check-docs: $file has no Russian mirror at $LANG_DIR/blog/$name" >&2
+        status=1
+    fi
+done
+
+for file in "$LANG_DIR"/blog/*.md; do
+    [ -e "$file" ] || continue
+    name=$(basename "$file")
+    if [ ! -f "docs/blog/$name" ]; then
+        echo "check-docs: $file has no English original at docs/blog/$name" >&2
+        status=1
+    fi
+done
+
 if [ "$status" -ne 0 ]; then
     echo "" >&2
     echo "Documentation is published in both languages; add the missing file." >&2

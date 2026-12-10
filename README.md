@@ -2,6 +2,8 @@
 
 English · [Russian](README.ru.md)
 
+[![Docs](https://img.shields.io/badge/docs-xopoiii.github.io-a45a1a?style=flat-square)](https://xopoiii.github.io/chai/)
+
 **Free and open source.** A menu, a background service and a session proxy for Google
 Antigravity CLI (`agy`) and the AI websites in a region-locked network. No VPN, no paid
 tiers; TLS stays end to end and certificates are never replaced.
@@ -262,6 +264,9 @@ Still open:
 Every document exists in English and Russian; the index is
 [`docs/README.md`](docs/README.md) (English) and [`docs/ru/README.md`](docs/ru/README.md)
 (Russian). What changed between releases is in [`CHANGELOG.md`](CHANGELOG.md).
+
+The same pages are published as a site at <https://xopoiii.github.io/chai/> (Russian:
+<https://xopoiii.github.io/chai/ru/>).
 
 - [`docs/service.md`](docs/service.md) — the service, its files and how to replace another
   bypass tool.

@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://xopoiii.github.io/chai/sitemap-index.xml

@@ -1,0 +1,12 @@
+/* chai amber: tea, not a warning light. */
+:root {
+  --sl-color-accent-low: #4a2a0d;
+  --sl-color-accent: #e0a15a;
+  --sl-color-accent-high: #f8e6d0;
+}
+
+:root[data-theme='light'] {
+  --sl-color-accent-low: #f8e6d0;
+  --sl-color-accent: #a45a1a;
+  --sl-color-accent-high: #4a2a0d;
+}
