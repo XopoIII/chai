@@ -59,7 +59,7 @@ DoH-сервером игнорирует системный резолвер в
    | Accounts | `accounts.google.com` | вход Google и ротация cookie для всех поверхностей Google |
    | ChatGPT | `chatgpt.com` | `chatgpt.com`, `chat.openai.com`, `auth.openai.com`, `api.openai.com`, статика и файловые хосты |
    | Claude | `claude.ai` | `claude.ai`, `claude.com`, `anthropic.com`, `api.anthropic.com`, `console.anthropic.com` |
-   | Copilot | `api.githubcopilot.com` | сам chat-эндпоинт, `api.individual.githubcopilot.com` и старый прокси-хост |
+   | Copilot | `api.githubcopilot.com` | сам chat-эндпоинт, обмен токена на `api.github.com`, `api.individual.githubcopilot.com` и старый прокси-хост |
    | Grok | `grok.com` | `grok.com`, `cdn.grok.com`, `assets.grok.com`, `accounts.x.ai`, `api.x.ai`, `grok.x.ai`, `console.x.ai`, `docs.x.ai` |
 
    Хосты статики (`*.gstatic.com`, `*.oaistatic.com`, `*.oaiusercontent.com`)

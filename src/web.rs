@@ -87,6 +87,10 @@ const ACCOUNTS: &[&str] = &["accounts.google.com"];
 /// `api.githubcopilot.com` is the chat endpoint itself and is blocked on its
 /// own, while the signed-in web app talks to `api.individual.githubcopilot.com`.
 const COPILOT: &[&str] = &[
+    // The IDE exchanges its GitHub token for a Copilot token here. From a
+    // blocked region GitHub answers 403 "Copilot is not available in your
+    // location", while the web chat token endpoint still works.
+    "api.github.com",
     "api.githubcopilot.com",
     "api.individual.githubcopilot.com",
     "copilot-proxy.githubusercontent.com",
@@ -189,6 +193,7 @@ mod tests {
             .find(|group| group.name == "Copilot")
             .expect("Copilot group");
         assert!(group.domains.contains(&"api.githubcopilot.com"));
+        assert!(group.domains.contains(&"api.github.com"));
         assert!(!group.smart);
     }
 

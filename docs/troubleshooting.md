@@ -287,6 +287,13 @@ that.
   running keeps the environment it was born with. Close VS Code, run `wsl --shutdown`,
   open it again. `chai doctor` reports a stale proxy block; `chai doctor --fix` rewrites
   it.
+- Even with a clean environment the IDE needs one more host: it exchanges its GitHub token
+  for a Copilot token on `api.github.com`, and GitHub answers `403 At this time, Copilot is
+  not available in your location` when that request leaves from a blocked country. The web
+  chat uses its own token endpoint and keeps working, which is why `github.com/copilot`
+  loads while the extension does not. chai routes `api.github.com` with the Copilot group;
+  the relay that serves it must exit in a supported country, and a relay with the wrong
+  certificate for the name is skipped.
 
 ## Grok says "This service is not available in your region"
 

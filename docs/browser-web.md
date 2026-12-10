@@ -56,7 +56,7 @@ ignore when it does not use its own secure DNS.
    | Accounts | `accounts.google.com` | Google sign-in and cookie rotation for every Google surface |
    | ChatGPT | `chatgpt.com` | `chatgpt.com`, `chat.openai.com`, `auth.openai.com`, `api.openai.com`, static and file hosts |
    | Claude | `claude.ai` | `claude.ai`, `claude.com`, `anthropic.com`, `api.anthropic.com`, `console.anthropic.com` |
-   | Copilot | `api.githubcopilot.com` | the chat endpoint itself, `api.individual.githubcopilot.com` and the legacy proxy host |
+   | Copilot | `api.githubcopilot.com` | the chat endpoint itself, the token exchange on `api.github.com`, `api.individual.githubcopilot.com` and the legacy proxy host |
    | Grok | `grok.com` | `grok.com`, `cdn.grok.com`, `assets.grok.com`, `accounts.x.ai`, `api.x.ai`, `grok.x.ai`, `console.x.ai`, `docs.x.ai` |
 
    Static asset hosts (`*.gstatic.com`, `*.oaistatic.com`, `*.oaiusercontent.com`) are

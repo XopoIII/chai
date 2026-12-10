@@ -4,6 +4,17 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## Unreleased
+
+### Fixed
+
+- Copilot in the IDE: `api.github.com` joins the Copilot group. The extension exchanges its
+  GitHub token for a Copilot token there, and GitHub answers `403 At this time, Copilot is
+  not available in your location` when the request leaves from a blocked country. The web
+  chat uses its own token endpoint, which is why `github.com/copilot` kept working while
+  the extension did not. A relay that exits in a supported country is required; one with
+  the wrong certificate for the name is skipped.
+
 ## 0.18.0 — 2026-12-10
 
 ### Added
