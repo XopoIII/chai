@@ -247,12 +247,19 @@ fn evaluate(
         if healthy.len() >= MAX_ADDRESSES {
             break;
         }
-        let probe = egress::probe(relay, group.anchor, timeout);
+        let mut probe = egress::probe(relay, group.anchor, timeout);
         if !probe.ok {
-            last_error = probe
-                .error
-                .unwrap_or_else(|| format!("HTTP {}", probe.code));
-            continue;
+            // Groups are probed in parallel, and one relay can refuse a name
+            // that it serves a moment later. A single retry keeps a burst from
+            // turning the whole surface off for five minutes.
+            std::thread::sleep(RETRY_PAUSE);
+            probe = egress::probe(relay, group.anchor, timeout);
+            if !probe.ok {
+                last_error = probe
+                    .error
+                    .unwrap_or_else(|| format!("HTTP {}", probe.code));
+                continue;
+            }
         }
         if group.strict && probe.code >= 400 {
             last_error = format!("relay answered HTTP {}", probe.code);
