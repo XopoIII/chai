@@ -95,6 +95,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
             &attempt.outcome,
             attempt.models,
             &detail,
+            &attempt.primary,
         );
 
         return if failure.is_none() && attempt.models > 0 {
@@ -156,19 +157,25 @@ fn report(
     outcome: &Outcome,
     models: usize,
     detail: &str,
+    primary: &[String],
 ) {
+    let relay = primary.first().map_or("", String::as_str);
     if args.json {
         println!(
-            "{{\"ok\":{},\"models\":{},\"code\":{},\"timed_out\":{},\"class\":\"{}\",\"detail\":\"{}\"}}",
+            "{{\"ok\":{},\"models\":{},\"code\":{},\"timed_out\":{},\"class\":\"{}\",\"relay\":\"{}\",\"detail\":\"{}\"}}",
             failure.is_none() && models > 0,
             models,
             outcome.code.unwrap_or(-1),
             outcome.timed_out,
             failure.map_or("ok", Failure::class),
+            escape(relay),
             escape(detail)
         );
     } else if let Some(failure) = failure {
         style.err("live", detail);
+        if !relay.is_empty() {
+            style.info("relay", relay);
+        }
         if failure == Failure::Region {
             style.hint(
                 "the rejected relay is set aside for 30 minutes; \
@@ -184,6 +191,9 @@ fn report(
     } else if models > 0 {
         style.ok("models", &format!("{models} available"));
         style.ok("live", "the proxied path works end to end");
+        if !relay.is_empty() {
+            style.info("relay", relay);
+        }
     } else {
         style.warn("models", "no model list returned");
         style.warn("live", "the command succeeded but produced no models");

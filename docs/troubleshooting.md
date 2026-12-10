@@ -83,6 +83,10 @@ chai check          # runs the real request and updates the row
 chai status         # model  answered 5 min ago · 12 models
 ```
 
+The check also prints the relay that carried the request and, in `--json`, adds
+`"relay":"45.91.138.24"` next to the failure class. That is the one line a
+support report needs to separate "the account is fine, this address is not".
+
 When the row is missing after a successful check, the state directory is not
 writable or the service runs under another account. `chai doctor` prints the
 config and state paths it uses.

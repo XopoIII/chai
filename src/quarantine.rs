@@ -188,6 +188,28 @@ mod tests {
     }
 
     #[test]
+    fn forgetting_one_relay_keeps_the_others() {
+        let path = temporary();
+        let mut entries = BTreeMap::new();
+        for relay in ["1.2.3.4", "5.6.7.8"] {
+            entries.insert(
+                relay.to_owned(),
+                Entry {
+                    until: now() + 600,
+                    reason: "region".to_owned(),
+                },
+            );
+        }
+        save(&path, &entries);
+        let mut loaded = load(&path);
+        loaded.remove("1.2.3.4");
+        save(&path, &loaded);
+        let live = live_in(&path, &["1.2.3.4".to_owned(), "5.6.7.8".to_owned()]);
+        assert_eq!(live, vec!["1.2.3.4".to_owned()]);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
     fn a_set_aside_relay_leaves_the_candidate_list() {
         let path = temporary();
         let mut entries = BTreeMap::new();
