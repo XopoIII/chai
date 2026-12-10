@@ -99,7 +99,7 @@ cargo build --release --locked
 | Command | What it does |
 | --- | --- |
 | `chai` | menu: status, run `agy`, updates, service, browser, support, uninstall |
-| `chai install` | install the background service (asks for sudo, or UAC on Windows); `--dry-run` previews |
+| `chai install` | install the background service (asks for sudo, or UAC on Windows), then run one live request; `--dry-run` previews, `--no-verify` skips the request |
 | `chai uninstall` | remove the service and every file it wrote |
 | `chai status` | one screen: service, proxy socket, browser rules, `agy`, relay |
 | `chai service start\|stop\|restart` | control the installed service |

@@ -33,6 +33,18 @@ struct Attempt {
 
 /// Runs `agy models` through the proxy and reports what happened.
 pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
+    core(style, args, true)
+}
+
+/// Runs the same live check without a banner, for the installer's last step.
+///
+/// It is the only step that proves the model answers, and an install that never
+/// proves it is exactly what users cannot debug later.
+pub(crate) fn verify(style: &Style) -> ExitCode {
+    core(style, &Args::default(), false)
+}
+
+fn core(style: &Style, args: &Args, banner: bool) -> ExitCode {
     let config = Config::load();
     Config::write_default_if_missing();
     if args.matrix {
@@ -41,7 +53,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     if args.google {
         return crate::google::run(style, &config);
     }
-    if !args.json {
+    if banner && !args.json {
         style.banner("live check");
     }
 

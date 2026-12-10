@@ -20,7 +20,10 @@ chai uninstall          # remove the service and every file it wrote
 2. asks for a password, then copies the binary, the config, the unit and starts the service;
 3. measures the network once in the user's context: protocol matrix per surface, the routing
    plan, throttled domains and anything in the environment that needs attention;
-4. patches `agy` when a known signature matches, lists other AI CLIs, and reports `done`.
+4. patches `agy` when a known signature matches, lists other AI CLIs, and runs one real
+   request through the proxy, so "installed" is never reported as "works"; `--no-verify`
+   skips that last step;
+5. reports `done`.
 
 `chai install --dry-run` runs steps 1 and 3 and stops before the password, so the checks can
 be previewed without changing anything.

@@ -9,6 +9,7 @@ use crate::cli::Args;
 use crate::commands::steps::{clis_detail, install_system, patch_row, show_rows};
 use crate::config::Config;
 use crate::prompt::{confirm, confirm_default};
+use crate::provider;
 use crate::service;
 use crate::ui::Style;
 use crate::web;
@@ -125,9 +126,23 @@ fn finish(style: &Style, args: &Args, home: &Path, config: &Config) {
         }
     }
     show_rows(style, &rows);
+    live_verify(style, args);
     println!();
     style.ok("done", "chai starts at boot and keeps running");
     style.hint("run `chai` to open the menu");
+}
+
+/// Runs one real request, so "installed" is never mistaken for "works".
+fn live_verify(style: &Style, args: &Args) {
+    if args.no_verify || provider::detect_agy().is_err() {
+        return;
+    }
+    println!();
+    style.section("LIVE VERIFY");
+    let code = crate::commands::check::verify(style);
+    if code != ExitCode::SUCCESS {
+        style.hint("fix the line above, then run `chai check` again");
+    }
 }
 
 /// Prints the network measurement and anything that needs attention.

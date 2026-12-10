@@ -59,6 +59,8 @@ pub(crate) struct Args {
     pub(crate) report: bool,
     pub(crate) system: bool,
     pub(crate) no_patch: bool,
+    /// `chai install --no-verify`: skip the live request after installing.
+    pub(crate) no_verify: bool,
     pub(crate) auto_update: Option<bool>,
     pub(crate) hosts_clean: bool,
     pub(crate) dns_clean: bool,
@@ -151,6 +153,7 @@ pub(crate) fn parse_args() -> Result<Args, String> {
             "help" | "--help" | "-h" => args.command = Command::Help,
             "--no-proxy" => args.no_proxy = true,
             "--no-patch" => args.no_patch = true,
+            "--no-verify" => args.no_verify = true,
             "--elevated" => args.elevated = true,
             "--auto-update" => args.auto_update = Some(true),
             "--no-auto-update" => args.auto_update = Some(false),
@@ -208,7 +211,7 @@ Usage:
   chai                     open the menu: status, run agy, updates, uninstall
   chai run -- <agy args>   run agy directly through a session proxy
   chai exec <cmd> [args]   run any command through the proxy (claude, codex, ...)
-  chai install             install the background service (asks for sudo or UAC)
+  chai install [--no-verify]  install the background service (asks for sudo or UAC)
   chai uninstall           remove the service, resolver rules and shell block
   chai service [action]    status (default), start, stop, restart
   chai status              show what works right now
