@@ -1,5 +1,7 @@
 # Tooling
 
+English · [Russian](ru/tooling.md)
+
 Strict settings for the languages this project uses or may add. The principle: the
 toolchain is always current, the tree is at zero findings, and every suppression carries a
 reason.

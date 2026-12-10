@@ -1,5 +1,7 @@
 # Homebrew
 
+English · [Russian](ru/homebrew.md)
+
 macOS users can install chai from the project tap:
 
 ```sh

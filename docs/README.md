@@ -1,0 +1,17 @@
+# chai docs
+
+English · [Russian](ru/README.md)
+
+- [`troubleshooting.md`](troubleshooting.md) — what to do when something is wrong:
+  region, model, two `agy` builds, WSL, VPN, captcha, traces of other tools.
+- [`relays.md`](relays.md) — what a relay is, where the addresses come from, the
+  set-aside list after a region rejection, and the counters.
+- [`service.md`](service.md) — the background service: install, units, the shell
+  block, browser access, WSL2, updates, full removal.
+- [`browser-web.md`](browser-web.md) — `chai web`: domain groups, the DNS relay,
+  resolver rules, browser caveats.
+- [`homebrew.md`](homebrew.md) — installing and updating through Homebrew, the
+  tap, notarization.
+- [`tooling.md`](tooling.md) — lints, formatting and thresholds for Rust and Go.
+
+Russian versions live in [`docs/ru/`](ru/README.md).

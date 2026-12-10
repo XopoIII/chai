@@ -1,5 +1,7 @@
 # Browser access: Gemini, ChatGPT, Claude and Copilot
 
+English · [Russian](ru/browser-web.md)
+
 One command, `chai web`, makes the AI websites open in a normal browser without a system
 VPN. It validates relay support for each surface, asks for administrator rights itself,
 writes scoped resolver rules, runs a DNS relay in the foreground and restores everything

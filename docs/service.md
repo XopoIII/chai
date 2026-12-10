@@ -1,5 +1,7 @@
 # The background service
 
+English · [Russian](ru/service.md)
+
 `chai install` turns the session-only tool into a small system service. After one install
 there is nothing to keep open: the proxy and, on macOS, the scoped DNS relay start at boot,
 survive logouts and keep working after the terminal is closed.

@@ -108,14 +108,16 @@ cargo build --release --locked
 | `chai exec <cmd>` | запустить любую команду через тот же прокси (`claude`, `codex`, ...) |
 | `chai check` | живой сквозной тест: `agy models` через прокси |
 | `chai check --matrix` | проверить все браузерные домены на всех relay и протоколах, сохранить таблицу |
-| `chai relay list\|update` | показать или обновить дополнительные relay из `relay_list` |
+| `chai relay list\|update` | показать или обновить дополнительные relay из `relay_list`; в списке видно, какие адреса отложены после отказа по региону и сколько раз каждый отвечал |
+| `chai relay clear` | снять отметку «отложен» и попробовать эти адреса снова |
+| `chai relay add\|remove <ip>` | добавить или убрать один адрес в конфиге, который читает служба |
 | `chai relay scan [--write f]` | опросить Smart DNS-провайдеров сейчас, проверить ответы и напечатать `relay =` |
 | `chai relay check <ip>...` | проверить адреса из любого источника по всем маршрутизируемым поверхностям |
-| `chai doctor` | диагностика только для чтения: relay, исходящий канал, привязки в hosts, зависший прокси, чужие правила |
+| `chai doctor [--json] [--fix]` | диагностика только для чтения: relay, исходящий канал, привязки в hosts, зависший прокси, чужие правила; `--fix` перезапускает остановленную службу, переписывает блок WSL и снимает отметки с отложенных relay |
 | `chai update [--check]` | установить или проверить последний релиз (sha256 проверяется) |
 | `chai web [--dry-run]` | правила браузера на одну сессию; Ctrl-C их возвращает |
 | `chai revert` | восстановить файлы, записанные в журнале |
-| `chai support` | записать `chai-support.txt` для баг-репорта (без секретов) |
+| `chai support [--report]` | записать `chai-support.txt` для баг-репорта (без секретов); `--report` сохраняет те же факты в JSON |
 | `chai patch status\|apply\|restore` | необязательный патч доступности, с бэкапом и откатом |
 | `chai wsl install\|remove` | повторить или откатить блок прокси и правило firewall в WSL2 |
 
@@ -241,15 +243,22 @@ relay; пересборка плана раз в пять минут; матри
 
 ## Документация
 
-Документация в `docs/` на английском:
+Каждый документ есть на английском и русском; оглавление —
+[`docs/README.md`](docs/README.md) (английский) и
+[`docs/ru/README.md`](docs/ru/README.md) (русский).
 
 - [`docs/service.md`](docs/service.md) — служба, её файлы и как заменить другой обходной
-  инструмент.
+  инструмент. [Русский](docs/ru/service.md).
 - [`docs/browser-web.md`](docs/browser-web.md) — браузерные домены, DNS и оговорки.
+  [Русский](docs/ru/browser-web.md).
 - [`docs/troubleshooting.md`](docs/troubleshooting.md) — занятые порты, сломанные страницы,
-  логи.
-- [`docs/relays.md`](docs/relays.md) — что такое relay, где его искать и как проверить.
+  логи. [Русский](docs/ru/troubleshooting.md).
+- [`docs/relays.md`](docs/relays.md) — что такое relay, где его искать, как проверить и что
+  бывает после отказа по региону. [Русский](docs/ru/relays.md).
 - [`docs/tooling.md`](docs/tooling.md) — политика языка и инструментов.
+  [Русский](docs/ru/tooling.md).
+- [`docs/homebrew.md`](docs/homebrew.md) — tap, обновления и почему нет нотаризации.
+  [Русский](docs/ru/homebrew.md).
 
 ## Разработка
 

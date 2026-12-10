@@ -1,0 +1,101 @@
+# Инструменты
+
+[English](../tooling.md) · Русский
+
+Строгие настройки для языков, которые проект использует или может добавить.
+Принцип: инструменты всегда актуальны, дерево — с нулём замечаний, и каждое
+подавление имеет причину.
+
+## Rust
+
+- Последний stable, закреплён через `rust-toolchain.toml` (`channel = "stable"`).
+- Edition 2024.
+- Ноль внешних крейтов по умолчанию; новая зависимость должна удалять больше
+  кода, чем добавляет, и проходить `cargo deny`.
+- Линты живут в `Cargo.toml` (`[lints.rust]`, `[lints.clippy]`): clippy
+  `all = deny`, `pedantic = warn`, плюс restriction-линты для `unwrap`, `expect`,
+  `panic`, `dbg!`, `todo`, `unimplemented`, `float_cmp`, `get_unwrap`.
+- `rustfmt.toml`: edition 2024, `max_width = 100`, LF.
+- `clippy.toml`: пороги сложности, `BTreeMap` вместо `HashMap` для
+  детерминированного вывода, без `std::env::set_var` и `remove_var`.
+- `deny.toml`: advisories, лицензии, источники; неизвестные registry и git-источники
+  отклоняются.
+- `cargo machete` — для неиспользуемых зависимостей.
+- Файлы ограничены 500 строками (`scripts/check-file-size.sh`).
+- Пробелы, которые закрывает CI:
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked
+cargo deny check
+cargo machete
+```
+
+## Go (если добавится Go-инструмент)
+
+- **Последний релиз Go, сейчас 1.27.4.** Директива `go` в `go.mod` соответствует
+  ему.
+- Форматирование и импорты: `gofumpt` и `goimports`, группировка через `gci`.
+- Статический анализ: `staticcheck`, `go vet` с `shadow`, `govulncheck`.
+- Линтинг: `golangci-lint` v2 со строгой базой:
+
+```yaml
+version: "2"
+run:
+  timeout: 5m
+linters:
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+    - bodyclose
+    - copyloopvar
+    - errorlint
+    - exhaustive
+    - gci
+    - gofumpt
+    - gosec
+    - misspell
+    - musttag
+    - nilerr
+    - noctx
+    - prealloc
+    - revive
+    - rowserrcheck
+    - sqlclosecheck
+    - usestdlibvars
+    - wastedassign
+  settings:
+    govet:
+      enable-all: true
+      disable:
+        - fieldalignment
+    revive:
+      rules:
+        - name: exported
+        - name: package-comments
+  exclusions:
+    generated: strict
+formatters:
+  enable:
+    - gofumpt
+    - gci
+```
+
+- Команды:
+
+```sh
+gofumpt -w .
+go vet ./...
+staticcheck ./...
+govulncheck ./...
+go test -race -shuffle=on -cover ./...
+golangci-lint run
+```
+
+- Инструменты объявляются директивой `tool` в `go.mod` (Go 1.24+), чтобы версии
+  путешествовали вместе с модулем.

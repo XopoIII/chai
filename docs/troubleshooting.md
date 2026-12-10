@@ -1,5 +1,7 @@
 # Troubleshooting
 
+English · [Russian](ru/troubleshooting.md)
+
 Start with two commands; between them they answer most questions.
 
 ```sh
@@ -70,6 +72,52 @@ If the block is current but the proxy is down, `chai service start` brings it ba
 block deliberately leaves the shell direct while nothing answers, so a new terminal is
 enough once the service is up.
 
+## `chai status` says the model never answered
+
+Rows that are green only prove that the service and the relay are alive. The
+`model` row is the only one backed by a real request: `chai check` runs
+`agy models` through the proxy and records the result.
+
+```sh
+chai check          # runs the real request and updates the row
+chai status         # model  answered 5 min ago · 12 models
+```
+
+When the row is missing after a successful check, the state directory is not
+writable or the service runs under another account. `chai doctor` prints the
+config and state paths it uses.
+
+## Two `agy` builds are installed
+
+`chai doctor` lists them as `agy installs` when it finds more than one. The
+first one in `PATH` is the one that runs and the one a patch would touch; the
+other is invisible until a check runs it. Remove the extra copy or put the
+wanted directory first in `PATH`. `chai status --verbose` shows the full path of
+the build in effect.
+
+## The server rejects the relay's region
+
+`chai check` reports `the server rejected the region; this relay cannot be used`, or the
+JSON has `"class":"region"`. That relay passes every TLS test but leaves from a country the
+API does not serve, so Google answers its traffic with
+`400 User location is not supported` (`FAILED_PRECONDITION`).
+
+chai sets the addresses that carried the request aside for 30 minutes. The next `chai
+check`, plan or service start uses another one:
+
+```sh
+chai relay list          # the set-aside addresses are marked
+chai check               # uses the next relay
+chai relay clear         # forget the marks and try them again
+```
+
+The mark is state, not a ban: it expires on its own, and `chai uninstall` removes the file
+together with everything else.
+
+`chai check --json` also names the failure class: `region`, `quota`, `auth`, `timeout`,
+`unpatched` or `http`. A support bundle built from it separates a wrong relay from a wrong
+local build without reading the raw answer.
+
 ## `agy` says the account is not available in this location
 
 That message comes from the client after `loadCodeAssist` returns an ineligible flag. It is
@@ -85,7 +133,14 @@ Check the order of events:
 ```sh
 chai status
 chai check          # live: runs agy models through the proxy
+chai doctor --fix   # restarts a stopped service and rewrites the WSL block
 ```
+
+`chai doctor --fix` also clears the set-aside relay list, puts back the last
+configuration that produced a successful `chai check` when the current file has
+no relay path at all, and comments out foreign hosts pins while removing foreign
+DNS rules. The hosts file is backed up in the journal, so `chai revert` undoes
+that.
 
 - `proxy  not listening on 127.0.0.1:8899` means the service is installed but the proxy
   is down: `chai service restart`.

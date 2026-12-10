@@ -107,14 +107,16 @@ cargo build --release --locked
 | `chai exec <cmd>` | run any command through the same proxy (`claude`, `codex`, ...) |
 | `chai check` | live end-to-end test: `agy models` through the proxy |
 | `chai check --matrix` | probe every browser domain on every relay and protocol, save the grid |
-| `chai doctor` | read-only diagnostics: relay, uplink, hosts pins, stale proxy, foreign rules |
+| `chai doctor [--json] [--fix]` | read-only diagnostics: relay, uplink, hosts pins, stale proxy, foreign rules; `--fix` restarts a stopped service, rewrites the WSL block and clears set-aside relays |
 | `chai update [--check]` | install or check the latest release (sha256 verified) |
 | `chai web [--dry-run]` | browser rules for one session; Ctrl-C restores them |
-| `chai relay list\|update` | show or refresh extra relay addresses from `relay_list` |
+| `chai relay list\|update` | show or refresh extra relay addresses from `relay_list`; list marks addresses set aside after a region rejection and shows how often each answered |
+| `chai relay clear` | forget the set-aside addresses and try them again |
+| `chai relay add\|remove <ip>` | add or remove one address in the config the service reads |
 | `chai relay scan [--write f]` | ask Smart DNS providers now, verify every answer, print `relay =` |
 | `chai relay check <ip>...` | test addresses from any source against every routed surface |
 | `chai revert` | restore files recorded in the journal |
-| `chai support` | write `chai-support.txt` for a bug report (no secrets) |
+| `chai support [--report]` | write `chai-support.txt` for a bug report (no secrets); `--report` writes the same facts as JSON |
 | `chai patch status\|apply\|restore` | optional eligibility patch, with backup and revert |
 | `chai wsl install\|remove` | repeat or revert the WSL2 proxy block and firewall rule |
 
@@ -243,11 +245,16 @@ Still open:
 
 ## Documentation
 
+Every document exists in English and Russian; the index is
+[`docs/README.md`](docs/README.md) (English) and [`docs/ru/README.md`](docs/ru/README.md)
+(Russian).
+
 - [`docs/service.md`](docs/service.md) — the service, its files and how to replace another
   bypass tool.
 - [`docs/browser-web.md`](docs/browser-web.md) — browser domains, DNS and caveats.
 - [`docs/troubleshooting.md`](docs/troubleshooting.md) — busy ports, broken pages, logs.
-- [`docs/relays.md`](docs/relays.md) — what a relay is, where to find one, and how to verify it.
+- [`docs/relays.md`](docs/relays.md) — what a relay is, where to find one, how to verify it,
+  and what happens after a region rejection.
 - [`docs/tooling.md`](docs/tooling.md) — language and toolchain policy.
 - [`docs/homebrew.md`](docs/homebrew.md) — the tap, upgrades and why notarization is absent.
 
