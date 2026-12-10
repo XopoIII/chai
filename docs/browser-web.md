@@ -89,7 +89,7 @@ ignore when it does not use its own secure DNS.
 
    ```
    +- chai web --------------------------------------------------+
-   | [ ok ] Gemini      34 of 34 domains - 91.218.247.249 +1       |
+   | [ ok ] Gemini      31 of 31 domains - 91.218.247.249 +1       |
    | [ ok ] Antigravity  2 of 2 domains - 91.218.247.249 +1        |
    | [ ok ] Accounts     1 of 1 domains - 91.218.247.249           |
    | [ ok ] ChatGPT      6 of 6 domains - 91.218.247.249 +1        |
