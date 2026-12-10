@@ -17,5 +17,9 @@
     "@astrojs/starlight": "^0.43.2",
     "astro": "^7.4.14",
     "starlight-links-validator": "^0.27.2"
+  },
+  "overrides": {
+    "css-select": "^7.0.0",
+    "css-what": "^8.1.0"
   }
 }
