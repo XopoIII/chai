@@ -37,6 +37,15 @@ tiers; TLS stays end to end and certificates are never replaced.
 TLS is never terminated. The client performs its own handshake with the real hostname; chai
 only decides which TCP address to open, so certificates are not replaced.
 
+## When to use it, and when not
+
+**Use chai** when `agy` or the AI websites are blocked by network location, when you want a
+path for a short list of names instead of all traffic, and when you want the failure named
+instead of a silent retry. **Do not use it** to change the country stored in an account, to
+hide traffic from a network operator, or as an anonymity tool: chai is not a VPN, it does not
+promise that a service accepts an account, and it does not bypass authentication or payment.
+If every connection has to leave from another country, a VPN is the right tool.
+
 ## Quick start
 
 macOS:
@@ -64,6 +73,9 @@ install the service, and check for updates daily. Answer no to run `chai install
 yourself. `chai install` asks for sudo on macOS and Linux and for UAC on Windows. Every
 native shell (PowerShell, cmd, Git Bash, MSYS2, fish) inherits that PATH; inside WSL a `chai`
 wrapper calls the Windows binary.
+
+The crate named `chai` on crates.io is a different, unrelated project: `cargo install chai`
+does not install this tool. Use the tap, the release installer, or build from source below.
 
 On Windows the installer also turns off automatic DNS-over-HTTPS (Windows DNS plus Chrome
 and Edge policies) while chai is installed, writes the proxy block into every WSL2
@@ -259,6 +271,39 @@ Still open:
 - Some CloudFront distributions throttle a few domains (Roblox devforum assets) regardless
   of DNS; no local fix exists.
 
+## FAQ
+
+**Does chai replace a VPN?** No. It opens a path for a short list of names and leaves every
+other connection direct. A VPN changes the route of all traffic and usually the exit
+country; chai changes only the address those names resolve to.
+
+**Does it replace certificates or read my traffic?** No. TLS stays end to end: the client
+completes the handshake with the real hostname, and chai only chooses which TCP address to
+open. Nothing is decrypted and no root certificate is installed.
+
+**Does it bypass a server-side block or move my account?** No. The optional patch removes a
+client-side eligibility check; a decision made on the server, or the country stored in an
+account, stays where it is.
+
+**Do I need to buy a relay?** Not necessarily. With `smart_dns = yes` chai asks public Smart
+DNS providers and verifies every answer with a real TLS request; `relay =` adds your own
+addresses as a fallback. No relay address is baked into the project.
+
+**What does it change on my system?** Only `chai install` writes: the service unit, scoped
+DNS rules, a shell block, the binary and the config. `chai` and `chai run` change nothing,
+and `chai uninstall` removes every file it wrote.
+
+**Which services are covered?** The Antigravity CLI, Gemini, AI Studio, Flow, ChatGPT,
+Claude, Copilot and Grok. Other CLIs inherit the same proxy through `chai exec`; everything
+else stays direct.
+
+**Why is the model list empty?** Three different causes share one symptom: a dead relay, an
+account the service does not accept, or a local build. `chai check` makes one real request
+and names the class; the post "No models available" walks through the three.
+
+**Is it affiliated with Google or OpenAI?** No. It is independent interoperability work,
+MIT licensed, with no account, no telemetry and no analytics.
+
 ## Documentation
 
 Every document exists in English and Russian; the index is
@@ -266,7 +311,8 @@ Every document exists in English and Russian; the index is
 (Russian). What changed between releases is in [`CHANGELOG.md`](CHANGELOG.md).
 
 The same pages are published as a site at <https://xopoiii.github.io/chai/> (Russian:
-<https://xopoiii.github.io/chai/ru/>).
+<https://xopoiii.github.io/chai/ru/>). Next to it, [`llms.txt`](https://xopoiii.github.io/chai/llms.txt)
+is a short machine-readable summary for AI assistants.
 
 - [`docs/service.md`](docs/service.md) — the service, its files and how to replace another
   bypass tool.

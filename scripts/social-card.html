@@ -1,0 +1,109 @@
+<!doctype html>
+<!--
+  Source for the 1280x640 social preview and Open Graph image.
+
+  Rendered by hand with a headless browser, because the text must stay crisp and the
+  repository has no image pipeline:
+
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new \
+      --disable-gpu --hide-scrollbars --window-size=1280,640 \
+      --screenshot=site/public/og.png scripts/social-card.html
+
+  The PNG is committed; edit this file only together with a new screenshot.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>chai social preview</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; }
+      html, body { width: 1280px; height: 640px; }
+      body {
+        background: #1b1208;
+        color: #f8e6d0;
+        font-family: "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+        padding: 72px 80px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        position: relative;
+        overflow: hidden;
+      }
+      .glow {
+        position: absolute;
+        width: 720px;
+        height: 720px;
+        right: -220px;
+        top: -260px;
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(224, 161, 90, 0.28) 0%, rgba(224, 161, 90, 0) 68%);
+      }
+      .brand { display: flex; align-items: center; gap: 18px; }
+      .mark {
+        width: 54px;
+        height: 54px;
+        border-radius: 12px;
+        background: #e0a15a;
+        color: #1b1208;
+        font-size: 30px;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .name { font-size: 34px; font-weight: 600; letter-spacing: -0.5px; }
+      h1 {
+        font-size: 62px;
+        line-height: 1.08;
+        font-weight: 700;
+        letter-spacing: -1.6px;
+        max-width: 980px;
+      }
+      h1 em { font-style: normal; color: #e0a15a; }
+      .sub {
+        margin-top: 26px;
+        font-size: 25px;
+        line-height: 1.45;
+        color: #d9c4a8;
+        max-width: 900px;
+      }
+      .foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 21px;
+        color: #bda187;
+      }
+      .chips { display: flex; gap: 12px; }
+      .chip {
+        border: 1px solid rgba(224, 161, 90, 0.45);
+        border-radius: 999px;
+        padding: 7px 16px;
+        color: #f8e6d0;
+        font-size: 18px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="glow"></div>
+    <div class="brand">
+      <div class="mark">c</div>
+      <div class="name">chai</div>
+    </div>
+    <div>
+      <h1>Antigravity CLI and AI websites<br />in a <em>locked region</em></h1>
+      <p class="sub">
+        A menu, a background service and a session proxy. No VPN, TLS end to end,
+        no replaced certificates.
+      </p>
+    </div>
+    <div class="foot">
+      <div class="chips">
+        <span class="chip">macOS</span>
+        <span class="chip">Windows + WSL2</span>
+        <span class="chip">Linux</span>
+      </div>
+      <div>xopoiii.github.io/chai</div>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,99 @@
+---
+/**
+ * Starlight head override.
+ *
+ * The site-wide `head` in `astro.config.mjs` carries only the parts that are the same on
+ * every page: the social image, its dimensions and the card type. Structured data and the
+ * Twitter text are page-specific, so they are derived here from the page id and frontmatter:
+ * a `SoftwareApplication` on a blog post describes nothing, and one object repeated on every
+ * page is noise.
+ */
+import Default from '@astrojs/starlight/components/Head.astro';
+import { basePath, siteUrl } from '../../site.mjs';
+
+const { id, lang, entry } = Astro.locals.starlightRoute;
+const { title, description, date } = entry.data;
+
+const pagePath = `${basePath}/${id ? `${id}/` : ''}`.replace(/\/{2,}/g, '/');
+const url = new URL(pagePath, siteUrl).href;
+const image = new URL(`${basePath}/og.png`, siteUrl).href;
+
+const isHome = id === '' || id === 'ru';
+const isPost = id.startsWith('blog/');
+const isRelease = id.startsWith('releases/');
+const isCollection = id === 'blog' || id === 'releases' || id === 'ru/blog' || id === 'ru/releases';
+
+const application = {
+  '@type': 'SoftwareApplication',
+  name: 'chai',
+  applicationCategory: 'UtilitiesApplication',
+  operatingSystem: 'Linux, macOS, Windows',
+  description:
+    'A menu, a background service and a session proxy for the Antigravity CLI and the AI websites in a region-locked network. No VPN, no replaced certificates.',
+  url: `${siteUrl}${basePath}/`,
+  image,
+  codeRepository: 'https://github.com/XopoIII/chai',
+  license: 'https://github.com/XopoIII/chai/blob/main/LICENSE',
+  author: { '@type': 'Person', name: 'XopoIII' },
+  inLanguage: lang,
+};
+
+const article = {
+  '@type': isPost ? 'BlogPosting' : 'TechArticle',
+  headline: title,
+  description,
+  inLanguage: lang,
+  url,
+  mainEntityOfPage: { '@type': 'WebPage', '@id': url },
+  author: { '@type': 'Person', name: 'XopoIII' },
+  ...(date ? { datePublished: date, dateModified: date } : {}),
+  ...(isPost ? { image } : {}),
+};
+
+const collection = {
+  '@type': 'CollectionPage',
+  name: title,
+  description,
+  inLanguage: lang,
+  url,
+  isPartOf: { '@type': 'WebSite', name: 'chai', url: `${siteUrl}${basePath}/` },
+};
+
+const graph = isHome
+  ? [
+      application,
+      { '@type': 'WebSite', name: 'chai', url: `${siteUrl}${basePath}/`, inLanguage: lang },
+    ]
+  : isCollection
+    ? [collection]
+    : isPost || isRelease || id
+      ? [article]
+      : [];
+
+const json = JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(
+  /</g,
+  '\\u003c',
+);
+
+// Starlight already writes per-page `og:title`, `og:description`, `og:url` and
+// `og:site_name`, so this adds only what it leaves out: the Twitter card text.
+const twitterTitle = isHome ? title : `${title} - chai`;
+const twitterTags = [
+  { name: 'twitter:title', content: twitterTitle },
+  { name: 'twitter:description', content: description },
+];
+---
+
+<Default />
+
+{
+  twitterTags.map(({ name, content }) => (
+    <meta name={name} content={content} />
+  ))
+}
+
+{
+  graph.length > 0 && (
+    <script type="application/ld+json" is:inline set:html={json} />
+  )
+}

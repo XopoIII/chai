@@ -15,7 +15,14 @@ const generateId = ({ entry, data }: { entry: string; data: Record<string, unkno
 
 // `slug` is not part of Starlight's schema, but the docs loader reads it before the schema
 // runs and the link validator uses it for its own file ids, so both sides agree on the URL.
-const schema = docsSchema({ extend: z.object({ slug: z.string().optional() }) });
+const schema = docsSchema({
+  extend: z.object({
+    slug: z.string().optional(),
+    // Publication date, emitted for blog posts and release notes; it feeds the
+    // `BlogPosting`/`TechArticle` structured data.
+    date: z.string().optional(),
+  }),
+});
 
 export const collections = {
   docs: defineCollection({ loader: docsLoader({ generateId }), schema }),

@@ -12,19 +12,8 @@ import { sidebar } from './src/sidebar.generated.mjs';
 const SITE = siteUrl;
 const BASE = basePath;
 
-const jsonLd = {
-  '@context': 'https://schema.org',
-  '@type': 'SoftwareApplication',
-  name: 'chai',
-  applicationCategory: 'UtilitiesApplication',
-  operatingSystem: 'Linux, macOS, Windows',
-  description:
-    'A menu, a background service and a session proxy for Antigravity CLI and the AI websites in a region-locked network. No VPN, no replaced certificates.',
-  url: `${SITE}${BASE}/`,
-  codeRepository: 'https://github.com/XopoIII/chai',
-  license: 'https://github.com/XopoIII/chai/blob/main/LICENSE',
-  author: { '@type': 'Person', name: 'XopoIII' },
-};
+// Structured data lives in `src/components/Head.astro`: it needs per-page data, and one
+// object repeated on every page describes nothing.
 
 export default defineConfig({
   site: SITE,
@@ -35,6 +24,9 @@ export default defineConfig({
       title: 'chai',
       // src/pages/404.astro says why.
       disable404Route: true,
+      components: {
+        Head: './src/components/Head.astro',
+      },
       description:
         'A menu, a background service and a session proxy for Antigravity CLI and the AI websites in a region-locked network.',
       favicon: '/favicon.svg',
@@ -56,25 +48,19 @@ export default defineConfig({
         { tag: 'meta', attrs: { name: 'author', content: 'XopoIII' } },
         { tag: 'meta', attrs: { name: 'robots', content: 'index, follow' } },
         { tag: 'meta', attrs: { property: 'og:type', content: 'website' } },
-        { tag: 'meta', attrs: { property: 'og:title', content: 'chai - Antigravity and AI websites in a locked region' } },
+        { tag: 'meta', attrs: { property: 'og:image', content: `${SITE}${BASE}/og.png` } },
+        { tag: 'meta', attrs: { property: 'og:image:type', content: 'image/png' } },
+        { tag: 'meta', attrs: { property: 'og:image:width', content: '1280' } },
+        { tag: 'meta', attrs: { property: 'og:image:height', content: '640' } },
         {
           tag: 'meta',
           attrs: {
-            property: 'og:description',
-            content: 'No VPN, no replaced certificates: a relay-based path for agy and the AI websites, with diagnostics that name the failure.',
+            property: 'og:image:alt',
+            content: 'chai - Antigravity CLI and AI websites in a locked region',
           },
         },
-        { tag: 'meta', attrs: { property: 'og:url', content: `${SITE}${BASE}/` } },
-        { tag: 'meta', attrs: { name: 'twitter:card', content: 'summary' } },
-        { tag: 'meta', attrs: { name: 'twitter:title', content: 'chai - Antigravity and AI websites in a locked region' } },
-        {
-          tag: 'meta',
-          attrs: {
-            name: 'twitter:description',
-            content: 'A menu, a background service and a session proxy with honest diagnostics. No VPN, no replaced certificates.',
-          },
-        },
-        { tag: 'script', attrs: { type: 'application/ld+json' }, content: JSON.stringify(jsonLd) },
+        { tag: 'meta', attrs: { name: 'twitter:card', content: 'summary_large_image' } },
+        { tag: 'meta', attrs: { name: 'twitter:image', content: `${SITE}${BASE}/og.png` } },
       ],
       locales: {
         root: { label: 'English', lang: 'en' },

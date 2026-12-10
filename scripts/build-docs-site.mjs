@@ -514,6 +514,7 @@ async function main() {
       editUrl: page.source ? `${REPOSITORY}/edit/${BRANCH}/${page.source}` : undefined,
     };
     if (page.kind === 'post') fields.sidebar = { hidden: true };
+    if (page.kind === 'post' || page.kind === 'release') fields.date = page.date || undefined;
     const file = outputFile(page.route);
     await mkdir(path.dirname(file), { recursive: true });
     await writeFile(file, `${frontmatter(fields)}${page.body.trim()}\n`, 'utf8');

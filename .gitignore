@@ -50,6 +50,10 @@ llms-full.txt
 /site/src/content/docs
 /site/src/sidebar.generated.mjs
 
+# `llms.txt` is normally an agent note and stays ignored. The copy under `site/public` is
+# published with the docs site for AI assistants, so it is the single exception.
+!site/public/llms.txt
+
 # Planning notes are local working documents, never part of the repository.
 PLAN.md
 plans/
