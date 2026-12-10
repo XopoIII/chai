@@ -14,6 +14,11 @@ chai patch apply      # patch every copy found, no questions
 chai patch restore    # put the originals back (--yes)
 ```
 
+Before a stock copy is rewritten, chai stops the process that holds it: `agy` for the CLI and
+`language_server` for the app (the Windows process, or the one in each WSL distribution). The
+app starts a new server from the patched file, so no old build keeps running from memory.
+Every copy is named with its size before the check, and a spinner runs while it is patched.
+
 `chai install`, `chai update` and `chai doctor --fix` run `apply` themselves, so an update
 of Antigravity or of chai does not leave a stock binary behind for long.
 

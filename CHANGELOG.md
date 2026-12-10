@@ -4,7 +4,25 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
-## Unreleased
+## 0.18.2 — 2026-12-10
+
+### Fixed
+
+- A language-server backup wrote the hex of the whole binary into `sha256=`, which made every
+  `.meta` file as large as the backup (about 450 MB for WSL). The record now holds a real
+  SHA-256; existing oversized records are rebuilt from their tail on the next `chai patch
+  status`, `restore` or `uninstall`.
+- `chai patch apply` printed nothing between two 200 MB copies, so a slow WSL write looked
+  like a hang. It now names each copy with its size before it is checked and shows a spinner
+  while it is patched.
+
+### Changed
+
+- Before a stock copy is rewritten, chai stops the process that holds it: `agy` for the CLI
+  and `language_server` for the app (the Windows process or the one in each WSL
+  distribution). The app starts a patched server again; no old build is left in memory.
+
+## 0.18.1 — 2026-12-10
 
 ### Added
 
