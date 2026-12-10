@@ -46,7 +46,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
                 let _ = commands::patch::run(style, Some("apply"), true);
             }
             "9" | "support" => {
-                let _ = commands::support::run(style);
+                let _ = commands::support::run(style, args);
             }
             "10" | "revert" => {
                 let _ = commands::revert::run(style);

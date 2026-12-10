@@ -158,6 +158,30 @@ pub(crate) fn assess(style: &Style, config: &Config) {
     }
     let timeout = MATRIX_TIMEOUT.min(config.timeout);
     let smart = crate::smartdns::resolve(config, timeout);
+    if let Some((answered, total)) = crate::smartdns::provider_summary(config, timeout) {
+        if answered == 0 {
+            style.warn(
+                "smart dns",
+                &format!(
+                    "no provider answered from this network (0/{total}); \
+                     the relay path is used instead"
+                ),
+            );
+        } else if answered < total {
+            style.warn(
+                "smart dns",
+                &format!(
+                    "{answered}/{total} providers answered; the rest are blocked \
+                     by the network or have moved"
+                ),
+            );
+        } else {
+            style.ok(
+                "smart dns",
+                &format!("{answered}/{total} providers answered"),
+            );
+        }
+    }
     let targets = assess_targets(&smart, &relay_addresses(config));
     let rows = if targets.is_empty() {
         style.warn(

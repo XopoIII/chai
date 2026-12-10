@@ -71,36 +71,76 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
             return ExitCode::from(1);
         }
     };
+    // The address that carried the request is the one the region rejection
+    // applies to; the proxy is stopped after the pins are read.
+    let primary = proxy.as_ref().map_or_else(Vec::new, Proxy::primary);
     if let Some(active) = &proxy {
         active.stop();
     }
 
     let models = count_models(&outcome.stdout);
     let failure = classify(&outcome);
+    if failure == Some(Failure::Region) && !primary.is_empty() {
+        crate::quarantine::block_all(&primary, "the API rejected the relay's region");
+    }
+    if failure.is_none() && models > 0 {
+        crate::modelstamp::record(models);
+        // A success is the only proof that the whole path works; keep the
+        // configuration that produced it for `chai doctor --fix`.
+        crate::snapshot::save();
+    }
+    let detail = failure.map_or_else(
+        || "ok".to_owned(),
+        |failure| failure.message(outcome.code.unwrap_or(-1)),
+    );
+    report(style, args, failure, &outcome, models, &detail);
 
+    if failure.is_none() && models > 0 {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    }
+}
+
+/// Prints the result once, in the shape the caller asked for.
+fn report(
+    style: &Style,
+    args: &Args,
+    failure: Option<Failure>,
+    outcome: &Outcome,
+    models: usize,
+    detail: &str,
+) {
     if args.json {
         println!(
-            "{{\"ok\":{},\"models\":{},\"code\":{},\"timed_out\":{},\"detail\":\"{}\"}}",
+            "{{\"ok\":{},\"models\":{},\"code\":{},\"timed_out\":{},\"class\":\"{}\",\"detail\":\"{}\"}}",
             failure.is_none() && models > 0,
             models,
             outcome.code.unwrap_or(-1),
             outcome.timed_out,
-            escape(failure.as_deref().unwrap_or("ok"))
+            failure.map_or("ok", Failure::class),
+            escape(detail)
         );
-    } else if let Some(reason) = &failure {
-        style.err("live", reason);
+    } else if let Some(failure) = failure {
+        style.err("live", detail);
+        if failure == Failure::Region {
+            style.hint(
+                "the relay is set aside for 30 minutes; run `chai check` again \
+                 to use the next address, or `chai relay clear` to retry it",
+            );
+        }
+        if failure == Failure::Unpatched {
+            style.hint(
+                "run `chai patch status`; a `chai update` may add a signature \
+                 for this agy version",
+            );
+        }
     } else if models > 0 {
         style.ok("models", &format!("{models} available"));
         style.ok("live", "the proxied path works end to end");
     } else {
         style.warn("models", "no model list returned");
         style.warn("live", "the command succeeded but produced no models");
-    }
-
-    if failure.is_none() && models > 0 {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::from(1)
     }
 }
 
@@ -153,35 +193,157 @@ fn count_models(output: &str) -> usize {
         .count()
 }
 
-fn classify(outcome: &Outcome) -> Option<String> {
+/// One failure class, shared by the CLI text and the `--json` output.
+///
+/// The class is what scripts and the support bundle branch on: "region" means
+/// the relay is wrong, "unpatched" means the local build is wrong, and the two
+/// used to look identical in the logs users attached to bug reports.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Failure {
+    Timeout,
+    Unpatched,
+    Region,
+    Quota,
+    Auth,
+    Http,
+}
+
+impl Failure {
+    fn class(self) -> &'static str {
+        match self {
+            Failure::Timeout => "timeout",
+            Failure::Unpatched => "unpatched",
+            Failure::Region => "region",
+            Failure::Quota => "quota",
+            Failure::Auth => "auth",
+            Failure::Http => "http",
+        }
+    }
+
+    fn message(self, code: i32) -> String {
+        match self {
+            Failure::Timeout => "agy did not answer within 90 seconds".to_owned(),
+            Failure::Unpatched => {
+                "the client eligibility check failed; the agy build is not patched".to_owned()
+            }
+            Failure::Region => {
+                "the server rejected the region; this relay cannot be used".to_owned()
+            }
+            Failure::Quota => {
+                "the account quota is exhausted; this is not a region failure".to_owned()
+            }
+            Failure::Auth => "agy is not signed in; run it once interactively".to_owned(),
+            Failure::Http => format!("agy exited with code {code}"),
+        }
+    }
+}
+
+fn classify(outcome: &Outcome) -> Option<Failure> {
     let text = format!("{}\n{}", outcome.stdout, outcome.stderr).to_ascii_lowercase();
     if outcome.timed_out {
-        return Some("agy did not answer within 90 seconds".to_owned());
+        return Some(Failure::Timeout);
     }
     if text.contains("not eligible") || text.contains("eligibility check failed") {
-        return Some(
-            "the client eligibility check failed; the agy build is not patched".to_owned(),
-        );
+        return Some(Failure::Unpatched);
     }
-    if text.contains("location is not supported") || text.contains("not available in your location")
+    // The region answer is a 400 with FAILED_PRECONDITION, so it has to be
+    // checked before the generic exit-code branch.
+    if text.contains("location is not supported")
+        || text.contains("not available in your location")
+        || text.contains("failed_precondition")
+        || text.contains("user location")
     {
-        return Some("the server rejected the region; the relay is not working".to_owned());
+        return Some(Failure::Region);
     }
     if text.contains("resource_exhausted") || text.contains("429") || text.contains("quota") {
-        return Some("the account quota is exhausted; this is not a region failure".to_owned());
+        return Some(Failure::Quota);
     }
-    if text.contains("not logged") || text.contains("unauthorized") || text.contains("401") {
-        return Some("agy is not signed in; run it once interactively".to_owned());
+    if text.contains("not logged")
+        || text.contains("unauthenticated")
+        || text.contains("unauthorized")
+        || text.contains("401")
+    {
+        return Some(Failure::Auth);
     }
     if outcome.code.unwrap_or(1) != 0 {
-        return Some(format!(
-            "agy exited with code {}",
-            outcome.code.unwrap_or(-1)
-        ));
+        return Some(Failure::Http);
     }
     None
 }
 
 fn escape(text: &str) -> String {
     text.replace('\\', "\\\\").replace('"', "\\\"")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn outcome(code: Option<i32>, text: &str, timed_out: bool) -> Outcome {
+        Outcome {
+            code,
+            stdout: text.to_owned(),
+            stderr: String::new(),
+            timed_out,
+        }
+    }
+
+    #[test]
+    fn a_region_answer_is_not_reported_as_a_quota_issue() {
+        // The real answer is `400 FAILED_PRECONDITION`, which also mentions the
+        // location; the class must be region so the relay is set aside.
+        let text = "{\"error\":{\"code\":400,\"message\":\"User location is not supported \
+                    for the API use.\",\"status\":\"FAILED_PRECONDITION\"}}";
+        assert_eq!(
+            classify(&outcome(Some(1), text, false)),
+            Some(Failure::Region)
+        );
+    }
+
+    #[test]
+    fn an_eligibility_answer_points_at_the_build() {
+        let text = "Your current account is not eligible for Antigravity";
+        assert_eq!(
+            classify(&outcome(Some(1), text, false)),
+            Some(Failure::Unpatched)
+        );
+    }
+
+    #[test]
+    fn a_429_is_a_quota_failure() {
+        let text = "RESOURCE_EXHAUSTED: quota exceeded";
+        assert_eq!(
+            classify(&outcome(Some(1), text, false)),
+            Some(Failure::Quota)
+        );
+    }
+
+    #[test]
+    fn a_silent_run_is_a_timeout() {
+        assert_eq!(classify(&outcome(None, "", true)), Some(Failure::Timeout));
+    }
+
+    #[test]
+    fn a_clean_run_has_no_failure() {
+        assert_eq!(classify(&outcome(Some(0), "gemini-3\tpro", false)), None);
+    }
+
+    #[test]
+    fn every_class_has_a_stable_name() {
+        let classes: Vec<&str> = [
+            Failure::Timeout,
+            Failure::Unpatched,
+            Failure::Region,
+            Failure::Quota,
+            Failure::Auth,
+            Failure::Http,
+        ]
+        .into_iter()
+        .map(Failure::class)
+        .collect();
+        assert_eq!(
+            classes,
+            vec!["timeout", "unpatched", "region", "quota", "auth", "http"]
+        );
+    }
 }

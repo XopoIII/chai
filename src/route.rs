@@ -63,12 +63,25 @@ pub(crate) fn candidates(
             healthy.push(probe);
         }
     }
+    remember(&healthy, &failed);
 
     Route {
         healthy,
         failed,
         smart,
     }
+}
+
+/// Keeps the counters that put a flaky relay after a reliable one.
+fn remember(healthy: &[RelayCheck], failed: &[RelayCheck]) {
+    let mut probes: Vec<(String, bool, u128)> = Vec::new();
+    for probe in healthy {
+        probes.push((probe.ip.clone(), true, probe.latency_ms));
+    }
+    for probe in failed {
+        probes.push((probe.ip.clone(), false, 0));
+    }
+    crate::relaystats::record_all(&probes);
 }
 
 /// Probes every address at the same time.

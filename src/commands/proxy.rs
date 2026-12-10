@@ -18,7 +18,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
 
     let relays = match &args.relay {
         Some(relay) => vec![relay.clone()],
-        None => crate::relaylist::merged(&config),
+        None => crate::relaylist::live(&config),
     };
     let host = config
         .hosts

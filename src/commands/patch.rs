@@ -67,7 +67,11 @@ fn status(style: &Style) -> ExitCode {
                     style.info("state", "patched · `chai patch restore --yes` reverts it");
                 }
                 Ok(patch::State::Unsupported) => {
-                    style.warn("state", "no verified byte signature for this version");
+                    style.warn(
+                        "state",
+                        "no verified byte signature for this version; \
+                         `chai update` may add one",
+                    );
                 }
                 Err(message) => style.warn("state", &message),
             }

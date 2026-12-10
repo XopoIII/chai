@@ -52,15 +52,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     signals::install();
     service::cleanup_old_binary();
     style.banner("relay service");
-
-    let relays = match &args.relay {
-        Some(relay) => vec![relay.clone()],
-        None => crate::relaylist::merged(&config),
-    };
-    // An explicit --relay is a deliberate choice; only the default path may
-    // fall back to a Smart DNS provider.
-    let allow_smart = args.relay.is_none();
-    let dns_port = args.port.unwrap_or(53);
+    let (relays, allow_smart, dns_port) = service_inputs(args, &config);
     let mut proxy: Option<Proxy> = None;
     let mut resolver: Option<DnsRelay> = None;
     let mut applied: BTreeSet<String> = BTreeSet::new();
@@ -104,6 +96,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
             &mut resolver,
             &mut applied,
             &mut watch,
+            proxy.as_ref(),
         );
         if planning.is_none() {
             planning = schedule_plan(
@@ -282,6 +275,17 @@ fn healthy_pins(config: &Config, relays: &[String], allow_smart: bool) -> Option
         pins.insert(name.to_ascii_lowercase(), ordered.clone());
     }
     Some((pins, ordered.join(", ")))
+}
+
+/// Relays, Smart DNS permission and the DNS port the service starts with.
+fn service_inputs(args: &Args, config: &Config) -> (Vec<String>, bool, u16) {
+    let relays = match &args.relay {
+        Some(relay) => vec![relay.clone()],
+        None => crate::relaylist::live(config),
+    };
+    // An explicit --relay is a deliberate choice; only the default path may
+    // fall back to a Smart DNS provider.
+    (relays, args.relay.is_none(), args.port.unwrap_or(53))
 }
 
 /// Drops sockets whose worker thread died so the loop recreates them.

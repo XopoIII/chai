@@ -34,6 +34,15 @@ pub(crate) fn merged(config: &Config) -> Vec<String> {
     all
 }
 
+/// The merged list without the addresses a region rejection set aside.
+///
+/// Every path that starts a new connection uses this one: a relay Google
+/// refused by region is not tried again until its entry expires, and a relay
+/// that failed in earlier runs goes after the ones that answered.
+pub(crate) fn live(config: &Config) -> Vec<String> {
+    crate::relaystats::rank(&crate::quarantine::live(&merged(config)))
+}
+
 /// Refreshes the list into a specific state directory; failures only warn.
 pub(crate) fn sync_to(style: &Style, config: &Config, dir: &Path) -> Option<(char, String)> {
     let source = config.relay_list.as_deref()?;
@@ -57,18 +66,108 @@ pub(crate) fn run(style: &Style, action: Option<&str>, args: &Args) -> ExitCode 
         "update" => update(style, &config, args.verbose),
         "scan" => scan(style, &config, args),
         "check" => check(style, &config, args),
+        "add" => edit(style, &config, args, true),
+        "remove" => edit(style, &config, args, false),
+        "clear" => clear(style),
         other => {
             style.err("relay", &format!("unknown action: {other}"));
-            style.hint("use list, update, scan or check");
+            style.hint("use list, update, scan, check, add, remove or clear");
             ExitCode::from(2)
         }
     }
 }
 
+/// Adds or removes one address and says what has to be restarted.
+fn edit(style: &Style, config: &Config, args: &Args, add: bool) -> ExitCode {
+    let Some(value) = args.relay_value.as_deref() else {
+        style.err("relay", "a public IPv4 address is required");
+        style.hint("chai relay add 45.91.138.24");
+        return ExitCode::from(2);
+    };
+    let Some(address) = parse_relay(value) else {
+        style.err("relay", &format!("{value} is not a public IPv4 address"));
+        return ExitCode::from(2);
+    };
+    let mut relays = merged(config);
+    if add {
+        if relays.iter().any(|known| known == &address) {
+            style.info("relay", &format!("{address} is already configured"));
+            return ExitCode::SUCCESS;
+        }
+        relays.push(address.clone());
+    } else {
+        let before = relays.len();
+        relays.retain(|known| known != &address);
+        if relays.len() == before {
+            style.warn("relay", &format!("{address} is not configured"));
+            return ExitCode::from(1);
+        }
+    }
+    let target = if crate::service::is_installed() {
+        crate::config::system_config_path()
+    } else {
+        crate::config::config_path()
+    };
+    match crate::config::set_relays(&target, &relays) {
+        Ok(()) => style.ok("relay", &format!("{address} · {}", target.display())),
+        Err(error) => {
+            style.warn(
+                "relay",
+                &format!("cannot write {}: {error}", target.display()),
+            );
+            let user = crate::config::config_path();
+            if target == user {
+                return ExitCode::from(1);
+            }
+            match crate::config::set_relays(&user, &relays) {
+                Ok(()) => {
+                    style.ok("relay", &format!("{address} · {}", user.display()));
+                    style.hint("run `chai install` to copy the config into the service");
+                }
+                Err(error) => {
+                    style.err("relay", &error.to_string());
+                    return ExitCode::from(1);
+                }
+            }
+        }
+    }
+    if crate::service::is_installed() {
+        style.hint("apply it now: `chai service restart`");
+    }
+    ExitCode::SUCCESS
+}
+
+fn clear(style: &Style) -> ExitCode {
+    let aside = crate::quarantine::aside();
+    crate::quarantine::clear();
+    if aside.is_empty() {
+        style.info("relay", "nothing was set aside");
+    } else {
+        style.ok(
+            "relay",
+            &format!("{} address(es) will be tried again", aside.len()),
+        );
+    }
+    ExitCode::SUCCESS
+}
+
 fn list(style: &Style, config: &Config) -> ExitCode {
     let relays = merged(config);
+    let aside = crate::quarantine::aside();
     for relay in &relays {
-        style.info("relay", relay);
+        let stats = crate::relaystats::describe(relay);
+        if let Some((_, seconds, reason)) = aside.iter().find(|(address, _, _)| address == relay) {
+            style.warn(
+                "relay",
+                &format!(
+                    "{relay} · set aside for {} min · {reason}",
+                    seconds.div_ceil(60).max(1)
+                ),
+            );
+            continue;
+        }
+        let text = stats.map_or_else(|| relay.clone(), |stats| format!("{relay} · {stats}"));
+        style.info("relay", &text);
     }
     if relays.len() < 2 {
         style.hint("add a second address with `relay =` or `relay_list =`");

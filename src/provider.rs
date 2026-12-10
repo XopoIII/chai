@@ -89,17 +89,61 @@ pub(crate) fn detect_agy() -> Result<Agy, String> {
 
     let metadata = std::fs::metadata(&path)
         .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
-    let size = metadata.len();
+    Ok(Agy {
+        version: version_of(&path),
+        size: metadata.len(),
+        path,
+    })
+}
+
+/// Every `agy` binary chai can find, the one in effect first.
+///
+/// Two installations are common after a manual update, a second package
+/// manager or a leftover `~/.local/bin` copy: the first one in `PATH` wins and
+/// the rest stay invisible until a check runs a different build. Listing them
+/// makes the choice explicit instead of silent.
+pub(crate) fn installed() -> Vec<Agy> {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Some(path) = std::env::var_os("PATH") {
+        for directory in std::env::split_paths(&path) {
+            candidates.push(directory.join("agy"));
+            #[cfg(windows)]
+            candidates.push(directory.join("agy.exe"));
+        }
+    }
+    candidates.extend(fallback_paths());
+
+    let mut seen = std::collections::BTreeSet::new();
+    let mut found = Vec::new();
+    for path in candidates {
+        if found.len() >= 8 {
+            break;
+        }
+        if !is_executable(&path) {
+            continue;
+        }
+        let key = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+        if !seen.insert(key) {
+            continue;
+        }
+        let size = std::fs::metadata(&path).map_or(0, |metadata| metadata.len());
+        found.push(Agy {
+            version: version_of(&path),
+            size,
+            path,
+        });
+    }
+    found
+}
+
+/// Asks one binary for `--version`; `unknown` when it does not answer.
+fn version_of(path: &Path) -> String {
     let mut version = "unknown".to_owned();
-    if let Ok(output) = Command::new(&path).arg("--version").output() {
+    if let Ok(output) = Command::new(path).arg("--version").output() {
         let reported = String::from_utf8_lossy(&output.stdout).trim().to_owned();
         if !reported.is_empty() {
             version = reported;
         }
     }
-    Ok(Agy {
-        path,
-        version,
-        size,
-    })
+    version
 }

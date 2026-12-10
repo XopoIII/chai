@@ -67,6 +67,9 @@ pub(crate) struct Proxy {
     running: Arc<AtomicBool>,
     alive: Arc<AtomicBool>,
     routes: Arc<RwLock<Pins>>,
+    /// Hosts the routing plan verified, kept apart from the API pins so a
+    /// periodic pin refresh never drops a browser surface.
+    plan_routes: Arc<RwLock<Pins>>,
     health: Arc<Health>,
 }
 
@@ -90,15 +93,17 @@ impl Proxy {
         let alive = Arc::new(AtomicBool::new(true));
         let connections = Arc::new(AtomicU64::new(0));
         let routes = Arc::new(RwLock::new(pins));
+        let plan_routes: Arc<RwLock<Pins>> = Arc::new(RwLock::new(Pins::new()));
         let health = Arc::new(Health::default());
 
         let stop = Arc::clone(&running);
         let accepted = Arc::clone(&connections);
         let shared = Arc::clone(&routes);
+        let planned = Arc::clone(&plan_routes);
         let living = Arc::clone(&alive);
         let seen = Arc::clone(&health);
         thread::spawn(move || {
-            serve(listener, stop, accepted, shared, seen);
+            serve(listener, stop, accepted, shared, planned, seen);
             living.store(false, Ordering::Relaxed);
         });
 
@@ -108,6 +113,7 @@ impl Proxy {
             running,
             alive,
             routes,
+            plan_routes,
             health,
         })
     }
@@ -120,6 +126,17 @@ impl Proxy {
     /// Replaces the routing table without dropping the listening socket.
     pub(crate) fn set_pins(&self, pins: Pins) {
         if let Ok(mut table) = self.routes.write() {
+            *table = pins;
+        }
+    }
+
+    /// Replaces the browser hosts the routing plan verified.
+    ///
+    /// These are kept apart from the API pins: the service refreshes the API
+    /// table on its own schedule, and a browser surface that works through a
+    /// relay must not disappear because of it.
+    pub(crate) fn set_plan_pins(&self, pins: Pins) {
+        if let Ok(mut table) = self.plan_routes.write() {
             *table = pins;
         }
     }
@@ -140,6 +157,24 @@ impl Proxy {
         format!("http://127.0.0.1:{}", self.port)
     }
 
+    /// The first address of every pinned host, in the order the proxy tries it.
+    ///
+    /// Used by the live check: when the API rejects the region, the address
+    /// that actually carried the request is the first one in its list.
+    pub(crate) fn primary(&self) -> Vec<String> {
+        let Ok(routes) = self.routes.read() else {
+            return Vec::new();
+        };
+        let mut seen = std::collections::BTreeSet::new();
+        let mut primary = Vec::new();
+        for address in routes.values().filter_map(|list| list.first()) {
+            if seen.insert(address.clone()) {
+                primary.push(address.clone());
+            }
+        }
+        primary
+    }
+
     /// Asks the accept loop to stop.
     pub(crate) fn stop(&self) {
         self.running.store(false, Ordering::Relaxed);
@@ -151,6 +186,7 @@ fn serve(
     stop: Arc<AtomicBool>,
     accepted: Arc<AtomicU64>,
     routes: Arc<RwLock<Pins>>,
+    plan_routes: Arc<RwLock<Pins>>,
     health: Arc<Health>,
 ) {
     let mut failures = 0;
@@ -164,7 +200,7 @@ fn serve(
                 // On macOS an accepted socket inherits non-blocking mode from the
                 // listener; a blocking socket is needed for symmetric copying.
                 let _ = stream.set_nonblocking(false);
-                spawn_connection(stream, &routes, &accepted, &health);
+                spawn_connection(stream, &routes, &plan_routes, &accepted, &health);
             }
             Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
                 thread::sleep(Duration::from_millis(20));
@@ -187,20 +223,33 @@ fn serve(
 fn spawn_connection(
     stream: TcpStream,
     routes: &Arc<RwLock<Pins>>,
+    plan_routes: &Arc<RwLock<Pins>>,
     accepted: &Arc<AtomicU64>,
     health: &Arc<Health>,
 ) {
     let routes = Arc::clone(routes);
+    let plan_routes = Arc::clone(plan_routes);
     let accepted = Arc::clone(accepted);
     let health = Arc::clone(health);
     thread::spawn(move || {
         accepted.fetch_add(1, Ordering::Relaxed);
-        let snapshot = routes
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone();
+        let snapshot = snapshot(&routes, &plan_routes);
         let _ = tunnel::handle(stream, &snapshot, &health);
     });
+}
+
+/// The routes one connection sees: API pins first, verified browser hosts on top.
+fn snapshot(routes: &Arc<RwLock<Pins>>, plan_routes: &Arc<RwLock<Pins>>) -> Pins {
+    let mut merged = routes
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    if let Ok(planned) = plan_routes.read() {
+        for (host, addresses) in planned.iter() {
+            merged.insert(host.clone(), addresses.clone());
+        }
+    }
+    merged
 }
 
 fn bind_address() -> IpAddr {
@@ -259,6 +308,30 @@ mod tests {
         let table = proxy.routes.read().unwrap();
         assert_eq!(table.get("example.com").map(Vec::len), Some(1));
         drop(table);
+        proxy.stop();
+    }
+
+    #[test]
+    fn plan_pins_do_not_wipe_the_api_table() {
+        let proxy = Proxy::start(Pins::new()).unwrap();
+        let mut api = Pins::new();
+        api.insert("api.example".to_owned(), vec!["1.1.1.1".to_owned()]);
+        proxy.set_pins(api);
+        let mut planned = Pins::new();
+        planned.insert("gemini.google.com".to_owned(), vec!["2.2.2.2".to_owned()]);
+        proxy.set_plan_pins(planned);
+        let merged = snapshot(&proxy.routes, &proxy.plan_routes);
+        assert_eq!(merged.get("api.example").map(Vec::len), Some(1));
+        assert_eq!(merged.get("gemini.google.com").map(Vec::len), Some(1));
+        // The periodic API refresh must keep the browser host.
+        let mut api = Pins::new();
+        api.insert("api.example".to_owned(), vec!["3.3.3.3".to_owned()]);
+        proxy.set_pins(api);
+        let merged = snapshot(&proxy.routes, &proxy.plan_routes);
+        assert_eq!(
+            merged.get("gemini.google.com"),
+            Some(&vec!["2.2.2.2".to_owned()])
+        );
         proxy.stop();
     }
 

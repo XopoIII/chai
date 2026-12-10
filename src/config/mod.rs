@@ -1,6 +1,5 @@
 //! Configuration loading and defaults.
 
-use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -307,42 +306,9 @@ pub(crate) fn system_config_path() -> PathBuf {
     system_config_dir().join("config.conf")
 }
 
-/// Turns the daily self-update on or off in a configuration file.
-pub(crate) fn set_auto_update(path: &std::path::Path, enabled: bool) -> std::io::Result<()> {
-    let text = std::fs::read_to_string(path).unwrap_or_else(|_| TEMPLATE.to_owned());
-    let value = if enabled { "yes" } else { "no" };
-    let mut out = String::new();
-    let mut replaced = false;
-    for line in text.lines() {
-        let key = line
-            .split_once('=')
-            .map(|(key, _)| key.trim().to_ascii_lowercase());
-        if matches!(key.as_deref(), Some("auto_update" | "self_update")) {
-            let _ = writeln!(out, "auto_update = {value}");
-            replaced = true;
-        } else {
-            out.push_str(line);
-            out.push('\n');
-        }
-    }
-    if !replaced {
-        let _ = writeln!(out, "auto_update = {value}");
-    }
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let temporary = path.with_extension("conf.tmp");
-    std::fs::write(&temporary, out)?;
-    std::fs::rename(&temporary, path)
-}
+mod write;
 
-/// Writes the default configuration to an arbitrary path.
-pub(crate) fn write_template(path: &std::path::Path) -> std::io::Result<()> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    std::fs::write(path, TEMPLATE)
-}
+pub(crate) use write::{set_auto_update, set_relays, write_template};
 
 const TEMPLATE: &str = "# chai configuration\n\
 #\n\
@@ -376,6 +342,29 @@ smart_dns = yes\n\
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn temporary() -> PathBuf {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |duration| duration.subsec_nanos());
+        std::env::temp_dir().join(format!("chai-config-{}-{nanos}.conf", std::process::id()))
+    }
+
+    #[test]
+    fn a_relay_line_is_replaced_and_removed() {
+        let path = temporary();
+        std::fs::write(&path, "relay = 1.1.1.1\nhosts = a.example\n").unwrap();
+        set_relays(&path, &["2.2.2.2".to_owned(), "3.3.3.3".to_owned()]).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("relay = 2.2.2.2, 3.3.3.3"));
+        assert!(text.contains("hosts = a.example"));
+        assert!(!text.contains("1.1.1.1"));
+        set_relays(&path, &[]).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(!text.contains("relay ="));
+        assert!(text.contains("hosts = a.example"));
+        let _ = std::fs::remove_file(&path);
+    }
 
     #[test]
     fn parses_relays_hosts_and_timeout() {

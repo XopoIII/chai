@@ -47,6 +47,9 @@ const RETRY_AFTER: u64 = 900;
 
 mod cache;
 mod google;
+mod report;
+
+pub(crate) use report::{doctor_check, provider_summary};
 
 use google::{google_ok, google_range};
 
@@ -173,7 +176,7 @@ fn now() -> u64 {
 }
 
 /// Provider addresses: the config list when set, the built-in list otherwise.
-fn providers(config: &Config) -> Vec<String> {
+pub(super) fn providers(config: &Config) -> Vec<String> {
     if config.smart_dns_providers.is_empty() {
         PROVIDERS
             .iter()
@@ -271,7 +274,7 @@ fn record_scan(
 }
 
 /// Finds verified relays for one domain.
-fn resolve_domain(
+pub(super) fn resolve_domain(
     domain: &str,
     providers: &[String],
     checked: &Mutex<BTreeMap<Ipv4Addr, bool>>,
@@ -337,43 +340,6 @@ fn usable(address: Ipv4Addr) -> bool {
         && !address.is_multicast()
         && !address.is_unspecified()
         && !address.is_broadcast()
-}
-
-/// `chai doctor` row: how many provider relays answer right now.
-pub(crate) fn doctor_check(config: &Config, timeout: u64) -> Option<crate::checks::Check> {
-    if !config.smart_dns {
-        return Some(crate::checks::Check {
-            name: "smart dns".to_owned(),
-            ok: true,
-            detail: "off".to_owned(),
-        });
-    }
-    let providers = providers(config);
-    let checked = Mutex::new(BTreeMap::new());
-    match resolve_domain(
-        "gemini.google.com",
-        &providers,
-        &checked,
-        timeout.min(5),
-        true,
-    ) {
-        Some(relays) => Some(crate::checks::Check {
-            name: "smart dns".to_owned(),
-            ok: true,
-            detail: format!(
-                "gemini.google.com via {} relay{}",
-                relays
-                    .first()
-                    .map_or("a provider", |(_, provider)| provider),
-                if relays.len() == 1 { "" } else { "s" }
-            ),
-        }),
-        None => Some(crate::checks::Check {
-            name: "smart dns".to_owned(),
-            ok: true,
-            detail: "no provider relay answered; the relay path is used".to_owned(),
-        }),
-    }
 }
 
 #[cfg(test)]

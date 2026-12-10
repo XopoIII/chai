@@ -15,6 +15,25 @@ pub(crate) fn run(style: &Style, args: &crate::cli::Args) -> ExitCode {
     if !args.json {
         style.banner("environment check");
     }
+    let checks = collect(style, &config);
+    checks::render(style, args.json, &checks);
+    if args.fix && !args.json {
+        repair(style, &config);
+    }
+    let failed = checks.iter().any(|check| !check.ok);
+    if !args.json && !failed {
+        println!();
+        style.hint("everything is ready: run `chai` with no arguments");
+    }
+    if failed {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
+/// Builds every doctor row; the process and the network are touched here.
+fn collect(style: &Style, config: &Config) -> Vec<Check> {
     let mut checks = Vec::new();
 
     checks.push(match provider::detect_agy() {
@@ -34,6 +53,27 @@ pub(crate) fn run(style: &Style, args: &crate::cli::Args) -> ExitCode {
             detail: error,
         },
     });
+    // A second installation is not an error, but it is the reason a patch or a
+    // version check can look at a build the user is not running.
+    let installs = provider::installed();
+    if installs.len() > 1 {
+        let others: Vec<String> = installs
+            .iter()
+            .skip(1)
+            .take(3)
+            .map(|agy| format!("v{} at {}", agy.version, agy.path.display()))
+            .collect();
+        checks.push(Check {
+            name: "agy installs".to_owned(),
+            ok: true,
+            detail: format!(
+                "{} found · using {} · also {}",
+                installs.len(),
+                installs[0].path.display(),
+                others.join("; ")
+            ),
+        });
+    }
 
     let has_curl = provider::has_cmd("curl");
     checks.push(Check {
@@ -70,7 +110,7 @@ pub(crate) fn run(style: &Style, args: &crate::cli::Args) -> ExitCode {
         .unwrap_or_else(|| "daily-cloudcode-pa.googleapis.com".to_owned());
 
     if has_curl {
-        checks.extend(relay_checks(style, &config, &host));
+        checks.extend(relay_checks(style, config, &host));
     }
 
     checks.push(Check {
@@ -83,30 +123,105 @@ pub(crate) fn run(style: &Style, args: &crate::cli::Args) -> ExitCode {
         },
     });
 
-    if let Some(check) = local_dns_check(&config) {
+    if let Some(check) = local_dns_check(config) {
         checks.push(check);
     }
 
-    if has_curl && let Some(check) = crate::google::doctor_check(&config) {
+    if has_curl && let Some(check) = crate::google::doctor_check(config) {
         checks.push(check);
     }
 
-    if has_curl && let Some(check) = crate::smartdns::doctor_check(&config, config.timeout) {
+    if has_curl && let Some(check) = crate::smartdns::doctor_check(config, config.timeout) {
         checks.push(check);
     }
 
-    checks.extend(environment_checks(&config));
+    checks.extend(environment_checks(config));
 
-    checks::render(style, args.json, &checks);
-    let failed = checks.iter().any(|check| !check.ok);
-    if !args.json && !failed {
-        println!();
-        style.hint("everything is ready: run `chai` with no arguments");
+    checks
+}
+
+/// Repairs the states a user cannot fix by editing a file.
+///
+/// Only actions that restore what chai itself installed: restart a stopped
+/// service, rebuild the WSL block, and clear the set-aside relay list. Anything
+/// that touches other tools or deletes user data stays a hint.
+fn repair(style: &Style, config: &Config) {
+    println!();
+    style.section("REPAIRING");
+    let mut fixed = false;
+
+    let status = crate::service::status();
+    let dns_dead = crate::web::applied_count() > 0 && {
+        let host = config
+            .hosts
+            .first()
+            .cloned()
+            .unwrap_or_else(|| "daily-cloudcode-pa.googleapis.com".to_owned());
+        crate::dns::query(53, &host).is_none_or(|addresses| addresses.is_empty())
+    };
+    if status.installed && (!status.active || dns_dead) {
+        match crate::service::restart_job() {
+            Ok(()) => {
+                style.ok("service", "restarted");
+                fixed = true;
+            }
+            Err(error) => style.warn(
+                "service",
+                &format!("{error}; run `chai service restart` with administrator rights"),
+            ),
+        }
     }
-    if failed {
-        ExitCode::from(1)
-    } else {
-        ExitCode::SUCCESS
+
+    #[cfg(windows)]
+    if crate::wsl::available() {
+        let stale = crate::wsl::stale_blocks();
+        if !stale.is_empty() {
+            match crate::wsl::install(style) {
+                Ok(()) => {
+                    style.ok("wsl", "proxy block rewritten");
+                    fixed = true;
+                }
+                Err(error) => style.warn("wsl", &error),
+            }
+        }
+    }
+
+    if !crate::quarantine::aside().is_empty() {
+        crate::quarantine::clear();
+        style.ok("relay", "set-aside addresses will be tried again");
+        fixed = true;
+    }
+
+    // A config with no relay and no Smart DNS has no working path at all; that
+    // is the one state where the last good configuration is strictly better.
+    if config.relays.is_empty() && !config.smart_dns {
+        match crate::snapshot::restore() {
+            Ok(path) => {
+                style.ok(
+                    "config",
+                    &format!("restored the last working config to {}", path.display()),
+                );
+                style.hint(
+                    "the service reads its own copy; run `chai install` or copy the file there",
+                );
+                fixed = true;
+            }
+            Err(error) => style.warn("config", &error),
+        }
+    }
+
+    let pinned = crate::foreign::pins(config).map_or(0, |pins| pins.names.len());
+    let rules = crate::foreign::dns_check(config).is_some();
+    if pinned > 0 || rules {
+        crate::foreign::cleanup(style, pinned > 0, rules);
+        fixed = true;
+    }
+
+    if !fixed {
+        style.info("repair", "nothing to repair");
+    }
+    if journal::is_dirty() {
+        style.hint("an unfinished change is journaled; run `chai revert` to undo it");
     }
 }
 

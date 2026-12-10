@@ -5,8 +5,11 @@
 # The rule is enforced rather than agreed because a stray non-English word is invisible to
 # a reviewer who does not read that language, and it is permanent once it lands.
 #
-# The one exception is a translated top-level README named `README.<lang>.md`
-# (`README.ru.md` today); it mirrors README.md and is skipped here.
+# Two exceptions, both mirrors rather than originals:
+#   * a translated top-level README named `README.<lang>.md` (`README.ru.md` today);
+#   * translated documentation under `docs/<lang>/` (`docs/ru/` today).
+# In both cases the English file is canonical: a translation that drifts from it is a bug,
+# and `scripts/check-docs.sh` keeps the pairs complete.
 #
 # WHAT IT LOOKS FOR: a LETTER outside ASCII - Cyrillic, Greek, CJK, a Latin letter carrying
 # a diacritic. Not "any byte above 127": box-drawing characters and arrows are symbols and
@@ -34,6 +37,8 @@ for file in "$@"; do
         *.lock | */package-lock.json | *.png | *.ico) continue ;;
         # Translated top-level READMEs mirror README.md.
         README.*.md) continue ;;
+        # Translated documentation mirrors docs/<name>.md.
+        docs/*/*.md) continue ;;
     esac
 
     hits=$(perl -CSD -ne 'if (/(?=\P{ASCII})\p{L}/) { print "  $ARGV:$.: $_" }' -- "$file" 2>/dev/null || true)

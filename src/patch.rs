@@ -291,8 +291,10 @@ pub(crate) fn apply() -> Result<Applied, String> {
     }
     let Some(gate) = gate else {
         return Err(format!(
-            "no verified byte signature for agy v{}. Close any update, then run \
-             `chai patch backup` and report the version.",
+            "no verified byte signature for agy v{}: the eligibility gate stays \
+             in place, so the CLI keeps refusing. Run `chai update` — a new \
+             signature ships with a release — or `chai patch backup` and report \
+             the version.",
             status.version
         ));
     };

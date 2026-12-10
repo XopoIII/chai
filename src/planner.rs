@@ -80,6 +80,10 @@ pub(crate) fn plan_slot(resolver: Option<&DnsRelay>, ticks: u32) -> bool {
 }
 
 /// Collects a finished plan, or abandons one that can no longer be trusted.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the service hands its live state to one call"
+)]
 pub(crate) fn settle_plan(
     style: &Style,
     config: &Config,
@@ -88,10 +92,11 @@ pub(crate) fn settle_plan(
     resolver: &mut Option<DnsRelay>,
     applied: &mut BTreeSet<String>,
     watch: &mut crate::watch::Watch,
+    proxy: Option<&crate::proxy::Proxy>,
 ) -> Option<Planning> {
     let job = job?;
     if let Some(fresh) = job.poll() {
-        apply_plan(style, port, fresh, resolver, applied, watch);
+        apply_plan(style, port, fresh, resolver, applied, watch, proxy);
         return None;
     }
     if job.expired() {
@@ -148,6 +153,10 @@ fn now_seconds() -> u64 {
 }
 
 /// Applies a fresh plan without ever dropping rules that still work.
+#[expect(
+    clippy::too_many_lines,
+    reason = "two symmetric branches: an existing resolver and a new one"
+)]
 fn apply_plan(
     style: &Style,
     port: u16,
@@ -155,6 +164,7 @@ fn apply_plan(
     resolver: &mut Option<DnsRelay>,
     applied: &mut BTreeSet<String>,
     watch: &mut crate::watch::Watch,
+    proxy: Option<&crate::proxy::Proxy>,
 ) {
     if fresh.rules.is_empty() {
         mark_hold();
@@ -179,6 +189,12 @@ fn apply_plan(
         throttled,
         ..
     } = fresh;
+    // A browser surface the plan verified is also reachable through the proxy,
+    // so a CLI that honours `HTTPS_PROXY` is not left with the direct path for
+    // domains the browser only gets through DNS.
+    if let Some(active) = proxy {
+        active.set_plan_pins(plan_pins(&rules));
+    }
     let watched = crate::watch::targets(&rules);
     if let Some(active) = resolver {
         active.set_rules(rules);
@@ -282,9 +298,39 @@ fn open_resolver(port: u16, rules: BTreeMap<String, Vec<Ipv4Addr>>) -> Result<Dn
         .map_err(|error| format!("cannot bind 127.0.0.1:{port}: {error}"))
 }
 
+/// Turns verified DNS rules into proxy pins for the same hosts.
+fn plan_pins(rules: &BTreeMap<String, Vec<Ipv4Addr>>) -> crate::proxy::Pins {
+    rules
+        .iter()
+        .filter(|(_, addresses)| !addresses.is_empty())
+        .map(|(host, addresses)| {
+            (
+                host.clone(),
+                addresses.iter().map(ToString::to_string).collect(),
+            )
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn verified_browser_rules_become_proxy_pins() {
+        let mut rules = BTreeMap::new();
+        rules.insert(
+            "gemini.google.com".to_owned(),
+            vec![Ipv4Addr::new(2, 2, 2, 2)],
+        );
+        rules.insert("empty.example".to_owned(), Vec::new());
+        let pins = plan_pins(&rules);
+        assert_eq!(
+            pins.get("gemini.google.com"),
+            Some(&vec!["2.2.2.2".to_owned()])
+        );
+        assert!(!pins.contains_key("empty.example"));
+    }
 
     #[test]
     fn a_missing_relay_is_retried_every_thirty_seconds() {

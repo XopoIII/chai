@@ -109,6 +109,18 @@ fn now_rows(config: &Config, state: service::Status, newest: Option<&str>) -> Ve
     } else {
         ('i', "browser", "no rules yet".to_owned())
     });
+    rows.push(match crate::modelstamp::last() {
+        Some((seconds, models)) => (
+            'o',
+            "model",
+            format!("answered {} ago · {models} models", age(seconds)),
+        ),
+        None => (
+            'i',
+            "model",
+            "no successful request yet; run `chai check`".to_owned(),
+        ),
+    });
     if state.installed
         && let Some(seconds) = crate::planner::held_for(&crate::config::system_data_dir())
     {
@@ -149,20 +161,29 @@ fn age(seconds: u64) -> String {
 fn tool_rows(config: &Config, verbose: bool) -> Vec<Row> {
     let mut rows = Vec::new();
     match provider::detect_agy() {
-        Ok(agy) => rows.push((
-            'o',
-            "agy",
-            if verbose {
-                format!(
-                    "v{} · {:.0} MB · {}",
-                    agy.version,
-                    agy.size as f64 / 1_000_000.0,
-                    agy.path.display()
-                )
-            } else {
-                format!("v{} · {:.0} MB", agy.version, agy.size as f64 / 1_000_000.0)
-            },
-        )),
+        Ok(agy) => {
+            let installs = provider::installed().len();
+            rows.push((
+                'o',
+                "agy",
+                if verbose {
+                    format!(
+                        "v{} · {:.0} MB · {}",
+                        agy.version,
+                        agy.size as f64 / 1_000_000.0,
+                        agy.path.display()
+                    )
+                } else if installs > 1 {
+                    format!(
+                        "v{} · {:.0} MB · {installs} installs",
+                        agy.version,
+                        agy.size as f64 / 1_000_000.0
+                    )
+                } else {
+                    format!("v{} · {:.0} MB", agy.version, agy.size as f64 / 1_000_000.0)
+                },
+            ));
+        }
         Err(error) => rows.push(('!', "agy", error)),
     }
     rows.push(relay_row(config));
@@ -240,6 +261,23 @@ fn next_action(state: service::Status) -> Option<&'static str> {
 /// Explains how many relays the service can use and how to add a fallback.
 fn relay_row(config: &Config) -> (char, &'static str, String) {
     let relays = crate::relaylist::merged(config);
+    let aside = crate::quarantine::aside();
+    let live = relays
+        .iter()
+        .filter(|relay| !aside.iter().any(|(set_aside, _, _)| set_aside == *relay))
+        .count();
+    if live < relays.len() {
+        return (
+            '!',
+            "relay",
+            format!(
+                "{live} of {} relays usable · {} set aside after a region rejection; \
+                 `chai relay clear` retries them",
+                relays.len(),
+                relays.len() - live
+            ),
+        );
+    }
     let detail = if relays.is_empty() {
         "smart dns discovers a relay; add `relay =` to pin your own".to_owned()
     } else if relays.len() > 1 {

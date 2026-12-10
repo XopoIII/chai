@@ -21,15 +21,18 @@ mod google;
 mod journal;
 mod legacy;
 mod matrix;
+mod modelstamp;
 mod patch;
 mod plan;
 mod planner;
 mod prompt;
 mod provider;
 mod proxy;
+mod quarantine;
 #[cfg(windows)]
 mod registry;
 mod relaylist;
+mod relaystats;
 mod replace;
 mod resolver;
 mod route;
@@ -39,6 +42,7 @@ mod sha256;
 mod shellenv;
 mod signals;
 mod smartdns;
+mod snapshot;
 mod tunnel;
 mod ui;
 mod watch;
@@ -70,7 +74,7 @@ fn main() -> ExitCode {
             commands::status::show(&style, args.verbose);
             ExitCode::SUCCESS
         }
-        cli::Command::Support => commands::support::run(&style),
+        cli::Command::Support => commands::support::run(&style, &args),
         cli::Command::Wsl => commands::wsl::run(&style, args.service_action.as_deref()),
         cli::Command::Install => commands::install::install(&style, &args),
         cli::Command::Uninstall => commands::install::uninstall(&style, &args),

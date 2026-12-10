@@ -38,6 +38,8 @@ pub(crate) struct Args {
     pub(crate) patch_action: Option<String>,
     pub(crate) service_action: Option<String>,
     pub(crate) relay_action: Option<String>,
+    /// `chai relay add|remove <ip>`: the address the action applies to.
+    pub(crate) relay_value: Option<String>,
     pub(crate) yes: bool,
     pub(crate) dry_run: bool,
     pub(crate) force: bool,
@@ -49,6 +51,10 @@ pub(crate) struct Args {
     pub(crate) google: bool,
     pub(crate) verbose: bool,
     pub(crate) check: bool,
+    /// `chai doctor --fix`: repair the service and the WSL block.
+    pub(crate) fix: bool,
+    /// `chai support --report`: write the machine-readable report instead.
+    pub(crate) report: bool,
     pub(crate) system: bool,
     pub(crate) no_patch: bool,
     pub(crate) auto_update: Option<bool>,
@@ -61,6 +67,10 @@ pub(crate) struct Args {
 }
 
 /// Parses `std::env::args`, treating unknown arguments as `agy` arguments.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one match arm per switch; splitting hides the grammar"
+)]
 pub(crate) fn parse_args() -> Result<Args, String> {
     let mut args = Args::default();
     let raw: Vec<String> = std::env::args().skip(1).collect();
@@ -99,6 +109,13 @@ pub(crate) fn parse_args() -> Result<Args, String> {
             "relay" => {
                 args.command = Command::Relay;
                 args.relay_action = take_action(&raw, &mut index);
+                if matches!(args.relay_action.as_deref(), Some("add" | "remove"))
+                    && let Some(value) = raw.get(index + 1)
+                    && !value.starts_with('-')
+                {
+                    args.relay_value = Some(value.clone());
+                    index += 1;
+                }
             }
             "service" => {
                 args.command = Command::Service;
@@ -107,6 +124,8 @@ pub(crate) fn parse_args() -> Result<Args, String> {
             "web" => args.command = Command::Web,
             "--dry-run" => args.dry_run = true,
             "--force" => args.force = true,
+            "--fix" => args.fix = true,
+            "--report" => args.report = true,
             "--port" => {
                 index += 1;
                 match raw.get(index).and_then(|value| value.parse::<u16>().ok()) {
@@ -188,17 +207,18 @@ Usage:
   chai uninstall           remove the service, resolver rules and shell block
   chai service [action]    status (default), start, stop, restart
   chai status              show what works right now
-  chai support             save chai-support.txt for a bug report
+  chai support [--report]  save chai-support.txt, or a machine-readable report
   chai wsl [install|remove] Windows: write the proxy block into WSL2 distros
   chai update [--check]    check GitHub and install the latest release
   chai doctor [--json]     check the environment without changing anything
+  chai doctor --fix        repair the service and the WSL proxy block
   chai check [--json]      run agy models through the proxy and verify it works
   chai check --matrix      probe every browser domain on every relay and protocol
   chai check --google      check whether Google sends a relay to the captcha page
   chai web [--dry-run]     browser rules for one session; Ctrl-C restores them
   chai revert              restore files recorded in the journal
   chai patch [action]      inspect, back up or restore the agy binary
-  chai relay [action]      list, update, scan or check relay addresses
+  chai relay [action]      list, update, scan, check, add, remove or clear
                            scan asks Smart DNS providers and verifies the result;
                            check <ip>... tests addresses found anywhere
   chai relay scan --write relays.txt   save a verified list for `relay_list`

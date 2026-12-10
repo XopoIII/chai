@@ -32,7 +32,7 @@ pub(crate) fn start_proxy(
 
     let relays = match &args.relay {
         Some(relay) => vec![relay.clone()],
-        None => crate::relaylist::merged(config),
+        None => crate::relaylist::live(config),
     };
     let host = config
         .hosts
@@ -61,6 +61,12 @@ pub(crate) fn start_proxy(
     if ordered.is_empty() {
         if !quiet {
             style.err("relay", "no relay passed the check");
+            if crate::relaylist::merged(config).len() > relays.len() {
+                style.hint(
+                    "every relay is set aside after a region rejection; \
+                     run `chai relay list`, then `chai relay clear`",
+                );
+            }
             style.hint("pass a working address: chai --relay <ip>");
         }
         return Err(ExitCode::from(1));

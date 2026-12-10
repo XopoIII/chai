@@ -36,7 +36,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
 
     let relays = match &args.relay {
         Some(relay) => vec![relay.clone()],
-        None => crate::relaylist::merged(&config),
+        None => crate::relaylist::live(&config),
     };
 
     if !args.dry_run && crate::service::is_active() && web::applied_count() > 0 {
