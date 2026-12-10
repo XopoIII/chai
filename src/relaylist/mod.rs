@@ -68,7 +68,7 @@ pub(crate) fn run(style: &Style, action: Option<&str>, args: &Args) -> ExitCode 
         "check" => check(style, &config, args),
         "add" => edit(style, &config, args, true),
         "remove" => edit(style, &config, args, false),
-        "clear" => clear(style),
+        "clear" => clear(style, args),
         other => {
             style.err("relay", &format!("unknown action: {other}"));
             style.hint("use list, update, scan, check, add, remove or clear");
@@ -137,7 +137,16 @@ fn edit(style: &Style, config: &Config, args: &Args, add: bool) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn clear(style: &Style) -> ExitCode {
+fn clear(style: &Style, args: &Args) -> ExitCode {
+    if let Some(value) = args.relay_value.as_deref() {
+        let Some(address) = parse_relay(value) else {
+            style.err("relay", &format!("{value} is not a public IPv4 address"));
+            return ExitCode::from(2);
+        };
+        crate::quarantine::clear_relay(&address);
+        style.ok("relay", &format!("{address} will be tried again"));
+        return ExitCode::SUCCESS;
+    }
     let aside = crate::quarantine::aside();
     crate::quarantine::clear();
     if aside.is_empty() {

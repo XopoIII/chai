@@ -111,8 +111,10 @@ pub(crate) fn parse_args() -> Result<Args, String> {
             "relay" => {
                 args.command = Command::Relay;
                 args.relay_action = take_action(&raw, &mut index);
-                if matches!(args.relay_action.as_deref(), Some("add" | "remove"))
-                    && let Some(value) = raw.get(index + 1)
+                if matches!(
+                    args.relay_action.as_deref(),
+                    Some("add" | "remove" | "clear")
+                ) && let Some(value) = raw.get(index + 1)
                     && !value.starts_with('-')
                 {
                     args.relay_value = Some(value.clone());

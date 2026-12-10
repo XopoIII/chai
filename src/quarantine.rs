@@ -99,6 +99,15 @@ pub(crate) fn clear() {
     save(&path(), &BTreeMap::new());
 }
 
+/// Forgets one address, leaving the rest set aside.
+pub(crate) fn clear_relay(relay: &str) {
+    let path = path();
+    let mut entries = load(&path);
+    if entries.remove(relay).is_some() {
+        save(&path, &entries);
+    }
+}
+
 /// Loads the state file; a missing or broken file is empty state.
 fn load(path: &Path) -> BTreeMap<String, Entry> {
     let Ok(text) = std::fs::read_to_string(path) else {

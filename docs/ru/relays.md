@@ -165,9 +165,10 @@ DNS-адреса. `chai relay scan` помечает адреса из свое�
 [!] relay  147.45.157.50 · set aside for 27 min · the API rejected the relay's region
 ```
 
-Отметка истекает сама; `chai relay clear` снимает её досрочно, а
-`chai doctor --fix` делает то же в рамках ремонта. Карантин — это состояние, а
-не бан: он лежит рядом с кэшем Smart DNS, и `chai uninstall` удаляет его.
+Отметка истекает сама; `chai relay clear` снимает её со всех адресов,
+`chai relay clear <ip>` — с одного, а `chai doctor --fix` очищает список в рамках
+ремонта. Карантин — это состояние, а не бан: он лежит рядом с кэшем Smart DNS, и
+`chai uninstall` удаляет его.
 
 ## Счётчики релеев
 

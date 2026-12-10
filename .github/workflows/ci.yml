@@ -44,6 +44,8 @@ jobs:
         run: sh scripts/check-english.sh
       - name: Documentation pairs
         run: sh scripts/check-docs.sh
+      - name: Documentation links
+        run: sh scripts/check-links.sh
       - uses: taiki-e/install-action@taplo
       - name: TOML formatting
         run: taplo fmt --check

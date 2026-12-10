@@ -71,12 +71,12 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
         let failure = classify(&attempt.outcome);
         if failure == Some(Failure::Region) && !attempt.primary.is_empty() {
             crate::quarantine::block_all(&attempt.primary, "the API rejected the relay's region");
-            if tries < 2 && !crate::relaylist::live(&config).is_empty() {
-                if !args.json {
-                    style.warn("relay", "the region was rejected; trying the next address");
-                }
-                continue;
+        }
+        if should_retry(failure, tries, crate::relaylist::live(&config).len()) {
+            if !args.json {
+                style.warn("relay", "the region was rejected; trying the next address");
             }
+            continue;
         }
         if failure.is_none() && attempt.models > 0 {
             crate::modelstamp::record(attempt.models);
@@ -140,6 +140,12 @@ fn live(style: &Style, args: &Args, config: &Config, agy: &Path) -> Result<Attem
         outcome,
         primary,
     })
+}
+
+/// Only a region rejection is worth a second attempt, and only when another
+/// address is left: quota and auth would fail the same way everywhere.
+fn should_retry(failure: Option<Failure>, tries: usize, live: usize) -> bool {
+    failure == Some(Failure::Region) && tries < 2 && live > 0
 }
 
 /// Prints the result once, in the shape the caller asked for.
@@ -361,6 +367,15 @@ mod tests {
     #[test]
     fn a_silent_run_is_a_timeout() {
         assert_eq!(classify(&outcome(None, "", true)), Some(Failure::Timeout));
+    }
+
+    #[test]
+    fn only_a_region_rejection_is_retried_and_only_once() {
+        assert!(should_retry(Some(Failure::Region), 1, 2));
+        assert!(!should_retry(Some(Failure::Region), 2, 2));
+        assert!(!should_retry(Some(Failure::Region), 1, 0));
+        assert!(!should_retry(Some(Failure::Quota), 1, 2));
+        assert!(!should_retry(None, 1, 2));
     }
 
     #[test]

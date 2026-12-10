@@ -111,7 +111,7 @@ cargo build --release --locked
 | `chai update [--check]` | install or check the latest release (sha256 verified) |
 | `chai web [--dry-run] [--persist]` | browser rules for one session; Ctrl-C restores them, `--persist` keeps them (needs the service) |
 | `chai relay list\|update` | show or refresh extra relay addresses from `relay_list`; list marks addresses set aside after a region rejection and shows how often each answered |
-| `chai relay clear` | forget the set-aside addresses and try them again |
+| `chai relay clear [ip]` | forget the set-aside addresses (or one address) and try them again |
 | `chai relay add\|remove <ip>` | add or remove one address in the config the service reads |
 | `chai relay scan [--write f]` | ask Smart DNS providers now, verify every answer, print `relay =` |
 | `chai relay check <ip>...` | test addresses from any source against every routed surface |

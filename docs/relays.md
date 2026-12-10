@@ -164,9 +164,10 @@ one. `chai relay list` marks it:
 [!] relay  147.45.157.50 · set aside for 27 min · the API rejected the relay's region
 ```
 
-The mark expires on its own; `chai relay clear` removes it early, and
-`chai doctor --fix` does the same as part of a repair. Quarantine is state, not a
-ban: it lives next to the Smart DNS cache and `chai uninstall` removes it.
+The mark expires on its own; `chai relay clear` removes it from every address,
+`chai relay clear <ip>` from one, and `chai doctor --fix` clears the list as part
+of a repair. Quarantine is state, not a ban: it lives next to the Smart DNS cache
+and `chai uninstall` removes it.
 
 ## Relay counters
 

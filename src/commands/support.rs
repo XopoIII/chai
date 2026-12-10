@@ -56,6 +56,24 @@ pub(crate) fn run(style: &Style, args: &crate::cli::Args) -> ExitCode {
         let _ = writeln!(report);
     }
 
+    let counters = crate::relaystats::entries();
+    if !counters.is_empty() {
+        let _ = writeln!(report, "== relay counters ==");
+        for (relay, ok, fail, last_ms) in counters {
+            let _ = writeln!(report, "{relay}\tok={ok}\tfail={fail}\tlast_ms={last_ms}");
+        }
+        let _ = writeln!(report);
+    }
+
+    let aside = crate::quarantine::aside();
+    if !aside.is_empty() {
+        let _ = writeln!(report, "== set aside after a region rejection ==");
+        for (relay, seconds, reason) in aside {
+            let _ = writeln!(report, "{relay}\t{seconds}s left\t{reason}");
+        }
+        let _ = writeln!(report);
+    }
+
     let _ = writeln!(report, "== log tail ==");
     let log = service::log_path();
     match std::fs::read_to_string(&log) {
