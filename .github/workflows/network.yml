@@ -1,0 +1,42 @@
+name: Network smoke
+
+# Informational only: it asks the public Smart DNS providers and the relay
+# surfaces from a runner outside Russia. A provider being down says nothing
+# about the code, so the job never fails a pull request; it exists to make a
+# sudden change in provider behaviour visible in the weekly history.
+on:
+  schedule:
+    - cron: "0 7 * * 1"
+  workflow_dispatch:
+
+defaults:
+  run:
+    shell: bash
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Provider and relay report
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build
+        run: cargo build --locked
+      - name: Doctor
+        continue-on-error: true
+        run: ./target/debug/chai doctor --json | tee doctor.json
+      - name: Relay scan
+        continue-on-error: true
+        run: ./target/debug/chai relay scan
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: network-smoke
+          path: doctor.json
+          if-no-files-found: ignore

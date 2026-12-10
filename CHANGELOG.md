@@ -1,0 +1,55 @@
+# Changelog
+
+All notable changes to chai are recorded here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
+[semantic versioning](https://semver.org/).
+
+## Unreleased
+
+### Added
+
+- A relay that the API rejects by region (`400 User location is not supported`) is set aside
+  for thirty minutes, and `chai check` immediately retries once with the next address. New
+  commands: `chai relay clear [ip]`, `chai relay add <ip>`, `chai relay remove <ip>`.
+- `chai check` and `--json` name the failure class (`region`, `quota`, `auth`, `timeout`,
+  `unpatched`, `http`) and the relay that carried the request.
+- `chai status --json` prints the same rows as one object for scripts and remote checks.
+- `chai install` finishes with one real request through the proxy, so a completed install
+  means the model answered; `--no-verify` skips it.
+- `chai web --persist` writes the browser rules and exits, relying on the service for DNS.
+- The last configuration that produced a successful `chai check` is kept, and
+  `chai doctor --fix` restores it when the current file has no relay path at all.
+- `chai doctor --fix` also clears the set-aside list, comments out foreign hosts pins and
+  removes foreign DNS rules; the hosts file is journaled and `chai revert` restores it.
+- `chai support --report` writes `chai-support.json`; the text report now includes the relay
+  counters and the set-aside list.
+- Relay counters order the candidates: an address that failed goes after one that answered,
+  and one success cancels one earlier failure.
+- `chai doctor` reports the patch state and a second `agy` installation.
+- Every document is published in English and Russian: `docs/` and `docs/ru/`.
+
+### Changed
+
+- `chai doctor` no longer reports the Smart DNS row as healthy when no provider answered; it
+  names the count, and the installer prints it too.
+- The unsupported-patch message explains the consequence and the next step instead of failing
+  silently.
+- `chai check` prints the relay behind a success as well as a failure.
+
+### Fixed
+
+- A configuration with no usable relay is repaired from the last working snapshot instead of
+  leaving the user to edit files by hand.
+
+### Documentation
+
+- New sections: the set-aside list and its counters, the model row, two `agy` builds,
+  `doctor --fix`, `support --report`, `relay add|remove`, `web --persist`.
+- CI checks that every English document has a Russian mirror and that every relative link
+  resolves.
+
+## 0.17.3 — 2026-12-10
+
+- The service survives network transitions and shows the uplink state.
+- WSL networking is repaired by the installer, and the service writes a plain log.
+- Relay discovery reads the shared list and verifies every answer.

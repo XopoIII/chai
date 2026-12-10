@@ -247,7 +247,7 @@ Still open:
 
 Every document exists in English and Russian; the index is
 [`docs/README.md`](docs/README.md) (English) and [`docs/ru/README.md`](docs/ru/README.md)
-(Russian).
+(Russian). What changed between releases is in [`CHANGELOG.md`](CHANGELOG.md).
 
 - [`docs/service.md`](docs/service.md) — the service, its files and how to replace another
   bypass tool.

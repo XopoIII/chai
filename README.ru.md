@@ -245,7 +245,8 @@ relay; пересборка плана раз в пять минут; матри
 
 Каждый документ есть на английском и русском; оглавление —
 [`docs/README.md`](docs/README.md) (английский) и
-[`docs/ru/README.md`](docs/ru/README.md) (русский).
+[`docs/ru/README.md`](docs/ru/README.md) (русский). Что изменилось между
+релизами — в [`CHANGELOG.md`](CHANGELOG.md).
 
 - [`docs/service.md`](docs/service.md) — служба, её файлы и как заменить другой обходной
   инструмент. [Русский](docs/ru/service.md).

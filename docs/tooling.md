@@ -31,6 +31,19 @@ cargo deny check
 cargo machete
 ```
 
+## Acceptance pass
+
+`scripts/lab-matrix.sh` writes one report per machine: version, `chai status --json`,
+`chai doctor --json`, a live `chai check --json`, the relay list and a browser dry run. Run it
+before a release on Windows, macOS and Linux, from at least two ISP networks, and compare the
+reports. The pass is good when the status has a `model` row with an age, the doctor has no
+failed rows and the live check says `"ok":true`.
+
+The pass is deliberately not a CI job: it needs a real network, a signed-in `agy` and a
+machine per operating system. CI keeps the scheduled `network.yml` job for the part that can
+run anywhere: it asks the public providers and keeps the doctor report as an artefact, and it
+never fails a pull request.
+
 ## Go (if a Go tool is added)
 
 - **Latest Go release, currently 1.27.4.** The `go` directive in `go.mod` matches it.

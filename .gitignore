@@ -49,3 +49,4 @@ plans/
 *.plan.md
 chai-support.txt
 chai-support.json
+lab-matrix*.txt
