@@ -1,0 +1,99 @@
+# JSON output
+
+Four commands speak JSON: `chai status --json`, `chai doctor --json`,
+`chai check --json` and `chai support --report` (which writes `chai-support.json`).
+They exist for scripts, monitoring and support reports, and they never contain
+tokens, prompts, account names or raw logs.
+
+## Stability
+
+Every object carries `"schema": 1`. A new field may be added at any time and a
+consumer must ignore what it does not know; the schema number changes only when
+an existing field changes meaning or is removed. Ordering inside arrays follows
+what the screen shows and is not part of the contract, except where a field is
+documented as ordered.
+
+## `chai status --json`
+
+```json
+{"schema":1,"chai":"0.18.0","service":{"installed":true,"active":true},
+ "rows":[{"section":"NOW","level":"ok","name":"service","detail":"running · starts at boot"}]}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `chai` | version of the binary that produced the answer |
+| `service.installed` | the service unit exists |
+| `service.active` | the service is running now |
+| `rows[].section` | `NOW`, `TOOLS` or `FILES`, as on screen |
+| `rows[].level` | `ok`, `warn` or `info`; the same mark the screen draws |
+| `rows[].name` | short label: `service`, `proxy`, `browser`, `model`, `relay`, ... |
+| `rows[].detail` | the human sentence shown beside the label |
+
+## `chai doctor --json`
+
+```json
+{"schema":1,"checks":[{"name":"relay 45.91.138.24","ok":true,"detail":"TLS ok · HTTP 404 · 846 ms"}]}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `checks[].name` | the row label; relay rows carry the address |
+| `checks[].ok` | false when the row needs attention; the exit code is 1 if any is false |
+| `checks[].detail` | what was measured, in words |
+
+The doctor exits with 1 when at least one row is `false`, so it can gate a script
+without parsing the text.
+
+## `chai check --json`
+
+```json
+{"schema":1,"ok":true,"models":20,"code":0,"timed_out":false,
+ "class":"ok","relay":"45.91.138.24","detail":"ok"}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `ok` | the request succeeded and listed at least one model |
+| `models` | number of models the CLI listed |
+| `code` | the `agy` exit code, `-1` when it never exited |
+| `timed_out` | the command was killed after 90 seconds |
+| `class` | `ok`, `region`, `quota`, `auth`, `timeout`, `unpatched` or `http` |
+| `relay` | the address that carried the request; empty when no proxy was used |
+| `detail` | one sentence naming the same class |
+
+`class` is the field to branch on: `region` means the relay is wrong and was set
+aside, `unpatched` means the local build still has the eligibility gate, and
+`quota` means the relay is fine.
+
+## `chai support --report`
+
+Writes `chai-support.json` in the current directory.
+
+```json
+{"schema":1,"chai":"0.18.0","os":"windows","arch":"x86_64",
+ "service":{"installed":true,"active":true},
+ "model":{"seconds_ago":120,"models":20},
+ "config":{"relays":["45.91.138.24"],"hosts":["daily-cloudcode-pa.googleapis.com"],"smart_dns":true,"proxy_port":8899},
+ "relays":[{"ip":"45.91.138.24","ok":2,"fail":0,"last_ms":829,"set_aside":false}],
+ "quarantine":[],
+ "environment":{"https_proxy":"unset","cloud_code_url":"https://daily-cloudcode-pa.googleapis.com"}}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `model` | `null` until a live check succeeds; otherwise the age and the model count |
+| `config.relays` | the addresses the config names, not the ones Smart DNS found |
+| `relays[].ok` / `fail` | counters from real probes; one success cancels one failure |
+| `relays[].last_ms` | last measured latency, `0` when it never answered |
+| `relays[].set_aside` | the address is in the region quarantine |
+| `quarantine[].seconds_left` | seconds until the address is tried again |
+| `environment` | proxy variables are reported as `set` or `unset`, never with a value |
+
+## Reading it
+
+```sh
+chai status --json | jq -r '.rows[] | select(.name=="model") | .detail'
+chai doctor --json  | jq -e '[.checks[] | select(.ok|not)] | length == 0'
+chai check --json   | jq -e '.ok'
+```

@@ -180,7 +180,7 @@ fn report(
     let relay = primary.first().map_or("", String::as_str);
     if args.json {
         println!(
-            "{{\"ok\":{},\"models\":{},\"code\":{},\"timed_out\":{},\"class\":\"{}\",\"relay\":\"{}\",\"detail\":\"{}\"}}",
+            "{{\"schema\":1,\"ok\":{},\"models\":{},\"code\":{},\"timed_out\":{},\"class\":\"{}\",\"relay\":\"{}\",\"detail\":\"{}\"}}",
             failure.is_none() && models > 0,
             models,
             outcome.code.unwrap_or(-1),

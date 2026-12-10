@@ -15,7 +15,7 @@ pub(crate) struct Check {
 /// Renders checks as a table, or as JSON when requested.
 pub(crate) fn render(style: &Style, json: bool, checks: &[Check]) {
     if json {
-        let mut out = String::from("{\"checks\":[");
+        let mut out = String::from("{\"schema\":1,\"checks\":[");
         for (position, check) in checks.iter().enumerate() {
             if position > 0 {
                 out.push(',');

@@ -1,0 +1,99 @@
+# JSON-вывод
+
+Четыре команды говорят на JSON: `chai status --json`, `chai doctor --json`,
+`chai check --json` и `chai support --report` (пишет `chai-support.json`). Они
+существуют для скриптов, мониторинга и отчётов поддержки и никогда не содержат
+токенов, промптов, имён аккаунтов или сырых логов.
+
+## Стабильность
+
+Каждый объект несёт `"schema": 1`. Новое поле может появиться в любой момент, и
+потребитель обязан игнорировать неизвестное; номер схемы меняется только тогда,
+когда существующее поле меняет смысл или исчезает. Порядок внутри массивов
+повторяет экран и не является частью контракта, кроме мест, где порядок описан
+явно.
+
+## `chai status --json`
+
+```json
+{"schema":1,"chai":"0.18.0","service":{"installed":true,"active":true},
+ "rows":[{"section":"NOW","level":"ok","name":"service","detail":"running · starts at boot"}]}
+```
+
+| Поле | Значение |
+| --- | --- |
+| `chai` | версия бинарника, который ответил |
+| `service.installed` | юнит службы существует |
+| `service.active` | служба работает прямо сейчас |
+| `rows[].section` | `NOW`, `TOOLS` или `FILES`, как на экране |
+| `rows[].level` | `ok`, `warn` или `info`; та же отметка, что рисует экран |
+| `rows[].name` | короткая метка: `service`, `proxy`, `browser`, `model`, `relay`, ... |
+| `rows[].detail` | человеческая фраза рядом с меткой |
+
+## `chai doctor --json`
+
+```json
+{"schema":1,"checks":[{"name":"relay 45.91.138.24","ok":true,"detail":"TLS ok · HTTP 404 · 846 ms"}]}
+```
+
+| Поле | Значение |
+| --- | --- |
+| `checks[].name` | метка строки; у релеев содержит адрес |
+| `checks[].ok` | false, когда строке нужно внимание; код выхода 1, если есть хоть одна |
+| `checks[].detail` | что измерено, словами |
+
+Доктор выходит с кодом 1, когда хотя бы одна строка `false`, поэтому им можно
+гейтить скрипт, не разбирая текст.
+
+## `chai check --json`
+
+```json
+{"schema":1,"ok":true,"models":20,"code":0,"timed_out":false,
+ "class":"ok","relay":"45.91.138.24","detail":"ok"}
+```
+
+| Поле | Значение |
+| --- | --- |
+| `ok` | запрос прошёл и перечислил хотя бы одну модель |
+| `models` | сколько моделей перечислил CLI |
+| `code` | код выхода `agy`, `-1` если он так и не завершился |
+| `timed_out` | команда убита через 90 секунд |
+| `class` | `ok`, `region`, `quota`, `auth`, `timeout`, `unpatched` или `http` |
+| `relay` | адрес, который вёз запрос; пусто, если прокси не использовался |
+| `detail` | одна фраза, называющая тот же класс |
+
+`class` — поле, по которому стоит ветвиться: `region` значит, что релей плохой и
+отложен, `unpatched` — что в локальной сборке остался гейт доступности, `quota` —
+что релей в порядке.
+
+## `chai support --report`
+
+Пишет `chai-support.json` в текущий каталог.
+
+```json
+{"schema":1,"chai":"0.18.0","os":"windows","arch":"x86_64",
+ "service":{"installed":true,"active":true},
+ "model":{"seconds_ago":120,"models":20},
+ "config":{"relays":["45.91.138.24"],"hosts":["daily-cloudcode-pa.googleapis.com"],"smart_dns":true,"proxy_port":8899},
+ "relays":[{"ip":"45.91.138.24","ok":2,"fail":0,"last_ms":829,"set_aside":false}],
+ "quarantine":[],
+ "environment":{"https_proxy":"unset","cloud_code_url":"https://daily-cloudcode-pa.googleapis.com"}}
+```
+
+| Поле | Значение |
+| --- | --- |
+| `model` | `null`, пока живая проверка не прошла; иначе возраст и число моделей |
+| `config.relays` | адреса из конфига, а не найденные Smart DNS |
+| `relays[].ok` / `fail` | счётчики реальных проверок; один успех отменяет один сбой |
+| `relays[].last_ms` | последняя измеренная задержка, `0` если он не отвечал |
+| `relays[].set_aside` | адрес в карантине после отказа по региону |
+| `quarantine[].seconds_left` | сколько секунд до следующей попытки |
+| `environment` | переменные прокси показываются как `set` или `unset`, без значения |
+
+## Как читать
+
+```sh
+chai status --json | jq -r '.rows[] | select(.name=="model") | .detail'
+chai doctor --json  | jq -e '[.checks[] | select(.ok|not)] | length == 0'
+chai check --json   | jq -e '.ok'
+```

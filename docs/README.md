@@ -13,5 +13,7 @@ English · [Russian](ru/README.md)
 - [`homebrew.md`](homebrew.md) — installing and updating through Homebrew, the
   tap, notarization.
 - [`tooling.md`](tooling.md) — lints, formatting and thresholds for Rust and Go.
+- [`json.md`](json.md) — the JSON shapes of `status`, `doctor`, `check` and `support --report`.
+- [`releases/0.18.0.md`](releases/0.18.0.md) — what changed in the current release.
 
 Russian versions live in [`docs/ru/`](ru/README.md).

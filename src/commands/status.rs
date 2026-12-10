@@ -95,7 +95,7 @@ pub(crate) fn show(style: &Style, verbose: bool, json: bool) -> service::Status 
 
 /// Prints the same rows as JSON: one object, no colour, no hints.
 fn print_json(sections: &[Section], state: service::Status) {
-    let mut out = String::from("{\"chai\":\"");
+    let mut out = String::from("{\"schema\":1,\"chai\":\"");
     out.push_str(env!("CARGO_PKG_VERSION"));
     out.push_str("\",\"service\":{\"installed\":");
     out.push_str(if state.installed { "true" } else { "false" });
