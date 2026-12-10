@@ -33,6 +33,25 @@ for file in "$LANG_DIR"/*.md; do
     fi
 done
 
+# Release notes live one level deeper and follow the same rule.
+for file in docs/releases/*.md; do
+    [ -e "$file" ] || continue
+    name=$(basename "$file")
+    if [ ! -f "$LANG_DIR/releases/$name" ]; then
+        echo "check-docs: $file has no Russian mirror at $LANG_DIR/releases/$name" >&2
+        status=1
+    fi
+done
+
+for file in "$LANG_DIR"/releases/*.md; do
+    [ -e "$file" ] || continue
+    name=$(basename "$file")
+    if [ ! -f "docs/releases/$name" ]; then
+        echo "check-docs: $file has no English original at docs/releases/$name" >&2
+        status=1
+    fi
+done
+
 if [ "$status" -ne 0 ]; then
     echo "" >&2
     echo "Documentation is published in both languages; add the missing file." >&2
