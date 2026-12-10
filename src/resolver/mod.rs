@@ -445,8 +445,18 @@ fn registered_once(domain: &str) -> bool {
         .any(|block| block.contains(&needle) && block.contains("nameserver[0] : 127.0.0.1"))
 }
 
-/// Resolver registration is macOS-only for now.
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+/// Returns true when an NRPT rule tagged `chai` covers the domain.
+#[cfg(windows)]
+pub(crate) fn registered(domain: &str) -> bool {
+    let script = format!(
+        "$r = @(Get-DnsClientNrptRule | Where-Object {{ $_.Comment -eq 'chai' -and $_.Namespace -eq '.{domain}' }}); \
+         if ($r.Count -gt 0) {{ 'yes' }}"
+    );
+    powershell(&script).is_ok_and(|text| text.trim() == "yes")
+}
+
+/// Resolver registration is macOS, Linux or Windows.
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 pub(crate) fn registered(_domain: &str) -> bool {
     false
 }

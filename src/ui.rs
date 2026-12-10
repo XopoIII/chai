@@ -69,6 +69,7 @@ impl Style {
             .open(path)?;
         Ok(Style {
             color: false,
+            ascii: true,
             log: Some(Arc::new(Mutex::new(file))),
             ..self.clone()
         })
