@@ -177,6 +177,16 @@ struct Rule {
     servers: Vec<String>,
 }
 
+/// True when a DNS rule belongs to chai.
+///
+/// Ownership is the comment, never the server address: another bypass tool can
+/// point its own NRPT rule at `127.0.0.1` too, and such a rule would shadow
+/// chai's resolver while looking like chai's own.
+#[cfg(any(windows, test))]
+fn is_ours(comment: &str) -> bool {
+    comment.trim().eq_ignore_ascii_case("chai")
+}
+
 /// Prints one rule per line: name, namespaces, servers and comment.
 #[cfg(windows)]
 const RULES: &str = r#"Get-DnsClientNrptRule | ForEach-Object { "{0}`t{1}`t{2}`t{3}" -f $_.Name, ($_.Namespace -join ';'), ($_.NameServers -join ';'), $_.Comment }"#;
@@ -189,22 +199,21 @@ fn installed_rules() -> Result<Vec<Rule>, String> {
     let mut rules = Vec::new();
     for line in text.lines() {
         let mut parts = line.split('\t');
-        let (Some(name), Some(namespaces), Some(servers), Some(_comment)) =
+        let (Some(name), Some(namespaces), Some(servers), Some(comment)) =
             (parts.next(), parts.next(), parts.next(), parts.next())
         else {
             continue;
         };
+        // chai always writes `-Comment chai`; anything else belongs to another
+        // tool, even when it points at the same loopback address.
+        if is_ours(comment) {
+            continue;
+        }
         let servers: Vec<String> = servers
             .split(';')
             .filter(|server| !server.is_empty())
             .map(str::to_owned)
             .collect();
-        if servers
-            .iter()
-            .any(|server| matches!(server.trim(), "127.0.0.1" | "::1"))
-        {
-            continue;
-        }
         let namespaces: Vec<String> = namespaces
             .split(';')
             .filter(|namespace| !namespace.is_empty())
@@ -410,6 +419,14 @@ mod tests {
         assert!(out.contains("# chai: 45.1.1.1 gemini.google.com # pinned"));
         assert!(out.contains("\n91.1.1.1 example.com\n"));
         assert!(out.contains("# 45.1.1.1 gemini.google.com"));
+    }
+
+    #[test]
+    fn chai_rules_are_recognised_by_their_comment() {
+        assert!(is_ours("chai"));
+        assert!(is_ours("  CHAI  "));
+        assert!(!is_ours("Antigravity bypass"));
+        assert!(!is_ours(""));
     }
 
     #[test]

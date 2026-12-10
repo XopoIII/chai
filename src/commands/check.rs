@@ -84,7 +84,12 @@ fn core(style: &Style, args: &Args, banner: bool) -> ExitCode {
         if failure == Some(Failure::Region) && !attempt.primary.is_empty() {
             crate::quarantine::block_all(&attempt.primary, "the API rejected the relay's region");
         }
-        if should_retry(failure, tries, crate::relaylist::live(&config).len()) {
+        if should_retry(
+            failure,
+            tries,
+            crate::relaylist::live(&config).len(),
+            args.relay.is_none(),
+        ) {
             if !args.json {
                 style.warn("relay", "the region was rejected; trying the next address");
             }
@@ -156,9 +161,10 @@ fn live(style: &Style, args: &Args, config: &Config, agy: &Path) -> Result<Attem
 }
 
 /// Only a region rejection is worth a second attempt, and only when another
-/// address is left: quota and auth would fail the same way everywhere.
-fn should_retry(failure: Option<Failure>, tries: usize, live: usize) -> bool {
-    failure == Some(Failure::Region) && tries < 2 && live > 0
+/// address is left and the address was not pinned by hand: an explicit `--relay`
+/// would be used again, so the retry would repeat the same failure.
+fn should_retry(failure: Option<Failure>, tries: usize, live: usize, automatic: bool) -> bool {
+    failure == Some(Failure::Region) && tries < 2 && live > 0 && automatic
 }
 
 /// Prints the result once, in the shape the caller asked for.
@@ -393,11 +399,12 @@ mod tests {
 
     #[test]
     fn only_a_region_rejection_is_retried_and_only_once() {
-        assert!(should_retry(Some(Failure::Region), 1, 2));
-        assert!(!should_retry(Some(Failure::Region), 2, 2));
-        assert!(!should_retry(Some(Failure::Region), 1, 0));
-        assert!(!should_retry(Some(Failure::Quota), 1, 2));
-        assert!(!should_retry(None, 1, 2));
+        assert!(should_retry(Some(Failure::Region), 1, 2, true));
+        assert!(!should_retry(Some(Failure::Region), 2, 2, true));
+        assert!(!should_retry(Some(Failure::Region), 1, 0, true));
+        assert!(!should_retry(Some(Failure::Region), 1, 2, false));
+        assert!(!should_retry(Some(Failure::Quota), 1, 2, true));
+        assert!(!should_retry(None, 1, 2, true));
     }
 
     #[test]

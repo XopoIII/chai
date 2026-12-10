@@ -214,6 +214,8 @@ that.
   `dns rules` when a DNS rule written by another tool covers one of them. Both are
   consulted before the resolver chai configures, so the name keeps going to the other
   tool's server, including a relay address that is no longer current.
+- Ownership is the rule comment, not the address: another bypass tool can point its own
+  rule at `127.0.0.1` too, and such a rule still shadows the resolver chai writes.
 - `chai install` asks once whether to comment those hosts lines out and remove those DNS
   rules; `chai install --force` does it without asking. The hosts file is backed up in the
   journal, so `chai revert` restores it. DNS rules are removed outright.
