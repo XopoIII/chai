@@ -25,7 +25,7 @@ chai relay update                  # refresh relay_list from its URL or file
 ```
 
 `scan` prints a ready `relay =` line; `check` probes the addresses against every
-routed surface (Gemini, Antigravity, Accounts, ChatGPT, Claude, Copilot) and
+routed surface (Gemini, Antigravity, Accounts, ChatGPT, Claude, Copilot, Grok) and
 prints HTTP codes. Add the result to the system config and restart the service:
 
 ```ini

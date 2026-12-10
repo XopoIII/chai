@@ -2,8 +2,9 @@
 
 English · [Russian](ru/README.md)
 
-- [`troubleshooting.md`](troubleshooting.md) — what to do when something is wrong:
-  region, model, two `agy` builds, WSL, VPN, captcha, traces of other tools.
+- [`troubleshooting.md`](troubleshooting.md) - what to do when something is wrong:
+  region, model, two `agy` builds, WSL, VPN, captcha, Copilot, Grok, Flow, traces of
+  other tools.
 - [`relays.md`](relays.md) — what a relay is, where the addresses come from, the
   set-aside list after a region rejection, and the counters.
 - [`service.md`](service.md) — the background service: install, units, the shell

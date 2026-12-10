@@ -245,14 +245,51 @@ that.
 ## Copilot says "forbidden: access denied"
 
 - `github.com/copilot` loads, but the chat cannot fetch models or threads: the calls to
-  `api.individual.githubcopilot.com` fail with a CORS error because the preflight itself
-  gets `403 forbidden: access denied`. The same request through a relay answers normally,
+  `api.githubcopilot.com` and `api.individual.githubcopilot.com` get `403 forbidden:
+  access denied`. The same request through a relay answers with a normal `400` or `404`,
   which makes it a region block on the API, not an account problem.
-- chai routes `api.individual.githubcopilot.com` through the relay like any other surface.
-  `chai web --dry-run` shows a `Copilot` row; `left direct` there means the relay is down
-  for that name and the page stays blocked.
-- `github.com` itself is not routed: the page loads directly and only the API needs the
-  relay, so the rest of the session keeps its usual edge.
+- chai routes both endpoints through the relay. `chai web --dry-run` shows a `Copilot`
+  row; `left direct` there means no relay can carry the name right now and the page stays
+  blocked. A relay that answers with the wrong certificate for a GitHub name is rejected,
+  so the row can be healthy on one address and not on another.
+
+## Copilot inside WSL: `tunnel error ... Connection refused`
+
+- The VS Code server was started with an old proxy address. In
+  `~/.vscode-server/data/logs/*/agenthost.log` it looks like this:
+
+  ```
+  [Copilot] Failed to refresh models ... api.individual.githubcopilot.com/meta
+    tunnel error: ... tcp connect error: Connection refused (ECONNREFUSED)
+  ```
+
+  and the process environment (`tr '\0' '\n' < /proc/<pid>/environ`) holds
+  `HTTPS_PROXY=http://192.168.0.1:8899` instead of `127.0.0.1:8899`.
+- chai writes the correct host into `~/.profile` (loopback for mirrored WSL, the gateway
+  for NAT, and nothing when the proxy does not answer), but a server that is already
+  running keeps the environment it was born with. Close VS Code, run `wsl --shutdown`,
+  open it again. `chai doctor` reports a stale proxy block; `chai doctor --fix` rewrites
+  it.
+
+## Grok says "This service is not available in your region"
+
+- Directly from a blocked region `grok.com`, `accounts.x.ai` and `api.x.ai` answer with
+  that page, while the same request through a relay gets the normal site. chai routes
+  `grok.com`, its CDN (`cdn.grok.com`, `assets.grok.com`), the account and API hosts.
+- `x.com` is not routed: the relay network drops that name during the TLS handshake, so
+  "Sign in with X" cannot work. Use Google or an xAI account; `accounts.google.com` is
+  already routed.
+- `chai web --dry-run` shows a `Grok` row. `left direct` means no relay serves `grok.com`
+  right now; `chai relay check <ip>` tells which address does.
+
+## Flow says it is not available in your country
+
+- The page itself loads from a blocked region, but the app talks to
+  `aisandbox-pa.googleapis.com` and `aisandbox-pa-webchannel.clients6.google.com`. chai
+  routes the whole Gemini group, including Flow (`flow.google.com`, `labs.google`) and the
+  webchannel, and `accounts.google.com` so the session keeps the relay region.
+- Flow also checks the country of the Google account. Routing fixes the IP check; the
+  account country is changed in the Google account settings, not by chai.
 
 ## `chai install` failed
 

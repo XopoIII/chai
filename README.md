@@ -21,9 +21,9 @@ tiers; TLS stays end to end and certificates are never replaced.
 - `chai install` adds a background service that starts at boot and keeps working after the
   terminal is closed:
   - loopback proxy on `127.0.0.1:8899` for `agy` and any other CLI;
-  - scoped DNS rules for Gemini, AI Studio, Antigravity, ChatGPT, Claude and Copilot, as
-    `/etc/resolver` on macOS, NRPT on Windows and split DNS through systemd-resolved on
-    Linux;
+  - scoped DNS rules for Gemini, AI Studio, Flow, Antigravity, ChatGPT, Claude, Copilot
+    and Grok, as `/etc/resolver` on macOS, NRPT on Windows and split DNS through
+    systemd-resolved on Linux;
   - a managed block in `~/.zshenv` so `agy` and other tools use the proxy automatically;
   - one measurement of the network after the password: protocols, routing plan and the
     domains that stay direct, so the first install already says what works.
@@ -169,9 +169,11 @@ smart_dns = yes
 # catalog = https://raw.githubusercontent.com/XopoIII/chai/main/catalog.txt
 ```
 
-No relay address is baked in. With `smart_dns = yes` a verified provider relay serves every
-surface a provider answers for, and the `relay` line is optional: add it to pin your own
-address, and use several comma-separated. The provider relay goes first for the name it was verified for;
+No relay address is baked in. With `smart_dns = yes` a verified provider relay serves the
+Google surfaces, ChatGPT and Claude, and the `relay` line is optional: add it to pin your own
+address, and use several comma-separated. Copilot and Grok always use the configured
+addresses, because a provider asked for GitHub or xAI answers with the real, blocked one.
+The provider relay goes first for the name it was verified for;
 the configured addresses follow as the fallback. For browsers every healthy address is
 written into the DNS answer, so one blocked address does not take the page down. `relay_list`
 can add addresses from an HTTPS URL or a local file; every entry must be a public IPv4

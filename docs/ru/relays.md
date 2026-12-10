@@ -26,7 +26,7 @@ chai relay update                  # обновить relay_list из URL или
 
 `scan` печатает готовую строку `relay =`; `check` проверяет адреса по всем
 маршрутизируемым поверхностям (Gemini, Antigravity, Accounts, ChatGPT, Claude,
-Copilot) и показывает HTTP-коды. Результат добавьте в системный конфиг и
+Copilot, Grok) и показывает HTTP-коды. Результат добавьте в системный конфиг и
 перезапустите службу:
 
 ```ini

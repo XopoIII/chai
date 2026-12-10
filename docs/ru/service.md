@@ -36,8 +36,8 @@ chai uninstall          # удалить службу и все её файлы
 chai service run
   relay check (TLS-рукопожатие через каждый настроенный релей, параллельно)
   loopback CONNECT-прокси на 127.0.0.1:<proxy_port>   # по умолчанию 8899
-  только macOS: scoped DNS-релей на 127.0.0.1:53
-  только macOS: правила /etc/resolver для доменов Gemini, ChatGPT и Claude
+  scoped DNS-релей на 127.0.0.1:53: /etc/resolver, NRPT или systemd-resolved
+  правила для доменов Gemini, Flow, Antigravity, ChatGPT, Claude, Copilot и Grok
   проверка маршрутов в рабочем потоке каждые пять минут
   спит, перепроверяет, перезапускает DNS-релей, если порт 53 был занят
 ```
@@ -185,7 +185,7 @@ chai может работать рядом с инструментом, кот�
    `/etc/resolver` и профиль шелла.
 4. В течение 30 секунд DNS-релей chai займёт порт 53 и запишет свои правила
    резолвера; `chai status` покажет число браузерных доменов.
-5. Откройте Gemini, AI Studio, ChatGPT и Claude в браузере.
+5. Откройте Gemini, Flow, AI Studio, ChatGPT, Claude, Copilot или Grok в браузере.
 6. `chai doctor` больше не должен показывать строку `other tools`. Если он всё
    ещё сообщает о закреплённых именах в `/etc/hosts`, удалите эти строки — они
    перекрывают правила резолвера chai.

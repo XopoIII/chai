@@ -1,4 +1,4 @@
-# Browser access: Gemini, ChatGPT, Claude and Copilot
+# Browser access: Gemini, Flow, ChatGPT, Claude, Copilot and Grok
 
 English · [Russian](ru/browser-web.md)
 
@@ -47,25 +47,33 @@ ignore when it does not use its own secure DNS.
 
 ## What it does
 
-1. **Groups and anchors.** Three browser surfaces are checked independently:
+1. **Groups and anchors.** Seven browser surfaces are checked independently:
 
    | Group | Anchor | Domains |
    | --- | --- | --- |
-   | Gemini | `gemini.google.com` | Gemini, AI Studio, NotebookLM, Jules, DeepMind, `generativelanguage`, `aiplatform` |
+   | Gemini | `gemini.google.com` | Gemini, AI Studio, NotebookLM, Jules, DeepMind, Flow (`flow.google.com`, `labs.google`, the AI Studio webchannel), `generativelanguage`, `aiplatform` |
    | Antigravity | `daily-cloudcode-pa.googleapis.com` | `daily-cloudcode-pa`, `aicode` (so `agy` also works without proxy variables) |
+   | Accounts | `accounts.google.com` | Google sign-in and cookie rotation for every Google surface |
    | ChatGPT | `chatgpt.com` | `chatgpt.com`, `chat.openai.com`, `auth.openai.com`, `api.openai.com`, static and file hosts |
    | Claude | `claude.ai` | `claude.ai`, `claude.com`, `anthropic.com`, `api.anthropic.com`, `console.anthropic.com` |
-   | Copilot | `api.individual.githubcopilot.com` | the Copilot chat API behind `github.com/copilot` |
+   | Copilot | `api.githubcopilot.com` | the chat endpoint itself, `api.individual.githubcopilot.com` and the legacy proxy host |
+   | Grok | `grok.com` | `grok.com`, `cdn.grok.com`, `assets.grok.com`, `accounts.x.ai`, `api.x.ai`, `grok.x.ai`, `console.x.ai`, `docs.x.ai` |
 
    Static asset hosts (`*.gstatic.com`, `*.oaistatic.com`, `*.oaiusercontent.com`) are
    deliberately left on the normal resolver: they are reachable directly, and routing
-   multi-megabyte bundles through another country only slows the page down.
+   multi-megabyte bundles through another country only slows the page down. `cdn.grok.com`
+   is the exception: it is the bundle host for a blocked page, so it travels with Grok.
+
+   Smart DNS providers are asked only for the Google groups, ChatGPT and Claude. Asked for
+   GitHub or xAI they answer with the real address, which is exactly the region-blocked
+   one, so Copilot and Grok use the configured relays only.
 
    A group is enabled only when the relay passes a real TLS handshake for that anchor. Web
-   anchors (Gemini, ChatGPT, Claude) must also load with an HTTP status below 400, because
-   a relay that Cloudflare rejects would break a page that works directly. API anchors
-   (Antigravity, Copilot) answer 404 or 400 for `/` and count as reachable: only a signed-in
-   session gets data, so the status there says nothing about the route.
+   anchors (Gemini, ChatGPT, Grok and the web pages above) must also load with an HTTP
+   status below 400, because a relay that Cloudflare rejects would break a page that works
+   directly. API anchors (Antigravity, Copilot) answer 404 or 400 for `/` and count as
+   reachable: only a signed-in session gets data, so the status there says nothing about
+   the route.
 
    After the anchor, **every domain is probed individually** on every healthy relay. Only
    the names a relay actually serves are routed; the rest are left on the normal resolver.
@@ -80,13 +88,16 @@ ignore when it does not use its own secure DNS.
 2. **Status panel.** Before doing anything it prints what works:
 
    ```
-   ╭── chai web ────────────────────────────────────────────────╮
-   │ ✓ Gemini      18 of 24 domains · 45.131.64.204 · 3469 ms   │
-   │ ✓ Antigravity  2 of 2 domains · 45.131.64.204 · 476 ms     │
-   │ ✓ ChatGPT      6 of 6 domains · 45.131.64.204 · 1793 ms    │
-   │ ✓ Claude       5 of 5 domains · 45.131.64.204 · 534 ms     │
-   │ · domains     31                                           │
-   ╰────────────────────────────────────────────────────────────╯
+   +- chai web --------------------------------------------------+
+   | [ ok ] Gemini      34 of 34 domains - 91.218.247.249 +1       |
+   | [ ok ] Antigravity  2 of 2 domains - 91.218.247.249 +1        |
+   | [ ok ] Accounts     1 of 1 domains - 91.218.247.249           |
+   | [ ok ] ChatGPT      6 of 6 domains - 91.218.247.249 +1        |
+   | [ ok ] Claude       5 of 5 domains - 91.218.247.249 +1        |
+   | [ ok ] Copilot      3 of 3 domains - 45.91.138.24             |
+   | [ ok ] Grok         8 of 8 domains - 91.218.247.249           |
+   | [info] domains     57                                         |
+   +--------------------------------------------------------------+
    ```
 
    Unsupported groups stay visible with the reason; their domains are not written.
@@ -118,16 +129,19 @@ ignore when it does not use its own secure DNS.
 
 ## Manual test on this machine
 
-`chai web --dry-run` passed with relay `45.131.64.204`:
+`chai web --dry-run` with `relay = 45.91.138.24, 91.218.247.249`:
 
-- TLS and HTTP for `gemini.google.com`, `chatgpt.com`, `claude.ai`;
-- DNS relay answers `45.131.64.204` for every routed anchor;
-- `AAAA` for those anchors comes back empty;
-- 31 of 37 domains routed; the six the relay does not serve (`aiplatform`, `notebooklm`,
-  `ai.studio`) stay direct and answer there, no system files changed.
+- TLS and HTTP for `gemini.google.com`, `flow.google.com`, `chatgpt.com`, `claude.ai`,
+  `grok.com`, `api.githubcopilot.com`;
+- DNS relay answers a relay address for every routed anchor, and `AAAA` comes back empty;
+- 57 domains routed for all seven groups; three names the relay does not serve stay direct,
+  and no system files change;
+- Smart DNS is asked for Gemini, Antigravity, Accounts, ChatGPT and Claude only. Copilot
+  and Grok come from the configured relays: a provider asked for GitHub or xAI answers with
+  the real, region-blocked address.
 
-Applying needs root and is expected to refuse while the reference tool owns
-`/etc/resolver/gemini.google.com`; use `--force` to take over or remove the old rule first.
+Applying needs administrator rights; `chai web --persist` keeps the rules under the
+installed service, and `chai revert` takes them away.
 
 ## CDNs that need a client subnet
 
@@ -146,6 +160,13 @@ This is why `chai web --dry-run` also prints a `tr.rbxcdn.com` line.
 - If the relay does not carry UDP 443, disable HTTP/3; otherwise the browser may try QUIC.
 - `accounts.google.com` and payment pages keep the normal path; only AI surfaces are
   steered.
+- Grok: sign in with Google or an xAI account. `x.com` is not routed, because the relay
+  network drops that name, so "Sign in with X" is the one door that stays closed.
+- Flow follows the Google account country as well as the IP. Routing fixes the IP check;
+  the account setting is changed in the Google account itself.
+- Copilot inside WSL needs the VS Code server started without the stale `HTTPS_PROXY`
+  left by an older install; `chai doctor` reports it, and a reload of the window after
+  `wsl --shutdown` picks up the block chai writes.
 - Port 53 may be taken by a DNS filter or another VPN client; the command reports it.
   `chai web` binds the relay before writing resolver files, so a busy port changes
   nothing. An existing local DNS relay from another tool (for example `ag_dns`) must be
@@ -159,5 +180,6 @@ This is why `chai web --dry-run` also prints a `tr.rbxcdn.com` line.
 - **Windows**: NRPT rules and a DNS relay; run `chai web` from an elevated terminal, or let
   the service (running as SYSTEM) apply and remove them. Windows 11 DNS over HTTPS must be
   off.
-- **Linux**: not implemented yet. `systemd-resolved` has no per-domain API, and rewriting
-  the global resolver is too invasive for a default; `--dry-run` still validates relays.
+- **Linux**: `systemd-resolved` gets one dummy link (`chai0`) pointed at `127.0.0.1`, with
+  the routed names as `~domain` routing domains. Without `systemd-resolved` chai refuses
+  instead of rewriting `/etc/resolv.conf`; `--dry-run` still validates relays.

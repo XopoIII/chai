@@ -264,16 +264,56 @@ chai doctor --fix   # перезапускает остановленную сл
 ## Copilot пишет "forbidden: access denied"
 
 - `github.com/copilot` открывается, но чат не может получить модели или ветки:
-  вызовы `api.individual.githubcopilot.com` падают с ошибкой CORS, потому что
-  сам preflight получает `403 forbidden: access denied`. Тот же запрос через
-  релей отвечает нормально, то есть это региональная блокировка API, а не
-  проблема аккаунта.
-- chai маршрутизирует `api.individual.githubcopilot.com` через релей, как любую
-  другую поверхность. `chai web --dry-run` показывает строку `Copilot`;
-  `left direct` там значит, что релей не работает для этого имени и страница
-  остаётся заблокированной.
-- Сам `github.com` не маршрутизируется: страница грузится напрямую, релей нужен
-  только API, поэтому остальная сессия сохраняет обычный край.
+  вызовы `api.githubcopilot.com` и `api.individual.githubcopilot.com` получают
+  `403 forbidden: access denied`. Тот же запрос через релей отвечает обычным
+  `400` или `404`, то есть это региональная блокировка API, а не проблема
+  аккаунта.
+- chai маршрутизирует оба эндпоинта через релей. `chai web --dry-run` показывает
+  строку `Copilot`; `left direct` там значит, что сейчас ни один релей не несёт
+  это имя и страница остаётся заблокированной. Релей с чужим сертификатом для
+  имени GitHub отвергается, поэтому строка может быть здоровой на одном адресе и
+  нет на другом.
+
+## Copilot внутри WSL: `tunnel error ... Connection refused`
+
+- Сервер VS Code стартовал со старым адресом прокси. В
+  `~/.vscode-server/data/logs/*/agenthost.log` это выглядит так:
+
+  ```
+  [Copilot] Failed to refresh models ... api.individual.githubcopilot.com/meta
+    tunnel error: ... tcp connect error: Connection refused (ECONNREFUSED)
+  ```
+
+  а в окружении процесса (`tr '\0' '\n' < /proc/<pid>/environ`) стоит
+  `HTTPS_PROXY=http://192.168.0.1:8899` вместо `127.0.0.1:8899`.
+- chai пишет правильный хост в `~/.profile` (loopback для mirrored WSL, шлюз для
+  NAT и ничего, если прокси не отвечает), но уже запущенный сервер хранит то
+  окружение, с которым родился. Закройте VS Code, выполните `wsl --shutdown`,
+  откройте заново. `chai doctor` показывает устаревший блок прокси, а
+  `chai doctor --fix` перезаписывает его.
+
+## Grok пишет "This service is not available in your region"
+
+- Напрямую из заблокированного региона `grok.com`, `accounts.x.ai` и `api.x.ai`
+  отвечают этой страницей, а тот же запрос через релей получает обычный сайт. chai
+  маршрутизирует `grok.com`, его CDN (`cdn.grok.com`, `assets.grok.com`), хосты
+  аккаунта и API.
+- `x.com` не маршрутизируется: сеть релеев отбрасывает это имя на TLS-handshake,
+  поэтому «Sign in with X» работать не может. Входите через Google или аккаунт
+  xAI; `accounts.google.com` уже маршрутизируется.
+- `chai web --dry-run` показывает строку `Grok`. `left direct` значит, что сейчас
+  `grok.com` не обслуживает ни один релей; `chai relay check <ip>` покажет, какой
+  адрес это делает.
+
+## Flow пишет, что недоступен в вашей стране
+
+- Сама страница из заблокированного региона грузится, но приложение общается с
+  `aisandbox-pa.googleapis.com` и `aisandbox-pa-webchannel.clients6.google.com`.
+  chai маршрутизирует всю группу Gemini, включая Flow (`flow.google.com`,
+  `labs.google`) и webchannel, и `accounts.google.com`, чтобы сессия сохраняла
+  регион релея.
+- Flow смотрит ещё и на страну аккаунта Google. Маршрутизация лечит проверку IP;
+  страна аккаунта меняется в настройках аккаунта Google, а не в chai.
 
 ## `chai install` не удался
 

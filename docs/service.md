@@ -35,7 +35,8 @@ chai service run
   relay check (TLS handshake through every configured relay, in parallel)
   loopback CONNECT proxy on 127.0.0.1:<proxy_port>   # default 8899
   macOS only: scoped DNS relay on 127.0.0.1:53
-  macOS only: /etc/resolver rules for Gemini, ChatGPT and Claude domains
+  scoped browser rules: /etc/resolver on macOS, NRPT on Windows, systemd-resolved on Linux
+  rules for Gemini, Flow, Antigravity, ChatGPT, Claude, Copilot and Grok domains
   routing check in a worker thread, every five minutes
   sleeps, re-checks, restarts the DNS relay if port 53 was busy
 ```
@@ -172,7 +173,7 @@ chai can run next to the tool you already use, then take over once that tool is 
    well-made tools restore `/etc/hosts`, `/etc/resolver` and the shell profile themselves.
 4. Within 30 seconds chai's DNS relay binds port 53 and writes its resolver rules;
    `chai status` shows the browser domain count.
-5. Open Gemini, AI Studio, ChatGPT and Claude in the browser.
+5. Open Gemini, Flow, AI Studio, ChatGPT, Claude, Copilot or Grok in the browser.
 6. `chai doctor` should no longer show an `other tools` row. If it still reports pinned
    names in `/etc/hosts`, remove those lines — they shadow chai's resolver rules.
 7. Delete the old tool's folder and repository when the browser works.

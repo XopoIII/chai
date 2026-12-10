@@ -31,12 +31,24 @@ All notable changes to chai are recorded here. The format follows
   rejected instead of misread.
 - `catalog` carries relays and providers in one versioned file (`# chai catalog v1`), and the
   repository publishes `catalog.txt` built from both sources.
+- Grok joins the routed browser surfaces: `grok.com`, `cdn.grok.com`, `assets.grok.com`,
+  `accounts.x.ai`, `api.x.ai`, `grok.x.ai`, `console.x.ai` and `docs.x.ai`. Directly a
+  blocked region gets `403 This service is not available in your region`; through a relay
+  the site loads.
+- Google Flow is routed with Gemini: `flow.google.com`, `flow.google`, `labs.google` and the
+  `aisandbox-pa-webchannel` host the app keeps its session on.
+- Copilot routes `api.githubcopilot.com` as well as
+  `api.individual.githubcopilot.com`: the chat endpoint answers `403 forbidden: access
+  denied` directly and a normal `400` through a relay.
 - `chai update` keeps the binary it replaces, and `chai update --rollback` puts it back and
   restarts the service, so a release that does not start is one command away from undone.
 - Every document is published in English and Russian: `docs/` and `docs/ru/`.
 
 ### Changed
 
+- Smart DNS providers are asked only for Gemini, Antigravity, Accounts, ChatGPT and Claude.
+  Asked for GitHub or xAI they answer with the real, region-blocked address, so Copilot and
+  Grok use the configured relays only.
 - `chai doctor` no longer reports the Smart DNS row as healthy when no provider answered; it
   names the count, and the installer prints it too.
 - The unsupported-patch message explains the consequence and the next step instead of failing
