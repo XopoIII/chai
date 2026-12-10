@@ -12,7 +12,7 @@ use crate::ui::Style;
 /// Opens the menu, or prints the status screen when stdin is not a terminal.
 pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     if !std::io::stdin().is_terminal() {
-        commands::status::show(style, args.verbose);
+        commands::status::show(style, args.verbose, args.json);
         return ExitCode::SUCCESS;
     }
     loop {
@@ -30,7 +30,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
                 let _ = commands::web::run(style, args);
             }
             "3" | "status" => {
-                commands::status::show(style, args.verbose);
+                commands::status::show(style, args.verbose, args.json);
             }
             "4" | "start" | "stop" => toggle_service(style),
             "5" | "install" => {

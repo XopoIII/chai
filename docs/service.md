@@ -208,7 +208,8 @@ than six hours) and only logs that a new version exists; `chai update` installs 
 ## Health checks
 
 - `chai status` opens a TCP connection to the configured proxy port, so "running" means the
-  socket really accepts connections, not just that launchd loaded the unit.
+  socket really accepts connections, not just that launchd loaded the unit. `chai status
+  --json` prints the same rows as one object, for scripts and remote checks.
 - After writing resolver rules the service runs `scutil --dns` and logs whether the system
   picked up the `127.0.0.1` nameserver for an anchor domain.
 - `chai doctor` asks `127.0.0.1:53` for an Antigravity host when rules are present, probes

@@ -101,7 +101,7 @@ cargo build --release --locked
 | `chai` | menu: status, run `agy`, updates, service, browser, support, uninstall |
 | `chai install` | install the background service (asks for sudo, or UAC on Windows), then run one live request; `--dry-run` previews, `--no-verify` skips the request |
 | `chai uninstall` | remove the service and every file it wrote |
-| `chai status` | one screen: service, proxy socket, browser rules, `agy`, relay |
+| `chai status [--json]` | one screen: service, proxy socket, browser rules, `agy`, relay; `--json` prints the same rows for scripts |
 | `chai service start\|stop\|restart` | control the installed service |
 | `chai run -- <agy args>` | run `agy` through a session proxy, nothing installed |
 | `chai exec <cmd>` | run any command through the same proxy (`claude`, `codex`, ...) |

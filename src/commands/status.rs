@@ -3,6 +3,7 @@
 //! The default view is short: what works now, the tools chai looked for and the
 //! files it keeps. Full paths and secondary details appear with `--verbose`.
 
+use std::fmt::Write as _;
 use std::net::{SocketAddr, TcpStream};
 use std::path::Path;
 use std::time::Duration;
@@ -55,7 +56,11 @@ fn display_path(path: &Path) -> String {
 }
 
 /// Draws the status screen and returns the service state for the caller.
-pub(crate) fn show(style: &Style, verbose: bool) -> service::Status {
+///
+/// `json` prints the same rows as a machine-readable object and skips the hint:
+/// that is what scripts and remote checks consume, and it keeps the human screen
+/// unchanged.
+pub(crate) fn show(style: &Style, verbose: bool, json: bool) -> service::Status {
     let user = Config::load();
     let state = service::status();
     let system = std::fs::read_to_string(crate::config::system_config_path())
@@ -75,6 +80,10 @@ pub(crate) fn show(style: &Style, verbose: bool) -> service::Status {
         ("FILES", file_rows(&user, system.as_ref(), verbose)),
     ];
 
+    if json {
+        print_json(&sections, state);
+        return state;
+    }
     style.title(&format!("chai {}", env!("CARGO_PKG_VERSION")), "");
     print_rows(style, &sections);
     if let Some(action) = next_action(state) {
@@ -82,6 +91,40 @@ pub(crate) fn show(style: &Style, verbose: bool) -> service::Status {
         style.hint(action);
     }
     state
+}
+
+/// Prints the same rows as JSON: one object, no colour, no hints.
+fn print_json(sections: &[Section], state: service::Status) {
+    let mut out = String::from("{\"chai\":\"");
+    out.push_str(env!("CARGO_PKG_VERSION"));
+    out.push_str("\",\"service\":{\"installed\":");
+    out.push_str(if state.installed { "true" } else { "false" });
+    out.push_str(",\"active\":");
+    out.push_str(if state.active { "true" } else { "false" });
+    out.push_str("},\"rows\":[");
+    let mut first = true;
+    for (section, rows) in sections {
+        for (mark, name, detail) in rows {
+            if !first {
+                out.push(',');
+            }
+            first = false;
+            let level = match mark {
+                'o' => "ok",
+                '!' => "warn",
+                _ => "info",
+            };
+            let _ = write!(
+                out,
+                "{{\"section\":\"{}\",\"level\":\"{level}\",\"name\":\"{}\",\"detail\":\"{}\"}}",
+                crate::checks::json_escape(section),
+                crate::checks::json_escape(name),
+                crate::checks::json_escape(detail)
+            );
+        }
+    }
+    out.push_str("]}");
+    println!("{out}");
 }
 
 fn now_rows(config: &Config, state: service::Status, newest: Option<&str>) -> Vec<Row> {
