@@ -34,46 +34,7 @@ pub(crate) fn run(style: &Style, args: &crate::cli::Args) -> ExitCode {
 
 /// Builds every doctor row; the process and the network are touched here.
 fn collect(style: &Style, config: &Config) -> Vec<Check> {
-    let mut checks = Vec::new();
-
-    checks.push(match provider::detect_agy() {
-        Ok(agy) => Check {
-            name: "agy".to_owned(),
-            ok: true,
-            detail: format!(
-                "v{} · {:.0} MB · {}",
-                agy.version,
-                agy.size as f64 / 1_000_000.0,
-                agy.path.display()
-            ),
-        },
-        Err(error) => Check {
-            name: "agy".to_owned(),
-            ok: false,
-            detail: error,
-        },
-    });
-    // A second installation is not an error, but it is the reason a patch or a
-    // version check can look at a build the user is not running.
-    let installs = provider::installed();
-    if installs.len() > 1 {
-        let others: Vec<String> = installs
-            .iter()
-            .skip(1)
-            .take(3)
-            .map(|agy| format!("v{} at {}", agy.version, agy.path.display()))
-            .collect();
-        checks.push(Check {
-            name: "agy installs".to_owned(),
-            ok: true,
-            detail: format!(
-                "{} found · using {} · also {}",
-                installs.len(),
-                installs[0].path.display(),
-                others.join("; ")
-            ),
-        });
-    }
+    let mut checks = tool_checks();
 
     let has_curl = provider::has_cmd("curl");
     checks.push(Check {
@@ -137,6 +98,86 @@ fn collect(style: &Style, config: &Config) -> Vec<Check> {
 
     checks.extend(environment_checks(config));
 
+    checks
+}
+
+/// Doctor-only rows about the local build: `agy`, extra installs, the patch and
+/// the relays set aside after a region rejection.
+fn tool_checks() -> Vec<Check> {
+    let mut checks = Vec::new();
+    checks.push(match provider::detect_agy() {
+        Ok(agy) => Check {
+            name: "agy".to_owned(),
+            ok: true,
+            detail: format!(
+                "v{} · {:.0} MB · {}",
+                agy.version,
+                agy.size as f64 / 1_000_000.0,
+                agy.path.display()
+            ),
+        },
+        Err(error) => Check {
+            name: "agy".to_owned(),
+            ok: false,
+            detail: error,
+        },
+    });
+    // A second installation is not an error, but it is the reason a patch or a
+    // version check can look at a build the user is not running.
+    let installs = provider::installed();
+    if installs.len() > 1 {
+        let others: Vec<String> = installs
+            .iter()
+            .skip(1)
+            .take(3)
+            .map(|agy| format!("v{} at {}", agy.version, agy.path.display()))
+            .collect();
+        checks.push(Check {
+            name: "agy installs".to_owned(),
+            ok: true,
+            detail: format!(
+                "{} found · using {} · also {}",
+                installs.len(),
+                installs[0].path.display(),
+                others.join("; ")
+            ),
+        });
+    }
+    if !installs.is_empty() {
+        checks.push(match crate::patch::state() {
+            Ok(crate::patch::State::Stock) => Check {
+                name: "patch".to_owned(),
+                ok: true,
+                detail: "stock · `chai patch apply --yes` removes the location gate".to_owned(),
+            },
+            Ok(crate::patch::State::Patched) => Check {
+                name: "patch".to_owned(),
+                ok: true,
+                detail: "patched".to_owned(),
+            },
+            Ok(crate::patch::State::Unsupported) => Check {
+                name: "patch".to_owned(),
+                ok: false,
+                detail: "no signature for this agy build; `chai update` may add one".to_owned(),
+            },
+            Err(error) => Check {
+                name: "patch".to_owned(),
+                ok: false,
+                detail: error,
+            },
+        });
+    }
+    let aside = crate::quarantine::aside();
+    if !aside.is_empty() {
+        checks.push(Check {
+            name: "set aside".to_owned(),
+            ok: true,
+            detail: format!(
+                "{} relay(s) after a region rejection; `chai relay list` shows them",
+                aside.len()
+            ),
+        });
+    }
     checks
 }
 

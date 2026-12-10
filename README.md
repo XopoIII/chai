@@ -109,7 +109,7 @@ cargo build --release --locked
 | `chai check --matrix` | probe every browser domain on every relay and protocol, save the grid |
 | `chai doctor [--json] [--fix]` | read-only diagnostics: relay, uplink, hosts pins, stale proxy, foreign rules; `--fix` restarts a stopped service, rewrites the WSL block and clears set-aside relays |
 | `chai update [--check]` | install or check the latest release (sha256 verified) |
-| `chai web [--dry-run]` | browser rules for one session; Ctrl-C restores them |
+| `chai web [--dry-run] [--persist]` | browser rules for one session; Ctrl-C restores them, `--persist` keeps them (needs the service) |
 | `chai relay list\|update` | show or refresh extra relay addresses from `relay_list`; list marks addresses set aside after a region rejection and shows how often each answered |
 | `chai relay clear` | forget the set-aside addresses and try them again |
 | `chai relay add\|remove <ip>` | add or remove one address in the config the service reads |

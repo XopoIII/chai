@@ -102,8 +102,9 @@ JSON has `"class":"region"`. That relay passes every TLS test but leaves from a 
 API does not serve, so Google answers its traffic with
 `400 User location is not supported` (`FAILED_PRECONDITION`).
 
-chai sets the addresses that carried the request aside for 30 minutes. The next `chai
-check`, plan or service start uses another one:
+chai sets the addresses that carried the request aside for 30 minutes. `chai check`
+retries once by itself with the next address, so a single rejection usually ends with a
+working attempt. The next `chai check`, plan or service start uses the remaining ones:
 
 ```sh
 chai relay list          # the set-aside addresses are marked

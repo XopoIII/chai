@@ -42,6 +42,8 @@ pub(crate) struct Args {
     pub(crate) relay_value: Option<String>,
     pub(crate) yes: bool,
     pub(crate) dry_run: bool,
+    /// `chai web --persist`: leave the browser rules in place after exit.
+    pub(crate) persist: bool,
     pub(crate) force: bool,
     pub(crate) port: Option<u16>,
     pub(crate) no_proxy: bool,
@@ -123,6 +125,7 @@ pub(crate) fn parse_args() -> Result<Args, String> {
             }
             "web" => args.command = Command::Web,
             "--dry-run" => args.dry_run = true,
+            "--persist" => args.persist = true,
             "--force" => args.force = true,
             "--fix" => args.fix = true,
             "--report" => args.report = true,
@@ -215,7 +218,7 @@ Usage:
   chai check [--json]      run agy models through the proxy and verify it works
   chai check --matrix      probe every browser domain on every relay and protocol
   chai check --google      check whether Google sends a relay to the captcha page
-  chai web [--dry-run]     browser rules for one session; Ctrl-C restores them
+  chai web [--dry-run] [--persist]   browser rules for one session; --persist keeps them
   chai revert              restore files recorded in the journal
   chai patch [action]      inspect, back up or restore the agy binary
   chai relay [action]      list, update, scan, check, add, remove or clear

@@ -33,6 +33,14 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
         style.hint("`chai web --dry-run` still validates relays on any platform");
         return ExitCode::from(1);
     }
+    if args.persist && !args.dry_run && !crate::service::is_active() {
+        style.err(
+            "persist",
+            "the rules would point at 127.0.0.1:53 with nothing listening",
+        );
+        style.hint("install the service first: `chai install`, or drop --persist");
+        return ExitCode::from(1);
+    }
 
     let relays = match &args.relay {
         Some(relay) => vec![relay.clone()],
@@ -64,6 +72,83 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
         throttled,
         ..
     } = plan;
+    report_gaps(style, args, &skipped, &direct, &throttled);
+    if rules.is_empty() {
+        style.err(
+            "relays",
+            "none of the configured relays serves a browser group",
+        );
+        style.hint("try another relay: chai web --relay <ip>");
+        return ExitCode::from(1);
+    }
+
+    if args.dry_run {
+        return dry_run(style, &rules, &statuses, &domains, &throttled);
+    }
+
+    if !web::is_root() {
+        return elevate(style, args);
+    }
+
+    if args.persist {
+        return persist(style, args, rules, domains);
+    }
+    apply(style, args, rules, domains)
+}
+
+/// Writes the rules and leaves them: the service keeps answering on port 53.
+///
+/// A foreground relay is not started on purpose. It could not bind 53 while the
+/// service owns it, and it would die with this process anyway.
+fn persist(
+    style: &Style,
+    args: &Args,
+    rules: BTreeMap<String, Vec<Ipv4Addr>>,
+    domains: BTreeSet<String>,
+) -> ExitCode {
+    let anchor = rules
+        .keys()
+        .next()
+        .cloned()
+        .unwrap_or_else(|| "gemini.google.com".to_owned());
+    match web::apply(&domains, args.force) {
+        Ok(count) => {
+            style.ok("resolver", &format!("{count} files written"));
+            if web::registered(&anchor) {
+                style.ok("system dns", &format!("{anchor} -> 127.0.0.1"));
+            } else {
+                style.warn(
+                    "system dns",
+                    &format!("{anchor} is not routed to 127.0.0.1 yet; flush the cache"),
+                );
+            }
+        }
+        Err(error) => {
+            style.err("resolver", &error);
+            if error.contains("another tool") {
+                style.hint(
+                    "an existing rule is not ours; remove it or re-run with --force (the old file is backed up)",
+                );
+            }
+            return ExitCode::from(1);
+        }
+    }
+    web::flush_cache();
+    style.ok(
+        "persist",
+        "the rules stay after exit; `chai revert` removes them",
+    );
+    ExitCode::SUCCESS
+}
+
+/// Reports the domains that stay direct and the ones that stalled.
+fn report_gaps(
+    style: &Style,
+    args: &Args,
+    skipped: &[String],
+    direct: &[String],
+    throttled: &[String],
+) {
     if !skipped.is_empty() {
         style.info(
             "skipped",
@@ -100,24 +185,6 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
             style.info("list", &throttled.join(", "));
         }
     }
-    if rules.is_empty() {
-        style.err(
-            "relays",
-            "none of the configured relays serves a browser group",
-        );
-        style.hint("try another relay: chai web --relay <ip>");
-        return ExitCode::from(1);
-    }
-
-    if args.dry_run {
-        return dry_run(style, &rules, &statuses, &domains, &throttled);
-    }
-
-    if !web::is_root() {
-        return elevate(style, args);
-    }
-
-    apply(style, args, rules, domains)
 }
 
 fn dry_run(
@@ -224,6 +291,9 @@ fn elevate(style: &Style, args: &Args) -> ExitCode {
     }
     if args.force {
         command.arg("--force");
+    }
+    if args.persist {
+        command.arg("--persist");
     }
     command.arg("--yes");
     style.info("sudo", "requesting administrator rights for /etc/resolver");

@@ -16,6 +16,11 @@ the system. `chai check --matrix` probes every domain on every relay over HTTP/1
 TLS 1.2 and TLS 1.3 and writes `matrix.tsv` to the state directory. `chai revert` also
 removes web rules.
 
+`chai web --persist` writes the same rules and exits instead of waiting for Ctrl-C. The
+background service keeps answering on `127.0.0.1:53`, so the browser keeps working; this
+is why it refuses when the service is not running — the rules would point at a port with
+nothing behind it. `chai revert` or `chai uninstall` removes them.
+
 ## Linux
 
 Linux has no per-domain resolver setting for the whole host. When `systemd-resolved` is

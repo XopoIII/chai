@@ -23,6 +23,14 @@ struct Outcome {
     timed_out: bool,
 }
 
+/// One live attempt: the proxy it ran through, what `agy` answered, and the
+/// addresses that carried the request.
+struct Attempt {
+    models: usize,
+    outcome: Outcome,
+    primary: Vec<String>,
+}
+
 /// Runs `agy models` through the proxy and reports what happened.
 pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     let config = Config::load();
@@ -49,18 +57,68 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
         style.ok("agy", &format!("v{} · {}", agy.version, agy.path.display()));
     }
 
-    let proxy = match session::start_proxy(style, args, &config, args.json) {
+    // A region rejection is a property of the relay, not of the account, so one
+    // more attempt with the next address is cheap and turns a dead end into a
+    // working setup. Only the region class retries: a quota or auth failure
+    // would fail identically everywhere.
+    let mut tries = 0;
+    loop {
+        tries += 1;
+        let attempt = match live(style, args, &config, &agy.path) {
+            Ok(attempt) => attempt,
+            Err(code) => return code,
+        };
+        let failure = classify(&attempt.outcome);
+        if failure == Some(Failure::Region) && !attempt.primary.is_empty() {
+            crate::quarantine::block_all(&attempt.primary, "the API rejected the relay's region");
+            if tries < 2 && !crate::relaylist::live(&config).is_empty() {
+                if !args.json {
+                    style.warn("relay", "the region was rejected; trying the next address");
+                }
+                continue;
+            }
+        }
+        if failure.is_none() && attempt.models > 0 {
+            crate::modelstamp::record(attempt.models);
+            // A success is the only proof that the whole path works; keep the
+            // configuration that produced it for `chai doctor --fix`.
+            crate::snapshot::save();
+        }
+        let detail = failure.map_or_else(
+            || "ok".to_owned(),
+            |failure| failure.message(attempt.outcome.code.unwrap_or(-1)),
+        );
+        report(
+            style,
+            args,
+            failure,
+            &attempt.outcome,
+            attempt.models,
+            &detail,
+        );
+
+        return if failure.is_none() && attempt.models > 0 {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::from(1)
+        };
+    }
+}
+
+/// Starts a proxy, runs the live command and stops the proxy again.
+fn live(style: &Style, args: &Args, config: &Config, agy: &Path) -> Result<Attempt, ExitCode> {
+    let proxy = match session::start_proxy(style, args, config, args.json) {
         Ok(proxy) => proxy,
         Err(code) => {
             if args.json {
                 println!("{{\"ok\":false,\"models\":0,\"detail\":\"proxy setup failed\"}}");
             }
-            return code;
+            return Err(code);
         }
     };
 
     let outcome = match ui::spin(style, "running agy models", || {
-        run_models(&agy.path, &config, proxy.as_ref())
+        run_models(agy, config, proxy.as_ref())
     }) {
         Ok(outcome) => outcome,
         Err(error) => {
@@ -68,7 +126,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
                 active.stop();
             }
             style.err("run", &error.to_string());
-            return ExitCode::from(1);
+            return Err(ExitCode::from(1));
         }
     };
     // The address that carried the request is the one the region rejection
@@ -77,29 +135,11 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     if let Some(active) = &proxy {
         active.stop();
     }
-
-    let models = count_models(&outcome.stdout);
-    let failure = classify(&outcome);
-    if failure == Some(Failure::Region) && !primary.is_empty() {
-        crate::quarantine::block_all(&primary, "the API rejected the relay's region");
-    }
-    if failure.is_none() && models > 0 {
-        crate::modelstamp::record(models);
-        // A success is the only proof that the whole path works; keep the
-        // configuration that produced it for `chai doctor --fix`.
-        crate::snapshot::save();
-    }
-    let detail = failure.map_or_else(
-        || "ok".to_owned(),
-        |failure| failure.message(outcome.code.unwrap_or(-1)),
-    );
-    report(style, args, failure, &outcome, models, &detail);
-
-    if failure.is_none() && models > 0 {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::from(1)
-    }
+    Ok(Attempt {
+        models: count_models(&outcome.stdout),
+        outcome,
+        primary,
+    })
 }
 
 /// Prints the result once, in the shape the caller asked for.
@@ -125,8 +165,8 @@ fn report(
         style.err("live", detail);
         if failure == Failure::Region {
             style.hint(
-                "the relay is set aside for 30 minutes; run `chai check` again \
-                 to use the next address, or `chai relay clear` to retry it",
+                "the rejected relay is set aside for 30 minutes; \
+                 `chai relay list` shows it, `chai relay clear` retries it",
             );
         }
         if failure == Failure::Unpatched {
