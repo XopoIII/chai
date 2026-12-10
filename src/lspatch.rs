@@ -24,6 +24,7 @@ use crate::config;
 use crate::sha256;
 
 mod discover;
+mod meta;
 pub(crate) use discover::targets;
 
 /// The literal the client gate reads. Renaming it keeps the length.
@@ -155,6 +156,9 @@ pub(crate) fn apply(target: &Target) -> Result<Applied, String> {
             target.path.display()
         ));
     }
+    // A running copy holds the file on Windows and would keep the old bytes in
+    // memory everywhere. Stop it; the app starts a new one from the patched file.
+    stop_holders(&target.path);
     let backup = remember(target, &data)?;
     let replaced = replace_all(&data);
     write_atomically(&target.path, &replaced)?;
@@ -188,7 +192,9 @@ fn remember(target: &Target, data: &[u8]) -> Result<PathBuf, String> {
     let dir = backup_dir();
     std::fs::create_dir_all(&dir)
         .map_err(|error| format!("cannot create {}: {error}", dir.display()))?;
-    let hash = sha256::hex(data);
+    let mut hasher = sha256::Sha256::new();
+    hasher.update(data);
+    let hash = sha256::hex(&hasher.finalize());
     let short = &hash[..12.min(hash.len())];
     let stem = target.path.file_stem().map_or("language_server", |name| {
         name.to_str().unwrap_or("language_server")
@@ -230,21 +236,9 @@ pub(crate) fn backups() -> Vec<Backup> {
             continue;
         }
         let meta = path.with_extension("bak.meta");
-        let Ok(text) = std::fs::read_to_string(&meta) else {
+        let Some((version, hash, source)) = meta::fields(&meta, &path) else {
             continue;
         };
-        let mut version = String::new();
-        let mut hash = String::new();
-        let mut source = String::new();
-        for line in text.lines() {
-            if let Some(value) = line.strip_prefix("version=") {
-                value.trim().clone_into(&mut version);
-            } else if let Some(value) = line.strip_prefix("sha256=") {
-                value.trim().clone_into(&mut hash);
-            } else if let Some(value) = line.strip_prefix("source=") {
-                value.trim().clone_into(&mut source);
-            }
-        }
         if source.is_empty() || hash.is_empty() {
             continue;
         }
@@ -330,23 +324,49 @@ fn write_atomically(path: &Path, data: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
+/// Splits a `\\wsl.localhost\<distro>\...` path into the distribution and the
+/// POSIX path inside it.
+fn wsl_parts(path: &Path) -> Option<(String, String)> {
+    let text = path.to_string_lossy();
+    let rest = text
+        .strip_prefix(r"\\wsl.localhost\")
+        .or_else(|| text.strip_prefix(r"\\wsl$\"))?;
+    let (distro, inside) = rest.split_once('\\')?;
+    Some((distro.to_owned(), format!("/{}", inside.replace('\\', "/"))))
+}
+
+/// Stops the process that holds the file, so a write is never blocked and the
+/// app cannot keep running the old binary.
+fn stop_holders(path: &Path) {
+    if let Some((distro, inside)) = wsl_parts(path) {
+        let _ = std::process::Command::new("wsl.exe")
+            .args(["-d", &distro, "-u", "root", "pkill", "-f", &inside])
+            .output();
+        return;
+    }
+    #[cfg(windows)]
+    {
+        let _ = std::process::Command::new("taskkill")
+            .args(["/F", "/IM", "language_server.exe"])
+            .output();
+    }
+    #[cfg(unix)]
+    {
+        let _ = std::process::Command::new("pkill")
+            .args(["-f", &path.to_string_lossy()])
+            .output();
+    }
+}
+
 /// A Windows write into `\\wsl.localhost` loses the executable bit, and the app
 /// checks `test -x` before it decides to re-download the server. Put it back.
 #[cfg(windows)]
 fn make_executable(path: &Path) {
-    let text = path.to_string_lossy();
-    let rest = text
-        .strip_prefix(r"\\wsl.localhost\")
-        .or_else(|| text.strip_prefix(r"\\wsl$\"));
-    let Some(rest) = rest else {
+    let Some((distro, posix)) = wsl_parts(path) else {
         return;
     };
-    let Some((distro, inside)) = rest.split_once('\\') else {
-        return;
-    };
-    let posix = format!("/{}", inside.replace('\\', "/"));
     let _ = std::process::Command::new("wsl.exe")
-        .args(["-d", distro, "-u", "root", "chmod", "755", &posix])
+        .args(["-d", &distro, "-u", "root", "chmod", "755", &posix])
         .status();
 }
 

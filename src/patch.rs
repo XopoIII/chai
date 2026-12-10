@@ -323,6 +323,9 @@ pub(crate) fn apply_at(agy: &crate::provider::Agy) -> Result<Applied, String> {
             agy.path.display()
         ));
     };
+    // Close the CLI before its bytes are rewritten: a running copy would keep
+    // the old code in memory and, on Windows, keep the file locked.
+    stop_agy();
     let backup = write_backup(&agy.path, &agy.version, agy.size)?;
     let mut patched = data;
     let offset = gate.offset();
@@ -347,6 +350,22 @@ pub(crate) fn apply_at(agy: &crate::provider::Agy) -> Result<Applied, String> {
         signature: gate.name(),
         backup: backup.path,
     })
+}
+
+/// Stops `agy` so the write is not blocked and the old build is not kept alive.
+fn stop_agy() {
+    #[cfg(windows)]
+    {
+        let _ = std::process::Command::new("taskkill")
+            .args(["/F", "/IM", "agy.exe"])
+            .output();
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = std::process::Command::new("pkill")
+            .args(["-x", "agy"])
+            .output();
+    }
 }
 
 fn write_atomically(path: &Path, data: &[u8]) -> Result<(), String> {

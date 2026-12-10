@@ -96,6 +96,14 @@ fn patch_servers(style: &Style) -> bool {
     }
     let mut ok = true;
     for target in &targets {
+        style.info(
+            "ide",
+            &format!(
+                "{} · {:.0} MB · checking",
+                target.path.display(),
+                target.size as f64 / 1_000_000.0
+            ),
+        );
         match lspatch::state(&target.path) {
             Ok(lspatch::State::Patched) => {
                 style.info(
@@ -103,24 +111,28 @@ fn patch_servers(style: &Style) -> bool {
                     &format!("{} is already patched", target.path.display()),
                 );
             }
-            Ok(lspatch::State::Stock) => match lspatch::apply(target) {
-                Ok(applied) => {
-                    style.ok(
-                        "ide",
-                        &format!(
-                            "{} {} patched · {} occurrences · {}",
-                            applied.path.display(),
-                            lspatch::label(&applied.version),
-                            applied.occurrences,
-                            applied.backup.display()
-                        ),
-                    );
+            Ok(lspatch::State::Stock) => {
+                match crate::ui::spin(style, "patching the language server", || {
+                    lspatch::apply(target)
+                }) {
+                    Ok(applied) => {
+                        style.ok(
+                            "ide",
+                            &format!(
+                                "{} {} patched · {} occurrences · {}",
+                                applied.path.display(),
+                                lspatch::label(&applied.version),
+                                applied.occurrences,
+                                applied.backup.display()
+                            ),
+                        );
+                    }
+                    Err(error) => {
+                        style.warn("ide", &error);
+                        ok = false;
+                    }
                 }
-                Err(error) => {
-                    style.warn("ide", &error);
-                    ok = false;
-                }
-            },
+            }
             Ok(lspatch::State::Unsupported) => {
                 style.warn(
                     "ide",
