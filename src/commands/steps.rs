@@ -133,6 +133,11 @@ pub(crate) fn install_system(
     {
         rows.push((kind, "relays".to_owned(), detail));
     }
+    if let Some((kind, detail)) =
+        crate::providerlist::sync_to(style, &system, &crate::config::system_data_dir())
+    {
+        rows.push((kind, "providers".to_owned(), detail));
+    }
 
     match crate::ui::spin(style, "writing the unit", || service::write_unit(&binary)) {
         Ok(()) => rows.push(('o', "unit".to_owned(), "written".to_owned())),

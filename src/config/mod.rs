@@ -19,6 +19,8 @@ pub(crate) struct Config {
     pub(crate) direct_first: bool,
     /// Optional URL or path with extra relay addresses.
     pub(crate) relay_list: Option<String>,
+    /// Optional URL or path with extra Smart DNS providers (format v1).
+    pub(crate) providers_list: Option<String>,
     /// Ask public Smart DNS providers for their relay addresses.
     pub(crate) smart_dns: bool,
     /// Provider DNS servers; the built-in list is used when empty.
@@ -41,6 +43,7 @@ impl Default for Config {
             ecs_subnet: None,
             direct_first: false,
             relay_list: None,
+            providers_list: None,
             smart_dns: true,
             smart_dns_providers: Vec::new(),
         }
@@ -227,6 +230,11 @@ impl Config {
                         config.relay_list = Some(value);
                     }
                 }
+                "providers_list" | "provider_source" => {
+                    if !value.is_empty() {
+                        config.providers_list = Some(value);
+                    }
+                }
                 "smart_dns" => {
                     config.smart_dns = matches!(
                         value.to_ascii_lowercase().as_str(),
@@ -286,6 +294,7 @@ impl Config {
             && self.ecs_subnet == other.ecs_subnet
             && self.direct_first == other.direct_first
             && self.relay_list == other.relay_list
+            && self.providers_list == other.providers_list
             && self.smart_dns == other.smart_dns
             && left_providers == right_providers
     }
@@ -337,7 +346,12 @@ auto_update = no\n\
 smart_dns = yes\n\
 # smart_dns_providers - comma-separated provider DNS servers; the built-in\n\
 # list is used when empty.\n\
-# smart_dns_providers = 193.233.112.88, 212.109.195.93\n";
+# smart_dns_providers = 193.233.112.88, 212.109.195.93\n\
+#\n\
+# providers_list - HTTPS URL or local file with extra Smart DNS providers, one\n\
+# public IPv4 address per line and a `# chai providers v1` header. The built-in\n\
+# list stays as the fallback.\n\
+# providers_list = https://example.org/chai-providers.txt\n";
 
 #[cfg(test)]
 mod tests {

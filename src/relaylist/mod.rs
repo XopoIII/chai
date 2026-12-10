@@ -217,8 +217,17 @@ fn update(style: &Style, config: &Config, verbose: bool) -> ExitCode {
 }
 
 fn fetch(style: &Style, source: &str) -> Result<Vec<String>, String> {
+    let text = read_text(style, source, "the relay list")?;
+    Ok(text.lines().filter_map(parse_relay).collect())
+}
+
+/// Reads a list source: an HTTPS URL or a local path, with a size cap.
+///
+/// Shared with the provider list, which has the same shape and the same trust
+/// rules: HTTPS or a local file, never plain HTTP.
+pub(crate) fn read_text(style: &Style, source: &str, what: &str) -> Result<String, String> {
     let text = if source.starts_with("https://") {
-        crate::ui::spin(style, "downloading the relay list", || download(source))?
+        crate::ui::spin(style, &format!("downloading {what}"), || download(source))?
     } else if source.starts_with("http://") {
         return Err("only https URLs or local paths are accepted".to_owned());
     } else {
@@ -227,7 +236,7 @@ fn fetch(style: &Style, source: &str) -> Result<Vec<String>, String> {
     if text.len() > MAX_BYTES {
         return Err(format!("{source} is larger than {MAX_BYTES} bytes"));
     }
-    Ok(text.lines().filter_map(parse_relay).collect())
+    Ok(text)
 }
 
 fn download(url: &str) -> Result<String, String> {
@@ -256,7 +265,7 @@ fn download(url: &str) -> Result<String, String> {
 }
 
 /// Accepts one public IPv4 address per line; comments start with `#`.
-pub(super) fn parse_relay(line: &str) -> Option<String> {
+pub(crate) fn parse_relay(line: &str) -> Option<String> {
     let value = line.split('#').next()?.trim();
     if value.is_empty() {
         return None;

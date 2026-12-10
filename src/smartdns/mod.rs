@@ -14,25 +14,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use crate::config::Config;
 use crate::egress;
 
-/// Providers that hand out their own relay addresses, in preference order.
-///
-/// The first value is the name shown by `chai relay scan` and `chai doctor`;
-/// the second is the public DNS server that answers with the provider relay.
-const PROVIDERS: &[(&str, &str)] = &[
-    ("Pereval (US)", "153.80.200.170"),
-    ("GeoHide EU", "143.20.64.192"),
-    ("GeoHide EU", "5.175.161.40"),
-    ("GeoHide US", "192.255.159.240"),
-    ("GeoHide US", "107.175.76.134"),
-    ("Malw.link", "179.254.166.171"),
-    ("Malw.link", "95.216.204.218"),
-    ("GeoHide", "193.233.112.88"),
-    ("Comss.one", "212.109.195.93"),
-    ("Dagami", "48.102.213.179"),
-    ("DNS-AI", "45.151.102.219"),
-    ("MagicDNS", "217.144.190.216"),
-];
-
 /// Reference resolvers used to tell a substituted answer from a real one.
 const REFERENCES: &[&str] = &["77.88.8.8", "1.1.1.1", "8.8.8.8"];
 
@@ -175,24 +156,18 @@ fn now() -> u64 {
         .map_or(0, |duration| duration.as_secs())
 }
 
-/// Provider addresses: the config list when set, the built-in list otherwise.
+/// Provider addresses: the config list when set, the shipped and cached list otherwise.
 pub(super) fn providers(config: &Config) -> Vec<String> {
     if config.smart_dns_providers.is_empty() {
-        PROVIDERS
-            .iter()
-            .map(|(_, address)| (*address).to_owned())
-            .collect()
+        crate::providerlist::addresses()
     } else {
         config.smart_dns_providers.clone()
     }
 }
 
-/// Human name of a provider by its DNS address; config-only servers are `custom`.
+/// Human name of a provider by its DNS address; list-only servers are `custom`.
 fn provider_name(address: &str) -> &'static str {
-    PROVIDERS
-        .iter()
-        .find(|(_, known)| *known == address)
-        .map_or("custom", |(name, _)| *name)
+    crate::providerlist::builtin_name(address)
 }
 
 /// One verified relay found by [`scan`].
@@ -385,7 +360,7 @@ mod tests {
         };
         assert_eq!(providers(&config), vec!["1.1.1.1".to_owned()]);
         config.smart_dns_providers.clear();
-        assert_eq!(providers(&config).len(), PROVIDERS.len());
+        assert_eq!(providers(&config).len(), crate::providerlist::BUILTIN.len());
     }
 
     #[test]

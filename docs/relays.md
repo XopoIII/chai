@@ -88,6 +88,20 @@ does not serve a surface is skipped after the TLS check.
 `smart_dns_providers =` in the config replaces this list; entries are plain DNS
 addresses. `chai relay scan` labels addresses from a custom list as `custom`.
 
+The built-in list ships with the binary, and providers move between releases.
+`providers_list =` points at an HTTPS URL or a local file that can be refreshed
+without a new build:
+
+```
+# chai providers v1
+153.80.200.170
+193.233.112.88
+```
+
+The header names the format; a future `v2` is rejected instead of misread, and a
+broken or empty list never removes the built-in providers. Entries are merged and
+deduplicated, and `chai install` caches the list next to the service state.
+
 ## External sources
 
 The relay addresses are the A records these services return for a covered

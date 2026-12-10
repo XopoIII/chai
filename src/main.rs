@@ -27,6 +27,7 @@ mod plan;
 mod planner;
 mod prompt;
 mod provider;
+mod providerlist;
 mod proxy;
 mod quarantine;
 #[cfg(windows)]
