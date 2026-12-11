@@ -4,7 +4,7 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
-## Unreleased
+## 0.19.0 — 2026-12-11
 
 ### Added
 
@@ -20,6 +20,23 @@ All notable changes to chai are recorded here. The format follows
   filter, WAF or account check answers inside TLS, after chai has opened the path. The
   troubleshooting page covers `content-blocked` and `sensitive_words_detected` and how to
   tell them apart from a broken relay.
+- The whole interface now follows the documentation palette: an amber wordmark with its live
+  state, one aligned label column, dim section rules, rounded panels and a closing card that
+  names the next action. `chai install`, `chai update`, `chai status`, `chai doctor`,
+  `chai web` and `chai relay` report each step as it finishes instead of printing it later.
+- A long value wraps under its own column instead of starting at the left edge, and the layout
+  follows the terminal width up to 100 columns. The wordmark switches the console to UTF-8 on
+  Windows and puts the previous code page back on exit.
+- Secondary text uses a readable grey instead of the dim attribute, which disappeared on dark
+  terminal themes; rules and borders keep a quieter grey of their own.
+- The menu is built from one table of items, so a key, its description and the command it runs
+  cannot drift apart. It is navigated with the arrow keys, Enter runs the selected item, a
+  digit runs that item directly, and `q` or Escape closes it; a terminal that cannot enter raw
+  mode, and `--plain`, keep the numbered prompt.
+- `CHAI_THEME=light` darkens the accent for a light terminal background, `FORCE_COLOR=1`
+  renders the full layout when the output is captured by an IDE or a log pane that is not a
+  terminal. `NO_COLOR`, `--plain` and `--json` keep their previous plain output, and no
+  dependency was added.
 
 ## 0.18.4 — 2026-12-11
 
