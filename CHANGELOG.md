@@ -4,6 +4,37 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## 0.20.0 — 2026-12-11
+
+### Added
+
+- A Smart DNS provider is now asked over its DoH endpoint when plain `udp/53` answers nothing,
+  with the hostname pinned to the provider's own address through `curl --resolve`: the
+  certificate is still verified for the real name, and no third-party resolver sees it. Only
+  the three providers that publish an endpoint are covered; `smart_dns_doh = no` turns the
+  fallback off, and the answer goes through the same reference comparison and TLS probe as
+  every other answer.
+- Every `chai doctor` row now carries a stable `code`, the `zone` it belongs to (`network`,
+  `environment`, `service`, `client`, `account`, `setup`) and, for a failed row, one `advice`
+  line. Codes survive a rewritten sentence and an address inside a name, so a script can
+  branch on `relay_probe` instead of parsing `relay 45.91.138.24`.
+- `chai doctor --from <file>` replays a `doctor --json` report without probing anything: the
+  rows are read from the file and rendered the same way, with the same exit code. A support
+  report from another machine can be read here.
+- Relays known to answer `400 User location is not supported` never win a candidate slot on
+  latency alone. The built-in list is extended by `deny =` lines in the published catalog, an
+  address named with `relay =` is always tried, and `chai doctor` reports a pinned address
+  that is on the list.
+- `chai doctor` warns when a public name resolves into `198.18.0.0/15` or `240.0.0.0/4`: a TUN
+  client (Clash, mihomo, sing-box) owns DNS at that point, and every relay probe fails with a
+  TLS error that names nothing. A busy port 53 now reports its owner in the same row.
+- The language-server patch discovers `~/.antigravity-server-insiders/bin/<version>` next to
+  the stable layout, on macOS, Linux and inside each WSL distribution.
+- Two new documentation clusters in English and Russian: the region pages (Antigravity and
+  Gemini in Russia, a comparison of the four approaches) and the diagnosis pages (an error
+  index, a five-command verification, an FAQ). The FAQ and the verification steps become
+  `FAQPage` and `HowTo` structured data, extracted from the page itself so they cannot drift.
+
 ## 0.19.0 — 2026-12-11
 
 ### Added
