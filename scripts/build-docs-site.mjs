@@ -91,8 +91,7 @@ function stripLanguageSwitch(body) {
   return lines.join('\n');
 }
 
-function describe(body) {
-  const blocks = body.split(/\n\s*\n/);
+function describe(body) {  const blocks = body.split(/\n\s*\n/);
   for (const block of blocks) {
     const text = block.trim();
     if (!text || text.startsWith('#') || text.startsWith('```') || text.startsWith('|')) continue;
@@ -109,6 +108,84 @@ function describe(body) {
     return `${cut.slice(0, cut.lastIndexOf(' ') + 1).trim()}...`;
   }
   return '';
+}
+
+/**
+ * Question and answer pairs taken from `##`/`###` headings that end with a question mark.
+ * The first paragraph after the heading is the answer. Extracting them from the page itself
+ * means the structured data cannot drift from the text a reader sees.
+ */
+function faqFrom(body) {
+  const lines = body.split('\n');
+  const pairs = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    const heading = /^#{2,3}\s+(.*\?)\s*$/.exec(lines[index]);
+    if (!heading) continue;
+    const answer = [];
+    for (let next = index + 1; next < lines.length; next += 1) {
+      const line = lines[next];
+      if (/^#{1,6}\s/.test(line)) break;
+      if (!line.trim()) {
+        if (answer.length) break;
+        continue;
+      }
+      if (line.startsWith('```') || line.startsWith('|') || /^[-*]\s/.test(line)) break;
+      answer.push(line);
+    }
+    const text = plainText(answer.join(' '));
+    if (text) pairs.push({ q: plainText(heading[1]), a: text });
+  }
+  return pairs;
+}
+
+/**
+ * Steps from the ordered list under a `## Steps` heading, for a `HowTo`. The first sentence
+ * of a step becomes its name and the rest its text; a step without a sentence keeps its
+ * whole text as the name.
+ */
+function howToFrom(body) {
+  const lines = body.split('\n');
+  // `Steps` is the English heading; its Russian mirror is written as escapes so this file
+  // stays ASCII, and it names the same list. Only these two names are accepted, so an
+  // ordinary numbered list in a guide never turns into a `HowTo`.
+  const start = lines.findIndex((line) => /^##\s+(Steps|\u0428\u0430\u0433\u0438)\s*$/.test(line));
+  if (start === -1) return [];
+  const steps = [];
+  let current = null;
+  for (let index = start + 1; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (/^#{1,2}\s/.test(line)) break;
+    const item = /^\d+\.\s+(.*)$/.exec(line);
+    if (item) {
+      current = [item[1]];
+      steps.push(current);
+      continue;
+    }
+    if (!current) continue;
+    if (!line.trim()) {
+      current = null;
+      continue;
+    }
+    current.push(line);
+  }
+  return steps
+    .map((parts) => plainText(parts.join(' ')))
+    .filter(Boolean)
+    .map((text) => {
+      const sentence = /^(.+?[.!?])\s+(.+)$/.exec(text);
+      return sentence
+        ? { name: sentence[1], text: sentence[2] }
+        : { name: text.slice(0, 80), text };
+    });
+}
+
+/** Plain text of a paragraph or a heading: link targets dropped, markup removed. */
+function plainText(text) {
+  return text
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[*_`]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 function parseFrontmatter(source, text) {
@@ -303,7 +380,14 @@ async function collect() {
   for (const name of await readMarkdownList('docs')) {
     if (name === 'README.md') continue;
     const slug = name.slice(0, -3);
-    await addDocumentPage({ source: `docs/${name}`, locale: 'en', slug, kind: 'doc', title: LABELS.en.pages[slug] });
+    await addDocumentPage({
+      source: `docs/${name}`,
+      locale: 'en',
+      slug,
+      kind: 'doc',
+      title: LABELS.en.pages[slug],
+      description: LABELS.en.descriptions[slug],
+    });
     if (isFile(`docs/ru/${name}`)) {
       await addDocumentPage({
         source: `docs/ru/${name}`,
@@ -312,6 +396,7 @@ async function collect() {
         kind: 'doc',
         route: routeFor('ru', slug),
         title: LABELS.ru.pages[slug],
+        description: LABELS.ru.descriptions[slug],
       });
     }
   }
@@ -445,10 +530,14 @@ function buildSidebar(releases) {
   });
 
   return [
-    group('start', ['overview', 'docs'].map((slug) => item('en', slug))),
+    group('start', ['overview', 'docs', 'faq'].map((slug) => item('en', slug))),
+    group('region', ['antigravity-in-russia', 'gemini-in-russia', 'comparison'].map((slug) => item('en', slug))),
     group('guides', ['browser-web', 'service', 'relays', 'homebrew', 'patch'].map((slug) => item('en', slug))),
     group('reference', ['tooling', 'json'].map((slug) => item('en', slug))),
-    group('troubleshooting', ['troubleshooting'].map((slug) => item('en', slug))),
+    group(
+      'troubleshooting',
+      ['troubleshooting', 'antigravity-errors', 'verify'].map((slug) => item('en', slug)),
+    ),
     group('releases', ['releases', ...releases.map((version) => `releases/${version}`)].map((slug) => item('en', slug))),
     group('blog', ['blog'].map((slug) => item('en', slug))),
   ];
@@ -515,6 +604,10 @@ async function main() {
     };
     if (page.kind === 'post') fields.sidebar = { hidden: true };
     if (page.kind === 'post' || page.kind === 'release') fields.date = page.date || undefined;
+    const faq = faqFrom(page.body);
+    if (faq.length > 0) fields.faq = faq;
+    const howto = howToFrom(page.body);
+    if (howto.length > 0) fields.howto = howto;
     const file = outputFile(page.route);
     await mkdir(path.dirname(file), { recursive: true });
     await writeFile(file, `${frontmatter(fields)}${page.body.trim()}\n`, 'utf8');

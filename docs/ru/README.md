@@ -5,6 +5,16 @@ English · Русский
 - [`troubleshooting.md`](troubleshooting.md) — что делать, когда что-то не работает:
   регион, модель, две установки `agy`, WSL, VPN, капча, Copilot, Grok, Flow, следы
   других инструментов.
+- [`antigravity-in-russia.md`](antigravity-in-russia.md) — два отказа, что работает по
+  поверхностям и чего chai изменить не может.
+- [`gemini-in-russia.md`](gemini-in-russia.md) — путь через браузер: локальный DNS,
+  безопасный DNS, AI Studio и ключ API.
+- [`comparison.md`](comparison.md) — chai, инструменты с патчем и Smart DNS, полный VPN и
+  ручной файл hosts рядом.
+- [`antigravity-errors.md`](antigravity-errors.md) — все сообщения одной таблицей, со слоем,
+  которому они принадлежат.
+- [`verify.md`](verify.md) — пять команд и как читать каждую строку.
+- [`faq.md`](faq.md) — короткие ответы на вопросы, которые возникают первыми.
 - [`relays.md`](relays.md) — что такое релей, откуда брать адреса, карантин после
   отказа по региону и счётчики.
 - [`service.md`](service.md) — фоновая служба: установка, юниты, блок в шелле,
@@ -17,6 +27,6 @@ English · Русский
   нотаризация.
 - [`tooling.md`](tooling.md) — линты, форматирование и пороги для Rust и Go.
 - [`json.md`](json.md) — формы JSON у `status`, `doctor`, `check` и `support --report`.
-- [`releases/0.18.4.md`](releases/0.18.4.md) — что изменилось в текущем релизе.
+- [`releases/0.20.0.md`](releases/0.20.0.md) — что изменилось в текущем релизе.
 
 Английские версии лежат на уровень выше, в [`docs/`](../README.md).

@@ -1,0 +1,49 @@
+# The error index
+
+English · [Russian](ru/antigravity-errors.md)
+
+Every message below comes from a different layer. The layer decides who can fix it:
+a network path, a local build, an account, or a quota. Fixing the wrong layer is why
+people reinstall Antigravity, change a relay and still see the same line.
+
+| Message | Layer | First move |
+| --- | --- | --- |
+| `400 User location is not supported for the API use` | network | the relay leaves from a country the API does not serve: [read](blog/user-location-not-supported.md) |
+| `Your current account is not eligible` | account | the account's country is the decision: [read](blog/account-not-eligible.md) |
+| `#3501`, `You do not have a valid license`, `SUBSCRIPTION_REQUIRED` | account / licence | check the subscription or the account's access: [read](blog/antigravity-3501.md) |
+| `Verification Required`, `not eligible for Gemini Code Assist` | account | verify the Google account, or use another one |
+| `Quota exceeded`, `Rate limit exceeded` | quota | wait for the limit to reset, or pick another model |
+| `Agent execution terminated due to error` | client | find the step that failed: [read](blog/agent-execution-terminated.md) |
+| `No models available` | mixed | three causes, one symptom: [read](blog/no-models-available.md) |
+| The model list is empty after an update | client build | [read](blog/no-models-after-update.md) |
+| `The file was not modified` | client | [read](blog/antigravity-file-not-modified.md) |
+| `TLS` verification timeout | network | [read](blog/tls-verification-timeout.md) |
+| `502 Bad Gateway` from `127.0.0.1:8899` | network, local | the proxy could not open a relay: [read](blog/agent-execution-terminated.md) |
+| A browser page does not load while the CLI works | network, browser | [read](blog/relay-no-browser-answer.md) |
+| `No DoH provider answered` | network | [read](blog/no-doh-provider-answered.md) |
+| WiFi works, a mobile carrier does not | network | [read](blog/mobile-carriers.md) |
+| Everything fails in WSL but works in Windows | network, WSL | [read](blog/antigravity-wsl2.md) |
+
+## Three questions that identify the layer
+
+1. **Does `chai check` pass?** It makes a real `agy models` request through the
+   proxy. If it passes, the network path and the model request work, and the failure
+   in the client is a tool call or a local step.
+2. **What is `class`?** `region` means the address was refused and set aside,
+   `unpatched` means the local build still carries the gate, `quota` means the relay is
+   fine and the account hit a limit.
+3. **Does the same account work from another network?** If it does, the layer is the
+   network. If it does not, the layer is the account, and no local tool moves it.
+
+## What a reinstall does not fix
+
+Uninstalling and installing Antigravity again restores the same client-side gate and
+signs in the same account. It is a reasonable move for a corrupted build and a waste
+of time for a message that names a country, a licence or a quota.
+
+## Collecting a report
+
+`chai support --report` writes `chai-support.json`: service state, relay counters, the
+model stamp and the environment with proxy values reduced to `set` or `unset`. It
+contains no tokens, no prompts and no logs, so it is safe to attach to an issue. For
+the shapes of every JSON field, see [JSON output](json.md).

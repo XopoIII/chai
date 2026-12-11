@@ -5,6 +5,16 @@ English · [Russian](ru/README.md)
 - [`troubleshooting.md`](troubleshooting.md) - what to do when something is wrong:
   region, model, two `agy` builds, WSL, VPN, captcha, Copilot, Grok, Flow, traces of
   other tools.
+- [`antigravity-in-russia.md`](antigravity-in-russia.md) - the two refusals, which
+  surfaces work, and what chai cannot change.
+- [`gemini-in-russia.md`](gemini-in-russia.md) - the browser path: local DNS, secure
+  DNS, AI Studio and the API key.
+- [`comparison.md`](comparison.md) - chai, patch and Smart DNS tools, a full VPN and a
+  hand-written hosts file, side by side.
+- [`antigravity-errors.md`](antigravity-errors.md) - every message in one table with
+  the layer that owns it.
+- [`verify.md`](verify.md) - five commands and how to read each row.
+- [`faq.md`](faq.md) - short answers to the questions that come first.
 - [`relays.md`](relays.md) — what a relay is, where the addresses come from, the
   set-aside list after a region rejection, and the counters.
 - [`service.md`](service.md) — the background service: install, units, the shell
@@ -17,6 +27,6 @@ English · [Russian](ru/README.md)
   tap, notarization.
 - [`tooling.md`](tooling.md) — lints, formatting and thresholds for Rust and Go.
 - [`json.md`](json.md) — the JSON shapes of `status`, `doctor`, `check` and `support --report`.
-- [`releases/0.18.4.md`](releases/0.18.4.md) — what changed in the current release.
+- [`releases/0.20.0.md`](releases/0.20.0.md) — what changed in the current release.
 
 Russian versions live in [`docs/ru/`](ru/README.md).

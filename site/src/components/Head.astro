@@ -14,6 +14,11 @@ import { basePath, siteUrl } from '../../site.mjs';
 const { id, lang, entry } = Astro.locals.starlightRoute;
 const { title, description, date } = entry.data;
 
+// Question and answer pairs and how-to steps are extracted from the page by
+// `scripts/build-docs-site.mjs`; a page without them simply emits neither node.
+const faq = Array.isArray(entry.data.faq) ? entry.data.faq : [];
+const howto = Array.isArray(entry.data.howto) ? entry.data.howto : [];
+
 const pagePath = `${basePath}/${id ? `${id}/` : ''}`.replace(/\/{2,}/g, '/');
 const url = new URL(pagePath, siteUrl).href;
 const image = new URL(`${basePath}/og.png`, siteUrl).href;
@@ -59,6 +64,30 @@ const collection = {
   isPartOf: { '@type': 'WebSite', name: 'chai', url: `${siteUrl}${basePath}/` },
 };
 
+const extras = [];
+if (faq.length > 0) {
+  extras.push({
+    '@type': 'FAQPage',
+    inLanguage: lang,
+    url,
+    mainEntity: faq.map(({ q, a }) => ({
+      '@type': 'Question',
+      name: q,
+      acceptedAnswer: { '@type': 'Answer', text: a },
+    })),
+  });
+}
+if (howto.length > 0) {
+  extras.push({
+    '@type': 'HowTo',
+    name: title,
+    description,
+    inLanguage: lang,
+    url,
+    step: howto.map(({ name, text }) => ({ '@type': 'HowToStep', name, text })),
+  });
+}
+
 const graph = isHome
   ? [
       application,
@@ -69,6 +98,8 @@ const graph = isHome
     : isPost || isRelease || id
       ? [article]
       : [];
+
+graph.push(...extras);
 
 const json = JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(
   /</g,

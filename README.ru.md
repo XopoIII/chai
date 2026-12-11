@@ -339,6 +339,18 @@ Copilot и Grok. Другие CLI наследуют тот же прокси ч
 [`llms.txt`](https://xopoiii.github.io/chai/llms.txt) — краткая машиночитаемая сводка для
 AI-ассистентов.
 
+- [`docs/antigravity-in-russia.md`](docs/antigravity-in-russia.md) — два отказа, каждая
+  поверхность и что chai изменить не может. [Русский](docs/ru/antigravity-in-russia.md).
+- [`docs/gemini-in-russia.md`](docs/gemini-in-russia.md) — путь через браузер: локальный
+  DNS, безопасный DNS, AI Studio и ключ API. [Русский](docs/ru/gemini-in-russia.md).
+- [`docs/comparison.md`](docs/comparison.md) — chai, инструменты с патчем и Smart DNS, полный
+  VPN и ручной hosts. [Русский](docs/ru/comparison.md).
+- [`docs/antigravity-errors.md`](docs/antigravity-errors.md) — все сообщения одной
+  таблицей, со слоем. [Русский](docs/ru/antigravity-errors.md).
+- [`docs/verify.md`](docs/verify.md) — пять команд и как читать каждую строку.
+  [Русский](docs/ru/verify.md).
+- [`docs/faq.md`](docs/faq.md) — короткие ответы на первые вопросы.
+  [Русский](docs/ru/faq.md).
 - [`docs/service.md`](docs/service.md) — служба, её файлы и как заменить другой обходной
   инструмент. [Русский](docs/ru/service.md).
 - [`docs/browser-web.md`](docs/browser-web.md) — браузерные домены, DNS и оговорки.

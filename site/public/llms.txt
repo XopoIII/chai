@@ -7,6 +7,8 @@
 > not replace TLS certificates: the client still performs its own handshake with the real
 > hostname.
 
+Version: 0.19.0. Last verified: 2026-12-11.
+
 Key facts:
 
 - Install: `brew install XopoIII/chai/chai`, or the release script
@@ -27,10 +29,31 @@ Key facts:
   `cargo install chai`.
 - License: MIT. No analytics, no telemetry, no account.
 
+What it can and cannot fix:
+
+- `400 User location is not supported for the API use` is a network refusal: the request
+  leaves from a country the API does not serve. A verified relay in a supported country is
+  the fix.
+- `Your current account is not eligible`, `#3501`, `SUBSCRIPTION_REQUIRED`, a verification
+  requirement and a quota are account-side decisions. chai names the class and does not
+  change the account's country, the licence or the quota.
+- TLS is never terminated, no root certificate is installed, and no traffic is decrypted.
+
 Docs:
 
 - [Overview](https://xopoiii.github.io/chai/): what chai does, what it needs, first install.
 - [Documentation index](https://xopoiii.github.io/chai/docs/): every guide in one place.
+- [Antigravity in Russia](https://xopoiii.github.io/chai/antigravity-in-russia/): the two
+  refusals, every surface, and what stays Google's decision.
+- [Gemini in Russia](https://xopoiii.github.io/chai/gemini-in-russia/): the browser path,
+  secure DNS, AI Studio, the API key.
+- [Comparison](https://xopoiii.github.io/chai/comparison/): chai, patch plus Smart DNS tools,
+  a full VPN and a hand-written hosts file, side by side.
+- [Error index](https://xopoiii.github.io/chai/antigravity-errors/): every message in one
+  table with the layer that owns it.
+- [Verify the setup](https://xopoiii.github.io/chai/verify/): five commands and how to read
+  each row.
+- [FAQ](https://xopoiii.github.io/chai/faq/): short answers, including "is it a VPN".
 - [Service](https://xopoiii.github.io/chai/service/): the background service, its files and
   how it replaces another bypass tool.
 - [Browser](https://xopoiii.github.io/chai/browser-web/): browser domains, DNS and caveats.
@@ -46,10 +69,16 @@ Docs:
 - [Blog](https://xopoiii.github.io/chai/blog/): one error message per post, its real causes
   and the fix.
 
-Russian:
+Russian (the same pages, translated; labels stay English on purpose, the pages do not):
 
 - [Overview in Russian](https://xopoiii.github.io/chai/ru/overview/)
-- [Russian documentation](https://xopoiii.github.io/chai/ru/docs/)
-- [Russian blog](https://xopoiii.github.io/chai/ru/blog/)
+- [Antigravity in Russia](https://xopoiii.github.io/chai/ru/antigravity-in-russia/)
+- [Gemini in Russia](https://xopoiii.github.io/chai/ru/gemini-in-russia/)
+- [Comparison](https://xopoiii.github.io/chai/ru/comparison/)
+- [Error index](https://xopoiii.github.io/chai/ru/antigravity-errors/)
+- [Verify the setup](https://xopoiii.github.io/chai/ru/verify/)
+- [FAQ](https://xopoiii.github.io/chai/ru/faq/)
+- [Documentation](https://xopoiii.github.io/chai/ru/docs/)
+- [Blog](https://xopoiii.github.io/chai/ru/blog/)
 
 Source: https://github.com/XopoIII/chai

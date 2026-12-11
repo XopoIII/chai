@@ -21,6 +21,10 @@ const schema = docsSchema({
     // Publication date, emitted for blog posts and release notes; it feeds the
     // `BlogPosting`/`TechArticle` structured data.
     date: z.string().optional(),
+    // Question and answer pairs lifted from the page's own headings, emitted as `FAQPage`.
+    faq: z.array(z.object({ q: z.string(), a: z.string() })).optional(),
+    // Steps lifted from the ordered list under `## Steps`, emitted as `HowTo`.
+    howto: z.array(z.object({ name: z.string(), text: z.string() })).optional(),
   }),
 });
 

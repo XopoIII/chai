@@ -129,7 +129,7 @@ cargo build --release --locked
 | `chai check` | live end-to-end test: `agy models` through the proxy |
 | `chai check --matrix` | probe every browser domain on every relay and protocol, save the grid |
 | `chai probe <url> [--json]` | check one URL through the same path and print its HTTP status; a 4xx is the server's answer, not a broken path |
-| `chai doctor [--json] [--fix]` | read-only diagnostics: relay, uplink, hosts pins, stale proxy, foreign rules; `--fix` restarts a stopped service, rewrites the WSL block and clears set-aside relays |
+| `chai doctor [--json] [--fix] [--from f]` | read-only diagnostics with a stable `code` and `zone` per row: relay, uplink, hosts pins, stale proxy, foreign rules, a TUN that owns DNS; `--fix` restarts a stopped service, rewrites the WSL block and clears set-aside relays; `--from` replays a saved report |
 | `chai update [--check\|--rollback]` | install or check the latest release (sha256 verified); `--rollback` puts the binary from before the last update back |
 | `chai web [--dry-run] [--persist]` | browser rules for one session; Ctrl-C restores them, `--persist` keeps them (needs the service) |
 | `chai relay list\|update` | show or refresh extra relay addresses from `relay_list`; list marks addresses set aside after a region rejection and shows how often each answered |
@@ -207,6 +207,7 @@ direct_first = no
 ecs_subnet = 45.131.64.0/24
 relay_list = https://raw.githubusercontent.com/XopoIII/chai/main/relays.txt
 smart_dns = yes
+# smart_dns_doh = yes
 # smart_dns_providers = 193.233.112.88, 153.80.200.170
 # providers_list = https://raw.githubusercontent.com/XopoIII/chai/main/providers.txt
 # catalog = https://raw.githubusercontent.com/XopoIII/chai/main/catalog.txt
@@ -223,9 +224,12 @@ can add addresses from an HTTPS URL or a local file; every entry must be a publi
 address and the last good list is kept when a download fails.
 
 With `smart_dns = yes` chai also asks public Smart DNS providers for their relay
-addresses. Every answer is compared with independent resolvers and checked with a real TLS
-request, so a direct Google address or a dead provider is ignored; when no provider relay
-verifies, the configured addresses are used. Providers are third-party, so their addresses
+addresses. A provider is asked on `udp/53` first; a network that drops or rewrites that
+traffic answers nothing, so the same provider is asked over its DoH endpoint with the
+hostname pinned to the provider's own address (`smart_dns_doh = no` disables the fallback,
+and curl is required for it). Every answer is compared with independent resolvers and
+checked with a real TLS request, so a direct Google address or a dead provider is ignored;
+when no provider relay verifies, the configured addresses are used. Providers are third-party, so their addresses
 and availability change over time; `smart_dns_providers` overrides the built-in list, and
 `providers_list` points at a versioned list (`# chai providers v1`, one public IPv4 address
 per line) that can be refreshed without a new release; `catalog` does the same for relays
@@ -342,6 +346,11 @@ is a short machine-readable summary for AI assistants.
 
 - [`docs/service.md`](docs/service.md) — the service, its files and how to replace another
   bypass tool.
+- [`docs/antigravity-in-russia.md`](docs/antigravity-in-russia.md) — the two refusals, every
+  surface, and what chai cannot change.
+- [`docs/antigravity-errors.md`](docs/antigravity-errors.md) — every message in one table,
+  with the layer that owns it.
+- [`docs/verify.md`](docs/verify.md) — five commands and how to read each row.
 - [`docs/browser-web.md`](docs/browser-web.md) — browser domains, DNS and caveats.
 - [`docs/troubleshooting.md`](docs/troubleshooting.md) — busy ports, broken pages, logs.
 - [`docs/relays.md`](docs/relays.md) — what a relay is, where to find one, how to verify it,
