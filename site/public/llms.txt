@@ -13,8 +13,9 @@ Key facts:
   `curl -fsSL https://github.com/XopoIII/chai/releases/latest/download/install.sh | sh`,
   or PowerShell on Windows.
 - Platforms: macOS, Linux with systemd-resolved, Windows 11 with WSL2.
-- Commands: `chai` (menu), `chai install`, `chai status`, `chai check`, `chai doctor`,
-  `chai web`, `chai patch`, `chai update`, `chai uninstall`.
+- Commands: `chai` (menu), `chai install`, `chai status`, `chai check`, `chai probe <url>`,
+  `chai doctor`, `chai run`, `chai exec`, `chai web`, `chai patch`, `chai update`,
+  `chai uninstall`.
 - The proxy listens on `127.0.0.1:8899` by default (`proxy_port` in the config).
 - Configuration is a text file: `~/.config/chai/config.conf`; the installed service reads
   `/usr/local/etc/chai/config.conf` (macOS) or `/etc/chai/config.conf` (Linux).
