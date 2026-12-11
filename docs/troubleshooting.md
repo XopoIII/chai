@@ -123,6 +123,36 @@ together with everything else.
 `unpatched` or `http`. A support bundle built from it separates a wrong relay from a wrong
 local build without reading the raw answer.
 
+## The provider rejects the request body
+
+A request ends with HTTP 400 and a body like
+`{"error":{"code":"content-blocked","message":"content-blocked (request id: ...)"}}`, or with
+HTTP 500 and `sensitive_words_detected`. The `request id` belongs to the provider, not to
+chai.
+
+Those answers come from the provider's own content filter or WAF, inside TLS and before the
+model runs. chai only opens the TCP path and never sees the body, so no relay address and no
+retry changes this answer. It is the provider refusing the payload, not the network refusing
+the provider.
+
+A raw tool result is the usual trigger: a list of URLs, a base64 blob, a minified file. What
+helps is to summarize or drop that output before it enters the context, or to switch the
+model or the provider. Repeating the identical request is deterministic and only spends
+time.
+
+To separate "the path is broken" from "the server answered", probe the host:
+
+```sh
+chai probe https://example.com/v1/models
+chai probe https://example.com/v1/models --json
+```
+
+Any HTTP status proves the path: a 401 or a 403 is the server's answer, not a relay failure.
+`chai probe` prints the status, time and size, discards the body, and drops the userinfo and
+the query from the URL before it shows it. A local adapter that terminates TLS can log the
+rejected request and its `request id`; chai deliberately does not terminate TLS, which is
+why it names the boundary instead.
+
 ## `agy` says the account is not available in this location
 
 That message comes from the client after `loadCodeAssist` returns an ineligible flag. It is

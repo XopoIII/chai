@@ -97,6 +97,7 @@ fn main() -> ExitCode {
         }
         cli::Command::Doctor => commands::doctor::run(&style, &args),
         cli::Command::Check => commands::check::run(&style, &args),
+        cli::Command::Probe => commands::probe::run(&style, &args),
         cli::Command::Revert => commands::revert::run(&style),
         cli::Command::Patch => commands::patch::run(&style, args.patch_action.as_deref(), args.yes),
         cli::Command::Web => commands::web::run(&style, &args),

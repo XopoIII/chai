@@ -6,6 +6,7 @@ pub(crate) mod exec;
 pub(crate) mod install;
 pub(crate) mod menu;
 pub(crate) mod patch;
+pub(crate) mod probe;
 pub(crate) mod proxy;
 pub(crate) mod revert;
 pub(crate) mod run;

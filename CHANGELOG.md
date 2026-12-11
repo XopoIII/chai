@@ -4,6 +4,23 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- `chai probe <url>` checks one address through the same path as the CLIs and prints the
+  HTTP status, time and size. `--no-proxy` forces the direct path, and `--json` prints the
+  same facts for scripts. Any HTTP status counts as an answer, so a 4xx is the server's
+  decision and not a broken relay. `http://` URLs are probed directly because chai tunnels
+  HTTPS only; the URL in the output has its userinfo and query removed.
+
+### Changed
+
+- The documentation now states what a relay does and does not fix: a provider's content
+  filter, WAF or account check answers inside TLS, after chai has opened the path. The
+  troubleshooting page covers `content-blocked` and `sensitive_words_detected` and how to
+  tell them apart from a broken relay.
+
 ## 0.18.3 — 2026-12-11
 
 ### Fixed
