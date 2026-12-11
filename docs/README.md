@@ -36,6 +36,6 @@ English · [Russian](ru/README.md)
   tap, notarization.
 - [`tooling.md`](tooling.md) — lints, formatting and thresholds for Rust and Go.
 - [`json.md`](json.md) — the JSON shapes of `status`, `doctor`, `check` and `support --report`.
-- [`releases/0.23.0.md`](releases/0.23.0.md) — what changed in the current release.
+- [`releases/0.23.1.md`](releases/0.23.1.md) — what changed in the current release.
 
 Russian versions live in [`docs/ru/`](ru/README.md).

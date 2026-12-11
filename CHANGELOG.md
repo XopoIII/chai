@@ -4,6 +4,14 @@ All notable changes to chipai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## 0.23.1 — 2026-12-11
+
+### Changed
+
+- `cargo install chipai` is a supported path in the README, on the site and in `llms.txt`.
+  The crate on crates.io carries the same README, so the package page describes every way to
+  install it. Nothing in the binary changed from 0.23.0.
+
 ## 0.23.0 — 2026-12-11
 
 ### Added

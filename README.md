@@ -17,7 +17,7 @@ its questions a single time: the background service, update checks, and one live
 that proves the path. `chipai check` repeats that verdict whenever you want it:
 
 ```text
-  chipai 0.23.0
+  chipai 0.23.1
   ✓ models  34 available
   ✓ live    the proxied path works end to end
   · relay   45.91.138.24
@@ -88,6 +88,12 @@ Windows (PowerShell):
 irm https://github.com/XopoIII/chipai/releases/latest/download/install.ps1 | iex
 ```
 
+With a Rust toolchain, from crates.io:
+
+```sh
+cargo install chipai
+```
+
 Both installers put `chipai` on the PATH for the current window and new terminals and then
 start `chipai install` when a terminal is attached, so the setup asks its questions once:
 install the service, and check for updates daily. Answer no to run `chipai install` later
@@ -95,8 +101,9 @@ yourself. `chipai install` asks for sudo on macOS and Linux and for UAC on Windo
 native shell (PowerShell, cmd, Git Bash, MSYS2, fish) inherits that PATH; inside WSL a `chipai`
 wrapper calls the Windows binary.
 
-The tap, the release installer and a source build are the three supported paths. The crate
-has no external dependencies, so a source build needs only the stable Rust toolchain.
+The tap, the release installer, `cargo install` and a source build are the supported paths.
+The crate has no external dependencies, so a source build needs only the stable Rust
+toolchain.
 
 On Windows the installer also turns off automatic DNS-over-HTTPS (Windows DNS plus Chrome
 and Edge policies) while chipai is installed, writes the proxy block into every WSL2

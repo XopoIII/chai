@@ -15,7 +15,7 @@ curl -fsSL https://github.com/XopoIII/chipai/releases/latest/download/install.sh
 доказывает путь. `chipai check` повторяет этот вердикт в любой момент:
 
 ```text
-  chipai 0.23.0
+  chipai 0.23.1
   ✓ models  34 available
   ✓ live    the proxied path works end to end
   · relay   45.91.138.24
@@ -86,6 +86,12 @@ Windows (PowerShell):
 irm https://github.com/XopoIII/chipai/releases/latest/download/install.ps1 | iex
 ```
 
+Если есть Rust, из crates.io:
+
+```sh
+cargo install chipai
+```
+
 Оба установщика прописывают `chipai` в PATH для текущего окна и новых терминалов и сразу
 запускают `chipai install`, если есть терминал: все вопросы задаются один раз — про службу и
 про ежедневную проверку обновлений. Ответьте нет, чтобы запустить `chipai install` позже.
@@ -93,8 +99,8 @@ irm https://github.com/XopoIII/chipai/releases/latest/download/install.ps1 | iex
 (PowerShell, cmd, Git Bash, MSYS2, fish) наследуют этот PATH; внутри WSL обёртка `chipai`
 вызывает Windows-бинарник.
 
-Tap, установщик релиза и сборка из исходников — три поддерживаемых пути. Внешних
-зависимостей у крейта нет, поэтому для сборки нужен только стабильный Rust.
+Tap, установщик релиза, `cargo install` и сборка из исходников — поддерживаемые пути.
+Внешних зависимостей у крейта нет, поэтому для сборки нужен только стабильный Rust.
 
 На Windows установщик также отключает автоматический DNS-over-HTTPS (DNS Windows и политики
 Chrome и Edge), пока chipai установлен, записывает блок прокси в каждый дистрибутив WSL2

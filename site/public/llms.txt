@@ -11,13 +11,13 @@
 > it fails: relay, uplink, DNS, service, client or account. `chipai doctor` reports the same
 > findings without changing anything.
 
-Version: 0.23.0. Last verified: 2026-12-11.
+Version: 0.23.1. Last verified: 2026-12-11.
 
 Key facts:
 
-- Install: `brew install XopoIII/chipai/chipai`, or the release script
+- Install: `brew install XopoIII/chipai/chipai`, the release script
   `curl -fsSL https://github.com/XopoIII/chipai/releases/latest/download/install.sh | sh`,
-  or PowerShell on Windows.
+  PowerShell on Windows, or `cargo install chipai` from crates.io.
 - Platforms: macOS, Linux with systemd-resolved, Windows 11 with WSL2.
 - Commands: `chipai` (menu), `chipai install`, `chipai status`, `chipai check`, `chipai probe <url>`,
   `chipai doctor`, `chipai run`, `chipai exec`, `chipai web`, `chipai patch`, `chipai update`,
