@@ -46,6 +46,10 @@ hide traffic from a network operator, or as an anonymity tool: chai is not a VPN
 promise that a service accepts an account, and it does not bypass authentication or payment.
 If every connection has to leave from another country, a VPN is the right tool.
 
+It also does not make a provider accept a request its own filter rejects: moderation, a WAF
+or an account check answers inside TLS, after chai has opened the path, and is outside its
+reach.
+
 ## Quick start
 
 macOS:
@@ -124,6 +128,7 @@ cargo build --release --locked
 | `chai exec <cmd>` | run any command through the same proxy (`claude`, `codex`, ...) |
 | `chai check` | live end-to-end test: `agy models` through the proxy |
 | `chai check --matrix` | probe every browser domain on every relay and protocol, save the grid |
+| `chai probe <url> [--json]` | check one URL through the same path and print its HTTP status; a 4xx is the server's answer, not a broken path |
 | `chai doctor [--json] [--fix]` | read-only diagnostics: relay, uplink, hosts pins, stale proxy, foreign rules; `--fix` restarts a stopped service, rewrites the WSL block and clears set-aside relays |
 | `chai update [--check\|--rollback]` | install or check the latest release (sha256 verified); `--rollback` puts the binary from before the last update back |
 | `chai web [--dry-run] [--persist]` | browser rules for one session; Ctrl-C restores them, `--persist` keeps them (needs the service) |
@@ -147,6 +152,9 @@ agy / browser
 ```
 
 - Only the configured hosts go through the relay; everything else goes direct.
+- A relay restores reachability, not acceptance: a content filter, a WAF or an account check
+  answers inside TLS, after chai has done its job. `chai probe` shows the path and the
+  status, and does not change the answer.
 - Every browser domain is probed first: names the relay cannot serve stay on the normal
   resolver. `AAAA` and `HTTPS` hints are suppressed for routed names so clients stay on
   IPv4.

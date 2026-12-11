@@ -35,6 +35,100 @@ impl Variant {
     }
 }
 
+/// The result of probing one URL through the proxy or directly.
+#[derive(Debug)]
+pub(crate) struct UrlCheck {
+    pub(crate) code: u16,
+    pub(crate) latency_ms: u128,
+    pub(crate) bytes: u64,
+    /// Why curl produced no HTTP answer; `None` when the server answered.
+    pub(crate) error: Option<String>,
+}
+
+impl UrlCheck {
+    /// True when the server answered, whatever the status code.
+    ///
+    /// A 4xx or a 5xx is the server's decision, not a broken path, and the
+    /// caller must not report it as a relay failure.
+    pub(crate) fn answered(&self) -> bool {
+        self.error.is_none() && (100..600).contains(&self.code)
+    }
+}
+
+/// Fetches one URL with `curl`, optionally through a proxy.
+///
+/// The body is discarded: a probe never prints data from the answer or a token
+/// that was pasted into the URL.
+pub(crate) fn check_url(url: &str, proxy: Option<&str>, timeout_secs: u64) -> UrlCheck {
+    let timeout = timeout_secs.to_string();
+    let mut command = Command::new("curl");
+    command.args([
+        "-sS",
+        "-o",
+        DEV_NULL,
+        "-w",
+        "%{http_code} %{time_total} %{size_download}",
+        "--max-time",
+        timeout.as_str(),
+    ]);
+    match proxy {
+        // The point is to exercise the proxied path, so an inherited NO_PROXY
+        // must not silently turn this into a direct request.
+        Some(proxy) => command.args(["--noproxy", "", "-x", proxy]),
+        // With no proxy asked for, stop curl from picking one up from the
+        // environment: a direct probe must really be direct.
+        None => command.args(["--noproxy", "*"]),
+    };
+    command.arg(url);
+    match command.output() {
+        Ok(output) => {
+            let text = String::from_utf8_lossy(&output.stdout);
+            let (code, latency_ms, bytes) = parse_metrics(&text);
+            let answered = output.status.success() && (100..600).contains(&code);
+            let error = if answered {
+                None
+            } else {
+                let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+                Some(if stderr.is_empty() {
+                    format!("HTTP {code}")
+                } else {
+                    stderr
+                })
+            };
+            UrlCheck {
+                code,
+                latency_ms,
+                bytes,
+                error,
+            }
+        }
+        Err(error) => UrlCheck {
+            code: 0,
+            latency_ms: 0,
+            bytes: 0,
+            error: Some(format!("curl: {error}")),
+        },
+    }
+}
+
+/// Reads the status, time and size produced by curl's `-w` format.
+fn parse_metrics(text: &str) -> (u16, u128, u64) {
+    let mut parts = text.split_whitespace();
+    let code = parts
+        .next()
+        .and_then(|value| value.parse::<u16>().ok())
+        .unwrap_or(0);
+    let seconds = parts
+        .next()
+        .and_then(|value| value.parse::<f64>().ok())
+        .unwrap_or(0.0);
+    let bytes = parts
+        .next()
+        .and_then(|value| value.parse::<u64>().ok())
+        .unwrap_or(0);
+    (code, (seconds * 1000.0).round() as u128, bytes)
+}
+
 /// The result of probing one relay address.
 #[derive(Debug)]
 pub(crate) struct RelayCheck {
@@ -117,21 +211,8 @@ pub(crate) fn probe_variant(
 
     match output {
         Ok(output) => {
-            let text = String::from_utf8_lossy(&output.stdout).to_string();
-            let mut parts = text.split_whitespace();
-            let code = parts
-                .next()
-                .and_then(|value| value.parse::<u16>().ok())
-                .unwrap_or(0);
-            let seconds = parts
-                .next()
-                .and_then(|value| value.parse::<f64>().ok())
-                .unwrap_or(0.0);
-            let download = parts
-                .next()
-                .and_then(|value| value.parse::<u64>().ok())
-                .unwrap_or(0);
-            let latency_ms = (seconds * 1000.0).round() as u128;
+            let text = String::from_utf8_lossy(&output.stdout);
+            let (code, latency_ms, download) = parse_metrics(&text);
             let stderr = String::from_utf8_lossy(&output.stderr).to_ascii_lowercase();
             let ok = output.status.success() && (100..600).contains(&code);
             // curl exits with 4 when the installed build lacks an option.
@@ -253,5 +334,32 @@ mod tests {
     #[test]
     fn a_timeout_without_a_reply_is_not_throttling() {
         assert!(!is_throttled(false, 0, 15_000, 12));
+    }
+
+    #[test]
+    fn curl_metrics_are_read_from_the_write_out_line() {
+        assert_eq!(parse_metrics("200 0.412 1234"), (200, 412, 1234));
+        assert_eq!(parse_metrics("400 0.050 45"), (400, 50, 45));
+        assert_eq!(parse_metrics("000 0.000 0"), (0, 0, 0));
+        assert_eq!(parse_metrics(""), (0, 0, 0));
+        assert_eq!(parse_metrics("not a status"), (0, 0, 0));
+    }
+
+    #[test]
+    fn an_http_error_is_still_an_answer() {
+        let answered = UrlCheck {
+            code: 400,
+            latency_ms: 12,
+            bytes: 64,
+            error: None,
+        };
+        assert!(answered.answered());
+        let silent = UrlCheck {
+            code: 0,
+            latency_ms: 0,
+            bytes: 0,
+            error: Some("Could not connect".to_owned()),
+        };
+        assert!(!silent.answered());
     }
 }

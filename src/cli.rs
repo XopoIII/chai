@@ -9,6 +9,7 @@ pub(crate) enum Command {
     Exec,
     Doctor,
     Check,
+    Probe,
     Revert,
     Patch,
     Web,
@@ -35,6 +36,8 @@ pub(crate) struct Args {
     pub(crate) command: Command,
     pub(crate) passthrough: Vec<String>,
     pub(crate) relay: Option<String>,
+    /// `chai probe <url>`: the address to check.
+    pub(crate) probe_url: Option<String>,
     pub(crate) patch_action: Option<String>,
     pub(crate) service_action: Option<String>,
     pub(crate) relay_action: Option<String>,
@@ -90,6 +93,15 @@ pub(crate) fn parse_args() -> Result<Args, String> {
             }
             "doctor" => args.command = Command::Doctor,
             "check" => args.command = Command::Check,
+            "probe" => {
+                args.command = Command::Probe;
+                if let Some(next) = raw.get(index + 1)
+                    && !next.starts_with('-')
+                {
+                    args.probe_url = Some(next.clone());
+                    index += 1;
+                }
+            }
             "status" => args.command = Command::Status,
             "support" | "diagnostics" => args.command = Command::Support,
             "run" => args.command = Command::Run,
@@ -227,6 +239,7 @@ Usage:
   chai check [--json]      run agy models through the proxy and verify it works
   chai check --matrix      probe every browser domain on every relay and protocol
   chai check --google      check whether Google sends a relay to the captcha page
+  chai probe <url> [--json]   check one URL through the same path and print its status
   chai web [--dry-run] [--persist]   browser rules for one session; --persist keeps them
   chai revert              restore files recorded in the journal
   chai patch [action]      inspect, back up or restore the agy binary
@@ -247,7 +260,7 @@ Flags:
   --port <n>      DNS port for the service or web mode (default 53)
   --force         accept foreign resolver files and clean foreign hosts/DNS entries
   --yes           do not ask for confirmation
-  --no-proxy      run agy without the proxy
+  --no-proxy      run agy or probe without the proxy
   --no-patch      install without patching agy
   --auto-update   install and check for updates once a day (no prompt)
   --no-auto-update  keep updates manual

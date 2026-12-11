@@ -1,7 +1,8 @@
 # JSON output
 
-Four commands speak JSON: `chai status --json`, `chai doctor --json`,
-`chai check --json` and `chai support --report` (which writes `chai-support.json`).
+Five commands speak JSON: `chai status --json`, `chai doctor --json`,
+`chai check --json`, `chai probe --json` and `chai support --report` (which writes
+`chai-support.json`).
 They exist for scripts, monitoring and support reports, and they never contain
 tokens, prompts, account names or raw logs.
 
@@ -66,6 +67,29 @@ without parsing the text.
 aside, `unpatched` means the local build still has the eligibility gate, and
 `quota` means the relay is fine.
 
+## `chai probe --json`
+
+```json
+{"schema":1,"url":"https://example.com/v1/models","via":"relay","http":401,
+ "milliseconds":412,"bytes":45,"ok":true,"error":null,"note":null,"note_level":null}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `url` | the address that was checked, with userinfo and query removed |
+| `via` | `relay` when the host is routed, `direct` otherwise |
+| `http` | the status the server returned; `0` when nothing answered |
+| `milliseconds` | total time of the request |
+| `bytes` | size of the discarded body |
+| `ok` | the server answered; any status counts, including 4xx and 5xx |
+| `error` | why nothing answered, `null` when the server did |
+| `note` | why the probe did not use the proxy, `null` when it did |
+| `note_level` | `warn` when the proxy was down, `info` for an `http://` URL |
+
+`ok` is not "the request succeeded": it means the path carried it and the server
+answered. Inspect `http` for the decision, and do not retry a 4xx through another
+relay.
+
 ## `chai support --report`
 
 Writes `chai-support.json` in the current directory.
@@ -96,4 +120,5 @@ Writes `chai-support.json` in the current directory.
 chai status --json | jq -r '.rows[] | select(.name=="model") | .detail'
 chai doctor --json  | jq -e '[.checks[] | select(.ok|not)] | length == 0'
 chai check --json   | jq -e '.ok'
+chai probe https://example.com/ --json | jq -e '.ok'
 ```

@@ -1,7 +1,8 @@
 # JSON-вывод
 
-Четыре команды говорят на JSON: `chai status --json`, `chai doctor --json`,
-`chai check --json` и `chai support --report` (пишет `chai-support.json`). Они
+Пять команд говорят на JSON: `chai status --json`, `chai doctor --json`,
+`chai check --json`, `chai probe --json` и `chai support --report` (пишет
+`chai-support.json`). Они
 существуют для скриптов, мониторинга и отчётов поддержки и никогда не содержат
 токенов, промптов, имён аккаунтов или сырых логов.
 
@@ -66,6 +67,28 @@
 отложен, `unpatched` — что в локальной сборке остался гейт доступности, `quota` —
 что релей в порядке.
 
+## `chai probe --json`
+
+```json
+{"schema":1,"url":"https://example.com/v1/models","via":"relay","http":401,
+ "milliseconds":412,"bytes":45,"ok":true,"error":null,"note":null,"note_level":null}
+```
+
+| Поле | Значение |
+| --- | --- |
+| `url` | проверенный адрес без userinfo и query |
+| `via` | `relay`, когда хост маршрутизируется, иначе `direct` |
+| `http` | статус, который вернул сервер; `0`, если никто не ответил |
+| `milliseconds` | полное время запроса |
+| `bytes` | размер отброшенного тела |
+| `ok` | сервер ответил; подходит любой статус, включая 4xx и 5xx |
+| `error` | почему никто не ответил; `null`, если сервер ответил |
+| `note` | почему проверка не пошла через прокси; `null`, если пошла |
+| `note_level` | `warn`, когда прокси не слушает; `info` для URL `http://` |
+
+`ok` — это не «запрос прошёл»: он значит, что путь его провёл и сервер ответил.
+Решение смотрите в `http` и не повторяйте 4xx через другой релей.
+
 ## `chai support --report`
 
 Пишет `chai-support.json` в текущий каталог.
@@ -96,4 +119,5 @@
 chai status --json | jq -r '.rows[] | select(.name=="model") | .detail'
 chai doctor --json  | jq -e '[.checks[] | select(.ok|not)] | length == 0'
 chai check --json   | jq -e '.ok'
+chai probe https://example.com/ --json | jq -e '.ok'
 ```
