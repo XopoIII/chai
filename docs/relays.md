@@ -119,6 +119,28 @@ The header names the format; a future `v2` is rejected instead of misread, and a
 broken or empty list never removes the built-in providers. Entries are merged and
 deduplicated, and `chai install` caches the list next to the service state.
 
+### When plain DNS is filtered
+
+A provider is asked on `udp/53` first: it is one datagram and answers instantly
+where the network allows it. Some networks drop port 53 to a foreign address, and
+then the provider looks dead while it is not. The same providers publish a DoH
+endpoint, and chai asks it as a fallback:
+
+| Provider | DoH endpoint | Pinned address |
+| --- | --- | --- |
+| Pereval | `https://free.pereval.top/dns-query` | `153.80.200.170` |
+| MagicDNS | `https://dns.magicdns.ru/dns-query` | `217.144.190.216` |
+| Comss.one | `https://dns.comss.one/dns-query` | `212.109.195.93` |
+
+The hostname is pinned with `curl --resolve`, so the certificate is still
+verified for the real name while the connection goes to the provider's own
+address; no third-party resolver sees the name. An answer over DoH is not trusted
+more than an answer over UDP: it is compared with independent resolvers and
+verified with a real TLS request, like every other answer.
+
+`smart_dns_doh = no` turns the fallback off. curl is required for it, and a custom
+provider without a published endpoint keeps its plain-DNS path.
+
 ## External sources
 
 The relay addresses are the A records these services return for a covered
@@ -199,6 +221,33 @@ The mark expires on its own; `chai relay clear` removes it from every address,
 `chai relay clear <ip>` from one, and `chai doctor --fix` clears the list as part
 of a repair. Quarantine is state, not a ban: it lives next to the Smart DNS cache
 and `chai uninstall` removes it.
+
+## Addresses known to refuse by region
+
+Quarantine is learned after the fact, which costs one failed request and one
+confusing `400`. A small built-in list names addresses that are already known to
+answer `User location is not supported`, so they never win a candidate slot on
+latency alone: a relay next door is often the fastest and the least useful.
+
+The list is a hint, not a ban:
+
+- An address named with `relay =` is always tried, because an explicit choice
+  belongs to the user. `chai doctor` reports such an address instead of hiding it.
+- Candidates from `relay_list`, a catalog or a Smart DNS answer are filtered
+  before the first probe, and an answer that only resolves to a listed address
+  leaves the group to the configured relays.
+- The published catalog extends the built-in set with `deny =` lines, so the list
+  can move without a release:
+
+```text
+# chai catalog v1
+relay = 45.91.138.24
+provider = 193.233.112.88
+deny = 31.31.207.68
+```
+
+The same host may appear as a provider and as a denied exit: the line describes
+the relay role only, and a provider is still asked for its DNS answer.
 
 ## Relay counters
 

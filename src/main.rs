@@ -11,6 +11,8 @@ mod clock;
 mod commands;
 mod config;
 mod daemon;
+mod deny;
+mod diagnosis;
 mod dns;
 mod egress;
 #[cfg(windows)]

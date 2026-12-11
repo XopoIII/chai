@@ -30,6 +30,12 @@ pub(crate) fn targets() -> Vec<Target> {
         &home_dir().join("Applications"),
         "language_server",
     ));
+    // The layout a server install and a WSL/Remote-SSH extension use: one
+    // directory per version under `~/.antigravity-server/bin`. The insiders
+    // flavour keeps its own directory and carries the same binary.
+    for root in installed_server_bins(&home_dir()) {
+        candidates.extend(server_bin_dirs(&root, "language_server"));
+    }
 
     let mut seen = std::collections::BTreeSet::new();
     let mut found = Vec::new();
@@ -93,21 +99,27 @@ fn wsl_paths() -> Vec<PathBuf> {
     let mut found = Vec::new();
     for distro in distros {
         let root = PathBuf::from(format!(r"\\wsl.localhost\{distro}\root"));
-        found.extend(server_bin_dirs(
-            &root.join(".antigravity-server").join("bin"),
-            "language_server",
-        ));
+        for bin in installed_server_bins(&root) {
+            found.extend(server_bin_dirs(&bin, "language_server"));
+        }
         let home = PathBuf::from(format!(r"\\wsl.localhost\{distro}\home"));
         if let Ok(users) = std::fs::read_dir(&home) {
             for user in users.flatten() {
-                found.extend(server_bin_dirs(
-                    &user.path().join(".antigravity-server").join("bin"),
-                    "language_server",
-                ));
+                for bin in installed_server_bins(&user.path()) {
+                    found.extend(server_bin_dirs(&bin, "language_server"));
+                }
             }
         }
     }
     found
+}
+
+/// The `bin` directories of the stable and the insiders server install.
+fn installed_server_bins(home: &Path) -> Vec<PathBuf> {
+    ["antigravity-server", "antigravity-server-insiders"]
+        .iter()
+        .map(|name| home.join(format!(".{name}")).join("bin"))
+        .collect()
 }
 
 /// Each `bin` directory holds one `language_server` per app version.
@@ -166,4 +178,27 @@ fn version_of(path: &Path) -> String {
             || "unknown".to_owned(),
             |name| name.to_string_lossy().into_owned(),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_server_install_layout_covers_the_insiders_flavour() {
+        let bins = installed_server_bins(Path::new("/home/user"));
+        assert_eq!(bins.len(), 2);
+        assert!(bins[0].ends_with(".antigravity-server/bin"));
+        assert!(bins[1].ends_with(".antigravity-server-insiders/bin"));
+    }
+
+    #[test]
+    fn a_version_directory_names_the_version() {
+        let path = Path::new("/home/user/.antigravity-server/bin/2.39.0/language_server");
+        assert_eq!(version_of(path), "2.39.0");
+        assert_eq!(
+            version_of(Path::new("/opt/Antigravity/resources/bin")),
+            "unknown"
+        );
+    }
 }

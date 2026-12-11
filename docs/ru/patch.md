@@ -28,7 +28,7 @@ chai patch restore    # вернуть оригиналы (--yes)
 | Цель | Где лежит | Метод |
 | --- | --- | --- |
 | `agy` / `agy.exe` | все установки в `PATH`, `~/.antigravity/bin`, `Programs\*\bin`, папки расширений IDE | известная четырёхбайтовая сигнатура ветвления, меняется на месте |
-| `language_server` / `language_server.exe` | `Programs\*\resources\bin`, `~/.antigravity-server/bin/<версия>/`, внутри бандла macOS, `/opt` в Linux | каждый литерал `ineligible` переименовывается в `inexigible` |
+| `language_server` / `language_server.exe` | `Programs\*\resources\bin`, `~/.antigravity-server/bin/<версия>/`, `~/.antigravity-server-insiders/bin/<версия>/`, внутри бандла macOS, `/opt` в Linux | каждый литерал `ineligible` переименовывается в `inexigible` |
 
 Патч language server сохраняет длину строки: `ineligible` и `inexigible` — по десять
 байт. Смещения, релокации, таблица символов Go и размер файла не меняются, поэтому

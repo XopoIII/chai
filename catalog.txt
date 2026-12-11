@@ -2,7 +2,8 @@
 #
 # One published list for both kinds of address. `relay` is an SNI passthrough
 # address for Antigravity, ChatGPT, Claude and Copilot. `provider` is a public
-# Smart DNS resolver that answers with its own relay.
+# Smart DNS resolver that answers with its own relay. `deny` is an address known
+# to answer `User location is not supported`, kept out of the candidate pool.
 #
 # Point `catalog =` at this file, or at your own copy. The header protects the
 # format: a future version is rejected instead of misread, and a broken file
@@ -25,3 +26,13 @@ provider = 212.109.195.93
 provider = 48.102.213.179
 provider = 45.151.102.219
 provider = 217.144.190.216
+
+# Exits that answer the region refusal. A line affects the relay role only: the
+# same host can still be asked as a provider, and an address named with
+# `relay =` in a config is always tried.
+deny = 31.31.207.68
+deny = 152.228.98.30
+deny = 159.194.200.33
+deny = 193.233.112.67
+deny = 193.233.112.68
+deny = 193.233.112.88

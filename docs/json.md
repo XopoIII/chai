@@ -34,17 +34,31 @@ documented as ordered.
 ## `chai doctor --json`
 
 ```json
-{"schema":1,"checks":[{"name":"relay 45.91.138.24","ok":true,"detail":"TLS ok · HTTP 404 · 846 ms"}]}
+{"schema":1,"checks":[{"name":"relay 45.91.138.24","code":"relay_probe","zone":"network",
+ "severity":"ok","ok":true,"detail":"TLS ok · HTTP 404 · 846 ms"},
+ {"name":"fake-ip tun","code":"fake_ip_tun","zone":"environment","severity":"critical",
+  "ok":false,"detail":"the resolver answered 198.18.0.1 for a public name","advice":"exclude 198.18.0.0/15 from the tunnel's fake-ip pool, or pause the tunnel"}]}
 ```
 
 | Field | Meaning |
 | --- | --- |
 | `checks[].name` | the row label; relay rows carry the address |
+| `checks[].code` | stable identifier, for branching: `relay_probe`, `relay_region_refused`, `service`, `proxy`, `dns_rules`, `fake_ip_tun`, `client_build`, `client_patch`, `model_access`, ... |
+| `checks[].zone` | who can fix it: `network`, `environment`, `service`, `client`, `account`, `setup` or `unknown` |
+| `checks[].severity` | `ok`, `warning`, or `critical` for a dead proxy, a stopped service and a TUN that owns DNS |
 | `checks[].ok` | false when the row needs attention; the exit code is 1 if any is false |
 | `checks[].detail` | what was measured, in words |
+| `checks[].advice` | present only on a failed row: the one action that moves it |
+
+`code` is the field to branch on. A sentence may be rewritten between releases and a relay
+address is part of `name`, so neither is stable enough for a script.
 
 The doctor exits with 1 when at least one row is `false`, so it can gate a script
 without parsing the text.
+
+`chai doctor --from <file>` reads this document back and replays it: no probe, no network,
+the same rows, the same exit code. A report attached to an issue can be read on another
+machine, and a broken report is refused with a sentence instead of being half-read.
 
 ## `chai check --json`
 

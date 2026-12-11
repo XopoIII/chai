@@ -45,6 +45,7 @@ pub(crate) fn doctor_check(config: &Config, timeout: u64) -> Option<crate::check
         &checked,
         timeout.min(5),
         true,
+        config.smart_dns_doh && crate::provider::has_cmd("curl"),
     ) {
         Some(relays) => Some(crate::checks::Check {
             name: "smart dns".to_owned(),

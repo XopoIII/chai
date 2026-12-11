@@ -5,6 +5,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Runtime configuration, read from `config.conf`.
 #[derive(Debug, Clone)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the configuration file is a flat list with one switch per key"
+)]
 pub(crate) struct Config {
     pub(crate) relays: Vec<String>,
     pub(crate) hosts: Vec<String>,
@@ -27,6 +31,8 @@ pub(crate) struct Config {
     pub(crate) smart_dns: bool,
     /// Provider DNS servers; the built-in list is used when empty.
     pub(crate) smart_dns_providers: Vec<String>,
+    /// Fall back to a provider's `DoH` endpoint when plain DNS is filtered.
+    pub(crate) smart_dns_doh: bool,
 }
 
 impl Default for Config {
@@ -49,6 +55,7 @@ impl Default for Config {
             catalog: None,
             smart_dns: true,
             smart_dns_providers: Vec::new(),
+            smart_dns_doh: true,
         }
     }
 }
@@ -247,6 +254,12 @@ impl Config {
                     config.smart_dns = matches!(
                         value.to_ascii_lowercase().as_str(),
                         "1" | "yes" | "true" | "on"
+                    );
+                }
+                "smart_dns_doh" => {
+                    config.smart_dns_doh = !matches!(
+                        value.to_ascii_lowercase().as_str(),
+                        "0" | "no" | "false" | "off"
                     );
                 }
                 "smart_dns_provider" | "smart_dns_providers" => {

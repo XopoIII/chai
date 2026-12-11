@@ -391,22 +391,7 @@ fn apply(
 
 #[cfg(unix)]
 fn port_owner(port: u16) -> Option<String> {
-    use std::process::Command;
-    let output = Command::new("lsof")
-        .args(["-nP", &format!("-iUDP:{port}")])
-        .output()
-        .ok()?;
-    let text = String::from_utf8_lossy(&output.stdout);
-    let lines: Vec<&str> = text
-        .lines()
-        .skip(1)
-        .filter(|line| !line.trim().is_empty())
-        .take(3)
-        .collect();
-    if lines.is_empty() {
-        return None;
-    }
-    Some(lines.join(" | "))
+    crate::environment::port_owner(port)
 }
 
 #[cfg(not(unix))]

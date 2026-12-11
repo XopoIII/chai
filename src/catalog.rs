@@ -30,11 +30,15 @@ const MAX_RELAYS: usize = 8;
 /// Upper bound on providers taken from one catalog.
 const MAX_PROVIDERS: usize = 32;
 
+/// Upper bound on addresses a catalog declares refused by region.
+const MAX_DENIED: usize = 32;
+
 /// What one catalog names.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Catalog {
     pub(crate) relays: Vec<String>,
     pub(crate) providers: Vec<String>,
+    pub(crate) denied: Vec<String>,
 }
 
 /// Parses a catalog, rejecting a format this binary does not understand.
@@ -75,13 +79,16 @@ pub(crate) fn parse(text: &str) -> Result<Catalog, String> {
         match kind.as_str() {
             "relay" => push(&mut catalog.relays, address, MAX_RELAYS),
             "provider" => push(&mut catalog.providers, address, MAX_PROVIDERS),
+            // An address that answers `User location is not supported`, kept in
+            // the published catalog so the list moves without a release.
+            "deny" => push(&mut catalog.denied, address, MAX_DENIED),
             other => return Err(format!("unknown catalog entry `{other}`")),
         }
     }
     if !seen_header {
         return Err(format!("the catalog has no `{HEADER}` header"));
     }
-    if catalog.relays.is_empty() && catalog.providers.is_empty() {
+    if catalog.relays.is_empty() && catalog.providers.is_empty() && catalog.denied.is_empty() {
         return Err("the catalog has no usable address".to_owned());
     }
     Ok(catalog)
@@ -106,9 +113,10 @@ pub(crate) fn sync_to(style: &Style, config: &Config, dir: &Path) -> Option<(cha
             Ok(()) => Some((
                 'o',
                 format!(
-                    "{} relays and {} providers from {source}",
+                    "{} relays, {} providers and {} refused addresses from {source}",
                     catalog.relays.len(),
-                    catalog.providers.len()
+                    catalog.providers.len(),
+                    catalog.denied.len()
                 ),
             )),
             Err(error) => Some(('!', format!("keeping the cached lists: {error}"))),
@@ -130,7 +138,8 @@ fn store(dir: &Path, catalog: &Catalog) -> Result<(), String> {
         &dir.join("providers.txt"),
         crate::providerlist::HEADER,
         &catalog.providers,
-    )
+    )?;
+    crate::deny::store_in(dir, &catalog.denied)
 }
 
 /// Writes a header and one address per line, atomically.
@@ -193,6 +202,7 @@ mod tests {
         let catalog = Catalog {
             relays: vec!["1.2.3.4".to_owned()],
             providers: vec!["9.9.9.9".to_owned()],
+            denied: vec!["5.6.7.8".to_owned()],
         };
         assert!(store(&dir, &catalog).is_ok());
         let relays = std::fs::read_to_string(dir.join("relays.list")).unwrap_or_default();
@@ -202,6 +212,15 @@ mod tests {
             crate::providerlist::parse(&providers).ok(),
             Some(vec!["9.9.9.9".to_owned()])
         );
+        let denied = std::fs::read_to_string(dir.join("denied.list")).unwrap_or_default();
+        assert!(denied.lines().any(|line| line.trim() == "5.6.7.8"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_catalog_can_declare_an_address_as_refused_by_region() {
+        let catalog = parse("# chai catalog v1\ndeny = 31.31.207.68\nrelay = 1.2.3.4\n");
+        let catalog = catalog.expect("the catalog is valid");
+        assert_eq!(catalog.denied, vec!["31.31.207.68".to_owned()]);
     }
 }

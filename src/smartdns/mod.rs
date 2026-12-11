@@ -27,6 +27,7 @@ const VERIFIED_TTL: u64 = 1800;
 const RETRY_AFTER: u64 = 900;
 
 mod cache;
+mod doh;
 mod google;
 mod report;
 
@@ -79,11 +80,14 @@ pub(crate) fn resolve(config: &Config, timeout: u64) -> BTreeMap<String, Vec<Ipv
             let found = &found;
             let checked = &checked;
             let providers = &providers;
+            let doh = doh_enabled(config);
             scope.spawn(move || {
                 // Google answers are checked against the Google sign-in host so
                 // a provider cannot hand out a relay that only spoofs one name.
                 let google = crate::web::google_group(group) && *group != "Accounts";
-                if let Some(relays) = resolve_domain(anchor, providers, checked, timeout, google) {
+                if let Some(relays) =
+                    resolve_domain(anchor, providers, checked, timeout, google, doh)
+                {
                     record(
                         found,
                         group,
@@ -106,6 +110,10 @@ pub(crate) fn resolve(config: &Config, timeout: u64) -> BTreeMap<String, Vec<Ipv
         }
     }
     cache::save(&cache);
+    for addresses in result.values_mut() {
+        crate::deny::filter_answers(addresses);
+    }
+    result.retain(|_, addresses| !addresses.is_empty());
     result
 }
 
@@ -196,13 +204,14 @@ pub(crate) fn scan(config: &Config, timeout: u64) -> Vec<ScanResult> {
             let found = &found;
             let checked = &checked;
             let providers = &providers;
+            let doh = doh_enabled(config);
             let previous = cached
                 .get(group)
                 .map_or_default(|entry| entry.addresses.clone());
             scope.spawn(move || {
                 let google = crate::web::google_group(group) && group != "Accounts";
-                let mut relays =
-                    resolve_domain(anchor, providers, checked, timeout, google).unwrap_or_default();
+                let mut relays = resolve_domain(anchor, providers, checked, timeout, google, doh)
+                    .unwrap_or_default();
                 // A provider can stop answering for a group while its last
                 // address still works; re-check the cache before dropping it.
                 recheck_cached(&mut relays, previous, anchor, timeout);
@@ -259,6 +268,7 @@ pub(super) fn resolve_domain(
     checked: &Mutex<BTreeMap<Ipv4Addr, bool>>,
     timeout: u64,
     check_google: bool,
+    doh: bool,
 ) -> Option<Vec<(Ipv4Addr, &'static str)>> {
     let reference = reference_addresses(domain)?;
     let mut verified: Vec<(Ipv4Addr, &'static str)> = Vec::new();
@@ -266,9 +276,16 @@ pub(super) fn resolve_domain(
         let Ok(server) = provider.parse::<Ipv4Addr>() else {
             continue;
         };
-        let Some(answer) =
-            crate::dns::resolve_via_timeout(SocketAddr::from((server, 53)), domain, 1)
-        else {
+        // Plain DNS first: it is one datagram and answers instantly where the
+        // network allows it. A filtered network silently drops it, so an empty
+        // or missing answer falls through to the provider's DoH endpoint.
+        let answer = crate::dns::resolve_via_timeout(SocketAddr::from((server, 53)), domain, 1)
+            .filter(|answer| !answer.is_empty())
+            .or_else(|| {
+                doh.then(|| doh::query(provider, domain, timeout.min(8)))
+                    .flatten()
+            });
+        let Some(answer) = answer else {
             continue;
         };
         for address in answer {
@@ -293,6 +310,12 @@ pub(super) fn resolve_domain(
         }
     }
     (!verified.is_empty()).then_some(verified)
+}
+
+/// True when a provider may be asked over HTTPS: the config allows it and curl
+/// is present. Without curl the plain-DNS path is the only one.
+fn doh_enabled(config: &Config) -> bool {
+    config.smart_dns_doh && crate::provider::has_cmd("curl")
 }
 
 /// Real answers from independent resolvers; `None` when none answered.

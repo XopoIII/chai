@@ -27,7 +27,7 @@ of Antigravity or of chai does not leave a stock binary behind for long.
 | Target | Where it lives | Method |
 | --- | --- | --- |
 | `agy` / `agy.exe` | every installation on `PATH`, `~/.antigravity/bin`, `Programs\*\bin`, IDE extension folders | the known four-byte branch signature, flipped in place |
-| `language_server` / `language_server.exe` | `Programs\*\resources\bin`, `~/.antigravity-server/bin/<version>/`, inside the macOS bundle, `/opt` on Linux | every `ineligible` literal renamed to `inexigible` |
+| `language_server` / `language_server.exe` | `Programs\*\resources\bin`, `~/.antigravity-server/bin/<version>/`, `~/.antigravity-server-insiders/bin/<version>/`, inside the macOS bundle, `/opt` on Linux | every `ineligible` literal renamed to `inexigible` |
 
 The language-server patch keeps the string length: `ineligible` and `inexigible` are both
 ten bytes. Offsets, relocations, the Go symbol table and the file size stay untouched, so

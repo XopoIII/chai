@@ -36,11 +36,14 @@ pub(crate) fn merged(config: &Config) -> Vec<String> {
 
 /// The merged list without the addresses a region rejection set aside.
 ///
-/// Every path that starts a new connection uses this one: a relay Google
-/// refused by region is not tried again until its entry expires, and a relay
-/// that failed in earlier runs goes after the ones that answered.
+/// Every path that starts a new connection uses this one: a candidate that is
+/// known to answer with a region refusal is dropped before the first attempt
+/// (unless the user named it with `relay =`), a relay Google refused by region
+/// is not tried again until its entry expires, and a relay that failed in
+/// earlier runs goes after the ones that answered.
 pub(crate) fn live(config: &Config) -> Vec<String> {
-    crate::relaystats::rank(&crate::quarantine::live(&merged(config)))
+    let candidates = crate::deny::filter(config, merged(config));
+    crate::relaystats::rank(&crate::quarantine::live(&candidates))
 }
 
 /// Refreshes the list into a specific state directory; failures only warn.

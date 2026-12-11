@@ -58,6 +58,8 @@ pub(crate) struct Args {
     pub(crate) check: bool,
     /// `chai doctor --fix`: repair the service and the WSL block.
     pub(crate) fix: bool,
+    /// `chai doctor --from <file>`: replay a report written on another machine.
+    pub(crate) from: Option<String>,
     /// `chai update --rollback`: put the binary from before the last update back.
     pub(crate) rollback: bool,
     /// `chai support --report`: write the machine-readable report instead.
@@ -146,6 +148,13 @@ pub(crate) fn parse_args() -> Result<Args, String> {
             "--persist" => args.persist = true,
             "--force" => args.force = true,
             "--fix" => args.fix = true,
+            "--from" => {
+                index += 1;
+                match raw.get(index) {
+                    Some(path) => args.from = Some(path.clone()),
+                    None => return Err("--from requires a path".to_owned()),
+                }
+            }
             "--rollback" => args.rollback = true,
             "--report" => args.report = true,
             "--port" => {
@@ -236,6 +245,7 @@ Usage:
   chai update --rollback   put the binary from before the last update back
   chai doctor [--json]     check the environment without changing anything
   chai doctor --fix        repair the service and the WSL proxy block
+  chai doctor --from <f>   replay a `doctor --json` report without touching the network
   chai check [--json]      run agy models through the proxy and verify it works
   chai check --matrix      probe every browser domain on every relay and protocol
   chai check --google      check whether Google sends a relay to the captcha page

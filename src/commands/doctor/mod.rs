@@ -2,28 +2,36 @@
 
 use std::process::ExitCode;
 
-use crate::checks::{self, Check};
+use crate::checks::Check;
 use crate::config::Config;
+use crate::diagnosis;
 use crate::journal;
 use crate::provider;
 use crate::ui::Style;
 use crate::{egress, egress::RelayCheck};
 
+mod repair;
+mod report;
+use report::{close, render};
+
 /// Runs the diagnostics and never changes the system.
 pub(crate) fn run(style: &Style, args: &crate::cli::Args) -> ExitCode {
+    if let Some(path) = args.from.as_deref() {
+        return report::replay(style, args, path);
+    }
     let config = Config::load();
     if !args.json {
         style.banner("environment check");
     }
     let checks = collect(style, &config);
-    checks::render(style, args.json, &checks);
+    let rows = diagnosis::rows(&checks);
+    render(style, args.json, &rows);
+    let failed = rows.iter().any(|row| !row.ok);
     if args.fix && !args.json {
-        repair(style, &config);
+        repair::repair(style, &config);
     }
-    let failed = checks.iter().any(|check| !check.ok);
-    if !args.json && !failed {
-        style.blank();
-        style.hint("everything is ready: run `chai` with no arguments");
+    if !args.json {
+        close(style, &rows, failed);
     }
     if failed {
         ExitCode::from(1)
@@ -34,7 +42,7 @@ pub(crate) fn run(style: &Style, args: &crate::cli::Args) -> ExitCode {
 
 /// Builds every doctor row; the process and the network are touched here.
 fn collect(style: &Style, config: &Config) -> Vec<Check> {
-    let mut checks = tool_checks();
+    let mut checks = tool_checks(config);
 
     let has_curl = provider::has_cmd("curl");
     checks.push(Check {
@@ -102,7 +110,7 @@ fn collect(style: &Style, config: &Config) -> Vec<Check> {
 }
 
 /// Rows about the local build: `agy`, installs, patches, the model, set-aside relays.
-fn tool_checks() -> Vec<Check> {
+fn tool_checks(config: &Config) -> Vec<Check> {
     let mut checks = Vec::new();
     checks.push(match provider::detect_agy() {
         Ok(agy) => Check {
@@ -167,6 +175,18 @@ fn tool_checks() -> Vec<Check> {
         });
     }
     checks.extend(ide_check());
+    let refused = crate::deny::configured(config);
+    if !refused.is_empty() {
+        checks.push(Check {
+            name: "relay region".to_owned(),
+            ok: false,
+            detail: format!(
+                "{} named with `relay =` answer `User location is not supported`; \
+                 remove them or expect one refusal each",
+                refused.join(", ")
+            ),
+        });
+    }
     let aside = crate::quarantine::aside();
     if !aside.is_empty() {
         checks.push(Check {
@@ -218,149 +238,6 @@ fn ide_check() -> Vec<Check> {
         ok: true,
         detail,
     }]
-}
-
-/// Patches every stock `agy` and language server; returns true on a change.
-///
-/// An app update replaces the language server, so every copy found is patched.
-fn repair_patches(style: &Style) -> bool {
-    let mut fixed = false;
-    for agy in provider::installed() {
-        if !matches!(
-            crate::patch::state_at(&agy.path),
-            Ok(crate::patch::State::Stock)
-        ) {
-            continue;
-        }
-        match crate::patch::apply_at(&agy) {
-            Ok(applied) => {
-                style.ok(
-                    "agy",
-                    &format!(
-                        "v{} patched · {}",
-                        applied.version,
-                        applied.backup.display()
-                    ),
-                );
-                fixed = true;
-            }
-            Err(error) => style.warn("agy", &error),
-        }
-    }
-    for target in crate::lspatch::targets() {
-        if !matches!(
-            crate::lspatch::state(&target.path),
-            Ok(crate::lspatch::State::Stock)
-        ) {
-            continue;
-        }
-        match crate::lspatch::apply(&target) {
-            Ok(applied) => {
-                style.ok(
-                    "ide",
-                    &format!(
-                        "{} patched · {} occurrences · {}",
-                        crate::lspatch::label(&applied.version),
-                        applied.occurrences,
-                        applied.backup.display()
-                    ),
-                );
-                fixed = true;
-            }
-            Err(error) => style.warn("ide", &error),
-        }
-    }
-    fixed
-}
-
-/// Repairs the states a user cannot fix by editing a file.
-///
-/// Only actions that restore what chai itself installed: restart a stopped
-/// service, rebuild the WSL block, and clear the set-aside relay list. Anything
-/// that touches other tools or deletes user data stays a hint.
-fn repair(style: &Style, config: &Config) {
-    style.blank();
-    style.section("REPAIRING");
-    let mut fixed = false;
-
-    let status = crate::service::status();
-    let dns_dead = crate::web::applied_count() > 0 && {
-        let host = config
-            .hosts
-            .first()
-            .cloned()
-            .unwrap_or_else(|| "daily-cloudcode-pa.googleapis.com".to_owned());
-        crate::dns::query(53, &host).is_none_or(|addresses| addresses.is_empty())
-    };
-    if status.installed && (!status.active || dns_dead) {
-        match crate::service::restart_job() {
-            Ok(()) => {
-                style.ok("service", "restarted");
-                fixed = true;
-            }
-            Err(error) => style.warn(
-                "service",
-                &format!("{error}; run `chai service restart` with administrator rights"),
-            ),
-        }
-    }
-    if status.installed && !status.active && crate::commands::update::previous_binary().is_some() {
-        style.hint("if the service stopped after an update: `chai update --rollback`");
-    }
-
-    #[cfg(windows)]
-    if crate::wsl::available() {
-        let stale = crate::wsl::stale_blocks();
-        if !stale.is_empty() {
-            match crate::wsl::install(style) {
-                Ok(()) => {
-                    style.ok("wsl", "proxy block rewritten");
-                    fixed = true;
-                }
-                Err(error) => style.warn("wsl", &error),
-            }
-        }
-    }
-
-    if !crate::quarantine::aside().is_empty() {
-        crate::quarantine::clear();
-        style.ok("relay", "set-aside addresses will be tried again");
-        fixed = true;
-    }
-
-    // A config with no relay and no Smart DNS has no working path at all; that
-    // is the one state where the last good configuration is strictly better.
-    if config.relays.is_empty() && !config.smart_dns {
-        match crate::snapshot::restore() {
-            Ok(path) => {
-                style.ok(
-                    "config",
-                    &format!("restored the last working config to {}", path.display()),
-                );
-                style.hint(
-                    "the service reads its own copy; run `chai install` or copy the file there",
-                );
-                fixed = true;
-            }
-            Err(error) => style.warn("config", &error),
-        }
-    }
-
-    let pinned = crate::foreign::pins(config).map_or(0, |pins| pins.names.len());
-    let rules = crate::foreign::dns_check(config).is_some();
-    if pinned > 0 || rules {
-        crate::foreign::cleanup(style, pinned > 0, rules);
-        fixed = true;
-    }
-
-    fixed |= repair_patches(style);
-
-    if !fixed {
-        style.info("repair", "nothing to repair");
-    }
-    if journal::is_dirty() {
-        style.hint("an unfinished change is journaled; run `chai revert` to undo it");
-    }
 }
 
 /// Doctor-only rows: other tools and an unfinished journal.
@@ -425,7 +302,12 @@ fn local_dns_check(config: &Config) -> Option<Check> {
         _ => Check {
             name: "local dns".to_owned(),
             ok: false,
-            detail: "rules exist but 127.0.0.1:53 does not answer".to_owned(),
+            detail: match crate::environment::port_owner(53) {
+                Some(owner) => format!(
+                    "rules exist but 127.0.0.1:53 does not answer; the port belongs to {owner}"
+                ),
+                None => "rules exist but 127.0.0.1:53 does not answer".to_owned(),
+            },
         },
     })
 }

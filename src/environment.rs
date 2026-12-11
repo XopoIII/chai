@@ -1,5 +1,7 @@
 //! Environment checks shared by `chai doctor` and `chai install`.
 
+use std::net::Ipv4Addr;
+
 use crate::checks::Check;
 use crate::config::Config;
 
@@ -18,7 +20,74 @@ pub(crate) fn checks(config: &Config) -> Vec<Check> {
     if let Some(check) = foreign_resolver_check() {
         checks.push(check);
     }
+    if let Some(check) = tun_check() {
+        checks.push(check);
+    }
     checks
+}
+
+/// True when an address belongs to a range a fake-IP tunnel hands out.
+///
+/// Clash, mihomo and sing-box answer every name with an address from one of two
+/// pools and keep the real one on their side. The number is a valid answer, so
+/// nothing downstream can tell it apart from a real address except by range.
+pub(crate) fn is_fake_ip(address: Ipv4Addr) -> bool {
+    let bits = u32::from(address);
+    // 198.18.0.0/15 is the benchmarking range (RFC 2544).
+    let benchmark = (bits & 0xfffe_0000) == 0xc612_0000;
+    // 240.0.0.0/4 is reserved; the same clients use it as a second pool.
+    let reserved = (bits >> 28) == 0xf;
+    benchmark || reserved
+}
+
+/// Warns when a public name resolves into a fake-IP pool.
+///
+/// The check asks the resolver chai would forward to, so it sees what the rest
+/// of the machine sees. A range answer means another tunnel owns DNS: every
+/// relay probe will fail with a TLS error that names nothing useful.
+fn tun_check() -> Option<Check> {
+    let server = crate::planner::upstream_resolver()?;
+    let answers = crate::dns::resolve_via(server, "gemini.google.com")?;
+    let fake = answers
+        .iter()
+        .copied()
+        .find(|address| is_fake_ip(*address))?;
+    Some(Check {
+        name: "fake-ip tun".to_owned(),
+        ok: false,
+        detail: format!(
+            "the resolver answered {fake} for a public name: a TUN client (Clash, mihomo, \
+             sing-box) owns DNS; exclude 198.18.0.0/15 from its fake-ip pool or pause it"
+        ),
+    })
+}
+
+/// The process holding a UDP port, when `lsof` can name it.
+pub(crate) fn port_owner(port: u16) -> Option<String> {
+    #[cfg(unix)]
+    {
+        use std::process::Command;
+        let output = Command::new("lsof")
+            .args(["-nP", &format!("-iUDP:{port}")])
+            .output()
+            .ok()?;
+        let text = String::from_utf8_lossy(&output.stdout);
+        let lines: Vec<&str> = text
+            .lines()
+            .skip(1)
+            .filter(|line| !line.trim().is_empty())
+            .take(3)
+            .collect();
+        if lines.is_empty() {
+            return None;
+        }
+        Some(lines.join(" | "))
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = port;
+        None
+    }
 }
 
 /// Warns when the shell exports a proxy that no longer accepts connections.
@@ -91,4 +160,22 @@ fn foreign_resolver_check() -> Option<Check> {
 #[cfg(not(target_os = "macos"))]
 fn foreign_resolver_check() -> Option<Check> {
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_benchmark_range_is_a_fake_ip() {
+        assert!(is_fake_ip(Ipv4Addr::new(198, 18, 0, 1)));
+        assert!(is_fake_ip(Ipv4Addr::new(198, 19, 255, 254)));
+        assert!(!is_fake_ip(Ipv4Addr::new(198, 20, 0, 1)));
+    }
+
+    #[test]
+    fn the_reserved_range_is_a_fake_ip_but_a_real_relay_is_not() {
+        assert!(is_fake_ip(Ipv4Addr::new(240, 0, 0, 1)));
+        assert!(!is_fake_ip(Ipv4Addr::new(45, 91, 138, 24)));
+    }
 }
