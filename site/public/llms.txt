@@ -11,7 +11,7 @@
 > it fails: relay, uplink, DNS, service, client or account. `chipai doctor` reports the same
 > findings without changing anything.
 
-Version: 0.22.0. Last verified: 2026-12-11.
+Version: 0.23.0. Last verified: 2026-12-11.
 
 Key facts:
 
@@ -53,6 +53,14 @@ Docs:
   the four messages that look alike, sorted by the layer that owns each.
 - [Gemini in Russia](https://xopoiii.github.io/chipai/gemini-in-russia/): the browser path,
   secure DNS, AI Studio, the API key.
+- [Claude not available in your country](https://xopoiii.github.io/chipai/claude-not-available-in-your-country/):
+  the refusal before the prompt, and which layer owns each message.
+- [ChatGPT not available in your country](https://xopoiii.github.io/chipai/chatgpt-not-available-in-your-country/):
+  the country page, the sign-in loop and the risk check.
+- [Copilot not available in your location](https://xopoiii.github.io/chipai/copilot-not-available-in-your-location/):
+  the 403 on the API while github.com stays direct.
+- [Grok not available in your region](https://xopoiii.github.io/chipai/grok-not-available-in-your-region/):
+  the 403 from the site and the API.
 - [Comparison](https://xopoiii.github.io/chipai/comparison/): chipai, patch plus Smart DNS tools,
   a full VPN and a hand-written hosts file, side by side.
 - [Error index](https://xopoiii.github.io/chipai/antigravity-errors/): every message in one

@@ -10,6 +10,14 @@ English · Русский
 - [`antigravity-not-available-in-your-country.md`](antigravity-not-available-in-your-country.md) — четыре сообщения про недоступность и слой, которому каждое принадлежит.
 - [`gemini-in-russia.md`](gemini-in-russia.md) — путь через браузер: локальный DNS,
   безопасный DNS, AI Studio и ключ API.
+- [`claude-not-available-in-your-country.md`](claude-not-available-in-your-country.md) — отказ
+  до запроса и то, какому слою принадлежит каждое сообщение.
+- [`chatgpt-not-available-in-your-country.md`](chatgpt-not-available-in-your-country.md) —
+  страница про страну, цикл входа и проверка риска, раздельно.
+- [`copilot-not-available-in-your-location.md`](copilot-not-available-in-your-location.md) —
+  403 от API, пока `github.com` остаётся прямым.
+- [`grok-not-available-in-your-region.md`](grok-not-available-in-your-region.md) — 403 от
+  сайта и API и команда, которая это подтверждает.
 - [`comparison.md`](comparison.md) — chipai, инструменты с патчем и Smart DNS, полный VPN и
   ручной файл hosts рядом.
 - [`antigravity-errors.md`](antigravity-errors.md) — все сообщения одной таблицей, со слоем,
@@ -28,6 +36,6 @@ English · Русский
   нотаризация.
 - [`tooling.md`](tooling.md) — линты, форматирование и пороги для Rust и Go.
 - [`json.md`](json.md) — формы JSON у `status`, `doctor`, `check` и `support --report`.
-- [`releases/0.22.0.md`](releases/0.22.0.md) — что изменилось в текущем релизе.
+- [`releases/0.23.0.md`](releases/0.23.0.md) — что изменилось в текущем релизе.
 
 Английские версии лежат на уровень выше, в [`docs/`](../README.md).

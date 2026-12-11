@@ -17,6 +17,10 @@ export const en = {
     'antigravity-in-russia': 'Antigravity in Russia',
     'antigravity-not-available-in-your-country': 'Not available in your country',
     'gemini-in-russia': 'Gemini in Russia',
+    'claude-not-available-in-your-country': 'Claude not available in your country',
+    'chatgpt-not-available-in-your-country': 'ChatGPT not available in your country',
+    'copilot-not-available-in-your-location': 'Copilot not available in your location',
+    'grok-not-available-in-your-region': 'Grok not available in your region',
     comparison: 'Comparison',
     'antigravity-errors': 'Error index',
     verify: 'Verify the setup',
@@ -42,6 +46,14 @@ export const en = {
       'Antigravity says it is not available in your country, or the API answers 400. Which of the four messages belongs to the network and which to the account.',
     'gemini-in-russia':
       'Gemini, AI Studio and the API answer independently. How the browser path works, why secure DNS beats it, and what only the account can fix.',
+    'claude-not-available-in-your-country':
+      'Claude refuses the session before it reads a prompt. Which refusal is the network, which is the account, and what a relay changes.',
+    'chatgpt-not-available-in-your-country':
+      'ChatGPT says it is not available in your country, or the sign-in loops on auth.openai.com. The layer, the hosts, and what a relay cannot fix.',
+    'copilot-not-available-in-your-location':
+      '403 forbidden: access denied or Copilot is not available in your location. Only the API hosts are blocked while github.com stays direct.',
+    'grok-not-available-in-your-region':
+      '403 This service is not available in your region from grok.com and the API. The layer, the hosts and the confirmation command.',
     comparison:
       'chipai, patch-and-Smart-DNS tools, a full VPN and a hand-written hosts file: scope, TLS, rollback and what none of them changes.',
     'antigravity-errors':

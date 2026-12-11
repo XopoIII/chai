@@ -17,7 +17,7 @@ its questions a single time: the background service, update checks, and one live
 that proves the path. `chipai check` repeats that verdict whenever you want it:
 
 ```text
-  chipai 0.22.0
+  chipai 0.23.0
   ✓ models  34 available
   ✓ live    the proxied path works end to end
   · relay   45.91.138.24

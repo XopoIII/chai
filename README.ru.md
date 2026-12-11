@@ -15,7 +15,7 @@ curl -fsSL https://github.com/XopoIII/chipai/releases/latest/download/install.sh
 доказывает путь. `chipai check` повторяет этот вердикт в любой момент:
 
 ```text
-  chipai 0.22.0
+  chipai 0.23.0
   ✓ models  34 available
   ✓ live    the proxied path works end to end
   · relay   45.91.138.24

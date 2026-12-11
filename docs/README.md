@@ -10,6 +10,14 @@ English · [Russian](ru/README.md)
 - [`antigravity-not-available-in-your-country.md`](antigravity-not-available-in-your-country.md) - the four messages that say "not available", and which layer owns each.
 - [`gemini-in-russia.md`](gemini-in-russia.md) - the browser path: local DNS, secure
   DNS, AI Studio and the API key.
+- [`claude-not-available-in-your-country.md`](claude-not-available-in-your-country.md) - the
+  refusal before the prompt, and which layer owns each message.
+- [`chatgpt-not-available-in-your-country.md`](chatgpt-not-available-in-your-country.md) - the
+  country page, the sign-in loop and the risk check, kept apart.
+- [`copilot-not-available-in-your-location.md`](copilot-not-available-in-your-location.md) -
+  the 403 on the API while `github.com` stays direct.
+- [`grok-not-available-in-your-region.md`](grok-not-available-in-your-region.md) - the 403
+  from the site and the API, and the command that confirms it.
 - [`comparison.md`](comparison.md) - chipai, patch and Smart DNS tools, a full VPN and a
   hand-written hosts file, side by side.
 - [`antigravity-errors.md`](antigravity-errors.md) - every message in one table with
@@ -28,6 +36,6 @@ English · [Russian](ru/README.md)
   tap, notarization.
 - [`tooling.md`](tooling.md) — lints, formatting and thresholds for Rust and Go.
 - [`json.md`](json.md) — the JSON shapes of `status`, `doctor`, `check` and `support --report`.
-- [`releases/0.22.0.md`](releases/0.22.0.md) — what changed in the current release.
+- [`releases/0.23.0.md`](releases/0.23.0.md) — what changed in the current release.
 
 Russian versions live in [`docs/ru/`](ru/README.md).

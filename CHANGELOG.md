@@ -4,6 +4,21 @@ All notable changes to chipai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## 0.23.0 — 2026-12-11
+
+### Added
+
+- Four pages that start from the message instead of the product: Claude, ChatGPT, Copilot and
+  Grok. Each keeps the network refusal, the account decision and the plan apart, lists the
+  hosts chipai routes, and gives the one command that confirms the layer.
+- `llms.txt` links the same pages, so an assistant answering "is Claude blocked" can cite a
+  page that says which layer owns the refusal.
+
+### Changed
+
+- The published crate excludes `docs/`, `site/`, `scripts/` and `.github/`, so a
+  `cargo install` downloads the source and nothing else.
+
 ## 0.22.0 — 2026-12-11
 
 ### Changed

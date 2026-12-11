@@ -18,6 +18,10 @@ export const ru = {
     'antigravity-in-russia': 'Antigravity в России',
     'antigravity-not-available-in-your-country': 'Недоступно в вашей стране',
     'gemini-in-russia': 'Gemini в России',
+    'claude-not-available-in-your-country': 'Claude недоступен в вашей стране',
+    'chatgpt-not-available-in-your-country': 'ChatGPT недоступен в вашей стране',
+    'copilot-not-available-in-your-location': 'Copilot недоступен в вашем регионе',
+    'grok-not-available-in-your-region': 'Grok недоступен в вашем регионе',
     comparison: 'Сравнение',
     'antigravity-errors': 'Индекс ошибок',
     verify: 'Проверка настройки',
@@ -43,6 +47,14 @@ export const ru = {
       'Antigravity пишет, что сервис недоступен в вашей стране, или API отвечает 400. Какое из четырёх сообщений про сеть, а какое про аккаунт.',
     'gemini-in-russia':
       'Gemini, AI Studio и API отвечают независимо. Как работает путь через браузер, почему его обходит безопасный DNS и что исправит только аккаунт.',
+    'claude-not-available-in-your-country':
+      'Claude отказывает до чтения запроса. Какой отказ про сеть, какой про аккаунт и что меняет relay.',
+    'chatgpt-not-available-in-your-country':
+      'ChatGPT пишет, что сервис недоступен в вашей стране, или вход зацикливается на auth.openai.com. Слой, хосты и то, чего relay не исправит.',
+    'copilot-not-available-in-your-location':
+      '403 forbidden: access denied или Copilot is not available in your location. Заблокированы только хосты API, а github.com остаётся прямым.',
+    'grok-not-available-in-your-region':
+      '403 This service is not available in your region от grok.com и API. Слой, хосты и команда проверки.',
     comparison:
       'chipai, инструменты с патчем и Smart DNS, полный VPN и ручной файл hosts: охват, TLS, откат и то, чего не меняет ни один из них.',
     'antigravity-errors':
