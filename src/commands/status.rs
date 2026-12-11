@@ -84,10 +84,18 @@ pub(crate) fn show(style: &Style, verbose: bool, json: bool) -> service::Status 
         print_json(&sections, state);
         return state;
     }
-    style.title(&format!("chai {}", env!("CARGO_PKG_VERSION")), "");
+    let (kind, detail) = match (state.installed, state.active) {
+        (true, true) => (
+            'o',
+            format!("running \u{b7} proxy 127.0.0.1:{}", active.proxy_port),
+        ),
+        (true, false) => ('!', "installed \u{b7} not serving".to_owned()),
+        (false, _) => ('i', "not installed".to_owned()),
+    };
+    style.heading(kind, &detail);
     print_rows(style, &sections);
     if let Some(action) = next_action(state) {
-        println!();
+        style.blank();
         style.hint(action);
     }
     state
@@ -264,12 +272,13 @@ fn print_rows(style: &Style, sections: &[Section]) {
     let width = sections
         .iter()
         .flat_map(|(_, rows)| rows.iter())
-        .map(|(_, label, _)| label.chars().count())
+        .map(|(_, label, _)| crate::term::width(label))
         .max()
-        .unwrap_or(0);
+        .unwrap_or(0)
+        .max(crate::ui::LABEL);
     for (index, (title, rows)) in sections.iter().enumerate() {
         if index > 0 {
-            println!();
+            style.blank();
         }
         style.section(title);
         let borrowed: Vec<(char, &str, &str)> = rows

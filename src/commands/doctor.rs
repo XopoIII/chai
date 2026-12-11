@@ -22,7 +22,7 @@ pub(crate) fn run(style: &Style, args: &crate::cli::Args) -> ExitCode {
     }
     let failed = checks.iter().any(|check| !check.ok);
     if !args.json && !failed {
-        println!();
+        style.blank();
         style.hint("everything is ready: run `chai` with no arguments");
     }
     if failed {
@@ -279,7 +279,7 @@ fn repair_patches(style: &Style) -> bool {
 /// service, rebuild the WSL block, and clear the set-aside relay list. Anything
 /// that touches other tools or deletes user data stays a hint.
 fn repair(style: &Style, config: &Config) {
-    println!();
+    style.blank();
     style.section("REPAIRING");
     let mut fixed = false;
 

@@ -6,7 +6,7 @@ REPO="${CHAI_REPO:-XopoIII/chai}"
 INSTALL_DIR="${CHAI_INSTALL_DIR:-$HOME/.local/bin}"
 
 step() {
-  printf '[%s/5] %s\n' "$1" "$2"
+  printf '  [%s/5] %s\n' "$1" "$2"
 }
 
 os="$(uname -s | tr '[:upper:]' '[:lower:]')"
@@ -21,6 +21,9 @@ case "$os" in
   linux) ;;
   *) echo "unsupported OS: $os (use install.ps1 on Windows)" >&2; exit 1 ;;
 esac
+
+printf '\n  chai installer\n'
+printf '  %s\n\n' "----------------------------------------------"
 
 name="chai-$os-$arch"
 url="https://github.com/$REPO/releases/latest/download/$name.tar.gz"
@@ -46,9 +49,9 @@ if [ -n "$expected" ]; then
         echo "checksum mismatch for $name.tar.gz" >&2
         exit 1
     fi
-    echo "      sha256 ok"
+    echo "        sha256 ok"
 else
-    echo "      checksums.txt unavailable, skipping verification"
+    echo "        checksums.txt unavailable, skipping verification"
 fi
 
 step 3 "unpacking"
@@ -63,12 +66,12 @@ install -m 0755 "$bin" "$INSTALL_DIR/chai"
 
 step 5 "checking PATH"
 case ":$PATH:" in
-  *":$INSTALL_DIR:"*) echo "      already present" ;;
-  *) echo "      add to PATH: export PATH=\"$INSTALL_DIR:\$PATH\"" ;;
+  *":$INSTALL_DIR:"*) echo "        already present" ;;
+  *) echo "        add to PATH: export PATH=\"$INSTALL_DIR:\$PATH\"" ;;
 esac
 
 echo
-echo "installed: $INSTALL_DIR/chai"
+echo "  installed: $INSTALL_DIR/chai"
 "$INSTALL_DIR/chai" --version || true
 echo
 

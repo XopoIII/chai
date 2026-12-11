@@ -142,6 +142,24 @@ cargo build --release --locked
 | `chai patch status\|apply\|restore` | account-gate patch for `agy` and the Antigravity language server, with backup and revert |
 | `chai wsl install\|remove` | repeat or revert the WSL2 proxy block and firewall rule |
 
+### Terminal output
+
+Every screen shares one palette and one layout: a wordmark with its live state on the first
+line, dim section rules, one aligned label column and a closing card that says what changed
+and what to do next. The menu is navigated with the arrow keys, and each entry names what the
+action does; typing its number still works.
+
+- `--plain` or `NO_COLOR=1` keeps the same lines with ASCII marks and no colour; that is what
+  pipes, log files and support files receive.
+- `FORCE_COLOR=1` renders the full layout when the output is captured by an IDE, a recorder or
+  a log pane that is not a real terminal.
+- `CHAI_THEME=light` darkens the amber for a light terminal background, `dark` forces the
+  default, and `COLORFGBG` is the fallback.
+- `--json` is unchanged: the screens are a view of the same rows.
+- Reports stream to the normal screen, so scrollback, `Ctrl-C` and a terminal inside `tmux`,
+  SSH or an IDE keep working. Only the menu uses a modal screen, and it restores the previous
+  one on exit.
+
 ## How it works
 
 ```

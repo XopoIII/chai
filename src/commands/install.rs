@@ -29,10 +29,10 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
     }
     if args.dry_run {
         assess(style, args, &Config::load());
-        println!();
+        style.blank();
         style.section("WOULD INSTALL");
         style.rows(
-            8,
+            crate::ui::LABEL,
             &[
                 ('o', "binary", "into the system path"),
                 ('o', "unit", "a service that starts at boot"),
@@ -40,7 +40,7 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
                 ('o', "verify", "one real request through the proxy"),
             ],
         );
-        println!();
+        style.blank();
         style.hint("nothing was changed; run `chai install` to apply");
         return ExitCode::SUCCESS;
     }
@@ -92,7 +92,7 @@ fn finish(style: &Style, args: &Args, home: &Path, config: &Config) {
     #[cfg(windows)]
     let _ = (home, config);
     assess(style, args, config);
-    println!();
+    style.blank();
     style.section("FINISHING");
     let mut rows: Vec<(char, String, String)> = Vec::new();
     rows.push(patch_row(style, args));
@@ -129,9 +129,11 @@ fn finish(style: &Style, args: &Args, home: &Path, config: &Config) {
     }
     show_rows(style, &rows);
     live_verify(style, args);
-    println!();
-    style.ok("done", "chai starts at boot and keeps running");
-    style.hint("run `chai` to open the menu");
+    style.blank();
+    style.done(
+        "chai starts at boot and keeps running",
+        Some("run `chai` to open the menu"),
+    );
 }
 
 /// Runs one real request, so "installed" is never mistaken for "works".
@@ -139,7 +141,7 @@ fn live_verify(style: &Style, args: &Args) {
     if args.no_verify || provider::detect_agy().is_err() {
         return;
     }
-    println!();
+    style.blank();
     style.section("LIVE VERIFY");
     let code = crate::commands::check::verify(style);
     if code != ExitCode::SUCCESS {
@@ -149,7 +151,7 @@ fn live_verify(style: &Style, args: &Args) {
 
 /// Prints the network measurement and anything that needs attention.
 fn assess(style: &Style, args: &Args, config: &Config) {
-    println!();
+    style.blank();
     crate::matrix::assess(style, config);
 
     let mut rows: Vec<(char, String, String)> = Vec::new();
@@ -166,7 +168,7 @@ fn assess(style: &Style, args: &Args, config: &Config) {
     if rows.is_empty() {
         return;
     }
-    println!();
+    style.blank();
     style.section(if args.verbose {
         "ENVIRONMENT"
     } else {
@@ -232,6 +234,8 @@ pub(crate) fn uninstall(style: &Style, args: &Args) -> ExitCode {
     }
     remove_system_files(style);
     if failures == 0 {
+        style.blank();
+        style.done("the service and every file it wrote are gone", None);
         ExitCode::SUCCESS
     } else {
         ExitCode::from(1)

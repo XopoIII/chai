@@ -219,7 +219,7 @@ pub(crate) fn assess(style: &Style, config: &Config) {
     let plan = ui::spin(style, "checking browser surfaces", || {
         plan::plan(&relays, config, config.direct_first)
     });
-    println!();
+    style.blank();
     plan::panel(style, "what works", &plan);
     report(style, &plan);
     if !rows.is_empty()

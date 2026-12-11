@@ -16,7 +16,7 @@ pub(crate) fn show_rows(style: &Style, rows: &[(char, String, String)]) {
         .iter()
         .map(|(kind, label, detail)| (*kind, label.as_str(), detail.as_str()))
         .collect();
-    style.rows(8, &borrowed);
+    style.rows(crate::ui::LABEL, &borrowed);
 }
 
 /// Patches the CLI when a known signature matches; keeps a backup.
@@ -135,14 +135,14 @@ pub(crate) fn install_system(
     auto_update: bool,
 ) -> ExitCode {
     let binary = service::binary_path();
-    println!();
+    style.blank();
     style.section("INSTALLING");
-    let mut rows: Vec<(char, String, String)> = Vec::new();
 
+    // Every step is reported as it finishes: a slow copy or a slow network
+    // measurement should never look like a hang.
     match crate::ui::spin(style, "copying the binary", || install_binary(&binary)) {
-        Ok(()) => rows.push(('o', "binary".to_owned(), binary.display().to_string())),
+        Ok(()) => style.ok("binary", &binary.display().to_string()),
         Err(error) => {
-            show_rows(style, &rows);
             style.err("binary", &error);
             return ExitCode::from(1);
         }
@@ -150,37 +150,24 @@ pub(crate) fn install_system(
 
     let target = crate::config::system_config_path();
     if target.exists() {
-        rows.push((
-            'i',
-            "config".to_owned(),
-            format!("kept {}", target.display()),
-        ));
+        style.info("config", &format!("kept {}", target.display()));
     } else {
         match copy_user_config(home) {
-            Ok(()) => rows.push(('o', "config".to_owned(), target.display().to_string())),
-            Err(error) => rows.push((
-                '!',
-                "config".to_owned(),
-                format!("cannot write the copy: {error}"),
-            )),
+            Ok(()) => style.ok("config", &target.display().to_string()),
+            Err(error) => style.warn("config", &format!("cannot write the copy: {error}")),
         }
     }
 
     match crate::config::set_auto_update(&target, auto_update) {
-        Ok(()) => rows.push((
-            'o',
-            "updates".to_owned(),
+        Ok(()) => style.ok(
+            "updates",
             if auto_update {
-                "checked daily and installed".to_owned()
+                "checked daily and installed"
             } else {
-                "manual".to_owned()
+                "manual"
             },
-        )),
-        Err(error) => rows.push((
-            '!',
-            "updates".to_owned(),
-            format!("cannot write the setting: {error}"),
-        )),
+        ),
+        Err(error) => style.warn("updates", &format!("cannot write the setting: {error}")),
     }
 
     let system = std::fs::read_to_string(&target)
@@ -190,32 +177,30 @@ pub(crate) fn install_system(
     if let Some((kind, detail)) =
         crate::catalog::sync_to(style, &system, &crate::config::system_data_dir())
     {
-        rows.push((kind, "catalog".to_owned(), detail));
+        style.field(kind, "catalog", &detail);
     } else {
         if let Some((kind, detail)) =
             crate::relaylist::sync_to(style, &system, &crate::config::system_data_dir())
         {
-            rows.push((kind, "relays".to_owned(), detail));
+            style.field(kind, "relays", &detail);
         }
         if let Some((kind, detail)) =
             crate::providerlist::sync_to(style, &system, &crate::config::system_data_dir())
         {
-            rows.push((kind, "providers".to_owned(), detail));
+            style.field(kind, "providers", &detail);
         }
     }
 
     match crate::ui::spin(style, "writing the unit", || service::write_unit(&binary)) {
-        Ok(()) => rows.push(('o', "unit".to_owned(), "written".to_owned())),
+        Ok(()) => style.ok("unit", "written"),
         Err(error) => {
-            show_rows(style, &rows);
             style.err("unit", &error);
             return ExitCode::from(1);
         }
     }
     match crate::ui::spin(style, "starting the service", service::load) {
-        Ok(()) => rows.push(('o', "service".to_owned(), "loaded".to_owned())),
+        Ok(()) => style.ok("service", "loaded"),
         Err(error) => {
-            show_rows(style, &rows);
             style.err("service", &error);
             return ExitCode::from(1);
         }
@@ -224,20 +209,14 @@ pub(crate) fn install_system(
         std::thread::sleep(std::time::Duration::from_millis(1500));
     });
     if web::supported() && web::applied_count() == 0 {
-        rows.push((
-            'i',
-            "browser".to_owned(),
-            "rules are being prepared; `chai status` shows when they are ready".to_owned(),
-        ));
+        style.info(
+            "browser",
+            "rules are being prepared; `chai status` shows when they are ready",
+        );
     }
     if args.verbose {
-        rows.push((
-            'i',
-            "log".to_owned(),
-            service::log_path().display().to_string(),
-        ));
+        style.info("log", &service::log_path().display().to_string());
     }
-    show_rows(style, &rows);
     ExitCode::SUCCESS
 }
 

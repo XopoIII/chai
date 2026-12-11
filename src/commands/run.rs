@@ -35,7 +35,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     if proxy.is_some() {
         style.info("session", "agy starts here; Ctrl-C stops everything");
     }
-    println!();
+    style.blank();
 
     let status = launch(args, &config, &agy, proxy.as_ref());
     let connections = proxy
@@ -44,7 +44,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     if let Some(active) = &proxy {
         active.stop();
     }
-    println!();
+    style.blank();
     report(style, status, connections, proxy.is_some())
 }
 

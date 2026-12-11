@@ -206,6 +206,11 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
                 }
             }
             refresh_wsl(style);
+            style.blank();
+            style.done(
+                &format!("chai v{latest} is installed"),
+                Some("run `chai` to open the menu"),
+            );
             ExitCode::SUCCESS
         }
         Err(error) => {
@@ -283,14 +288,20 @@ fn apply(style: &Style, version: &str, target: &Path) -> Result<(), String> {
 
     let archive = directory.join(asset);
     style.info("download", &format!("{DOWNLOADS}/{asset}"));
-    download(&format!("{DOWNLOADS}/{asset}"), &archive)?;
+    crate::ui::spin(style, "downloading the release", || {
+        download(&format!("{DOWNLOADS}/{asset}"), &archive)
+    })?;
+    style.ok("download", asset);
     verify(&directory, asset, &archive)?;
+    style.ok("verify", "sha256 matches");
     archive::extract(&archive, &directory)?;
+    style.ok("extract", asset);
 
     let binary = find_binary(&directory, asset)
         .ok_or_else(|| "the archive does not contain the chai binary".to_owned())?;
     keep_previous(target)?;
     crate::replace::replace(&binary, target)?;
+    style.ok("binary", &target.display().to_string());
     let _ = std::fs::remove_dir_all(&directory);
     style.info("version", &format!("now v{version}"));
     Ok(())

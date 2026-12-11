@@ -48,6 +48,8 @@ mod smartdns;
 mod snapshot;
 #[cfg(windows)]
 mod task;
+mod term;
+mod theme;
 mod tunnel;
 mod ui;
 mod watch;
@@ -57,6 +59,14 @@ mod wsl;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
+    let code = run();
+    // Only Windows changes anything here (the UTF-8 code page), and leaving it
+    // behind would surprise the shell that started chai.
+    term::restore();
+    code
+}
+
+fn run() -> ExitCode {
     let args = match cli::parse_args() {
         Ok(args) => args,
         Err(message) => {

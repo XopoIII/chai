@@ -9,13 +9,18 @@ $arch = switch ($env:PROCESSOR_ARCHITECTURE) {
     default { "x86_64" }
 }
 
+Write-Host ""
+Write-Host "  chai installer"
+Write-Host ("  " + ("-" * 46))
+Write-Host ""
+
 $name = "chai-windows-$arch"
 $url = "https://github.com/$repo/releases/latest/download/$name.zip"
 $tmp = Join-Path $env:TEMP ("chai-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $tmp | Out-Null
 
 function Write-Step($n, $text) {
-    Write-Host ("[{0}/5] {1}" -f $n, $text)
+    Write-Host ("  [{0}/5] {1}" -f $n, $text)
 }
 
 try {
@@ -39,10 +44,10 @@ try {
     if ($expected) {
         $actual = (Get-FileHash -Algorithm SHA256 -Path (Join-Path $tmp "chai.zip")).Hash.ToLower()
         if ($expected -ne $actual) { throw "checksum mismatch for $name.zip" }
-        Write-Host "      sha256 ok"
+        Write-Host "        sha256 ok"
     }
     else {
-        Write-Host "      checksums.txt unavailable, skipping verification"
+        Write-Host "        checksums.txt unavailable, skipping verification"
     }
 
     Write-Step 3 "unpacking"
@@ -73,7 +78,7 @@ try {
             Write-Host "      added $installDir"
         }
         else {
-            Write-Host "      already present"
+            Write-Host "        already present"
         }
     }
     finally {
@@ -101,7 +106,7 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, IntPtr wPa
     }
 
     Write-Host ""
-    Write-Host "installed: $installDir\chai.exe"
+    Write-Host "  installed: $installDir\chai.exe"
     if (Get-Command chai -ErrorAction SilentlyContinue) {
         chai --version
     }

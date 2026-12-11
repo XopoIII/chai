@@ -366,7 +366,7 @@ fn apply(
     style.ok("dns", &format!("127.0.0.1:{}", relay.port));
     style.info("browser", "disable secure DNS; HTTP/3 needs relay support");
     style.info("stop", "Ctrl-C restores the previous resolver state");
-    println!();
+    style.blank();
 
     loop {
         if signals::stopped() {

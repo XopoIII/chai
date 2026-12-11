@@ -67,7 +67,7 @@ pub(super) fn scan(style: &Style, config: &Config, args: &Args) -> ExitCode {
             .iter()
             .map(|(kind, address, detail)| (*kind, address.as_str(), detail.as_str()))
             .collect();
-        style.rows(16, &rows);
+        style.rows(crate::ui::LABEL, &rows);
         let best = coverage.keys().cloned().collect::<Vec<_>>().join(", ");
         style.hint(&format!("relay = {best}"));
         style.hint("or save the list and point `relay_list =` at it");
@@ -142,7 +142,7 @@ pub(super) fn check(style: &Style, config: &Config, args: &Args) -> ExitCode {
                 .iter()
                 .map(|(kind, group, detail)| (*kind, group.as_str(), detail.as_str()))
                 .collect();
-            style.rows(14, &rows);
+            style.rows(crate::ui::LABEL, &rows);
         }
     }
 
