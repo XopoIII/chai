@@ -11,7 +11,7 @@ use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub(crate) use wire::*;
 
@@ -72,6 +72,78 @@ impl DnsRelay {
     }
 }
 
+/// Answers remembered for names the rules do not cover.
+///
+/// A browser asks the same names again and again, and every miss here is a
+/// blocking round trip to the upstream resolver inside the relay loop. The
+/// lifetime comes from the records themselves, clamped so a zero TTL cannot
+/// flood the upstream and a week-long TTL cannot outlive a network change.
+const CACHE_ENTRIES: usize = 256;
+const CACHE_MIN_TTL: u32 = 30;
+const CACHE_MAX_TTL: u32 = 300;
+
+#[derive(Debug)]
+struct Cache {
+    entries: BTreeMap<(String, u16), Entry>,
+}
+
+#[derive(Debug)]
+struct Entry {
+    packet: Vec<u8>,
+    expires: Instant,
+}
+
+impl Cache {
+    fn new() -> Self {
+        Self {
+            entries: BTreeMap::new(),
+        }
+    }
+
+    /// A stored answer with the id of the query that asked for it.
+    fn get(&self, key: &(String, u16), id: [u8; 2], now: Instant) -> Option<Vec<u8>> {
+        let entry = self.entries.get(key)?;
+        if entry.expires <= now {
+            return None;
+        }
+        let mut packet = entry.packet.clone();
+        packet[0..2].copy_from_slice(&id);
+        Some(packet)
+    }
+
+    fn insert(&mut self, key: (String, u16), packet: Vec<u8>, ttl: u32, now: Instant) {
+        if self.entries.len() >= CACHE_ENTRIES {
+            self.prune(now);
+        }
+        let ttl = ttl.clamp(CACHE_MIN_TTL, CACHE_MAX_TTL);
+        self.entries.insert(
+            key,
+            Entry {
+                packet,
+                expires: now + Duration::from_secs(u64::from(ttl)),
+            },
+        );
+    }
+
+    /// Drops what expired, then the answer that expires first when still full.
+    fn prune(&mut self, now: Instant) {
+        self.entries.retain(|_, entry| entry.expires > now);
+        while self.entries.len() >= CACHE_ENTRIES {
+            let oldest = self
+                .entries
+                .iter()
+                .min_by_key(|(_, entry)| entry.expires)
+                .map(|(key, _)| key.clone());
+            match oldest {
+                Some(key) => {
+                    self.entries.remove(&key);
+                }
+                None => break,
+            }
+        }
+    }
+}
+
 /// Returns true when the loopback port can be bound right now.
 pub(crate) fn available(port: u16) -> bool {
     UdpSocket::bind(("127.0.0.1", port)).is_ok()
@@ -93,12 +165,13 @@ pub(crate) fn start(port: u16, rules: Rules, upstream: Option<SocketAddr>) -> io
     thread::spawn(move || {
         let mut buffer = [0u8; 4096];
         let mut failures = 0;
+        let mut cache = Cache::new();
         while stop.load(Ordering::Relaxed) {
             match socket.recv_from(&mut buffer) {
                 Ok((length, peer)) => {
                     failures = 0;
                     let packet = &buffer[..length];
-                    if let Some(answer) = answer(&table, &resolver, packet) {
+                    if let Some(answer) = answer(&table, &resolver, &mut cache, packet) {
                         let _ = socket.send_to(&answer, peer);
                     }
                 }
@@ -130,6 +203,7 @@ pub(crate) fn start(port: u16, rules: Rules, upstream: Option<SocketAddr>) -> io
 fn answer(
     table: &RwLock<Rules>,
     upstream: &RwLock<Option<SocketAddr>>,
+    cache: &mut Cache,
     packet: &[u8],
 ) -> Option<Vec<u8>> {
     // The guard is released before any socket work so a slow upstream cannot
@@ -137,8 +211,27 @@ fn answer(
     let local = table.read().ok().and_then(|rules| respond(&rules, packet));
     local.or_else(|| {
         let upstream = upstream.read().ok().and_then(|current| *current);
-        forward(upstream, packet)
+        forward_cached(cache, upstream, packet)
     })
+}
+
+/// Forwards a packet, remembering the answer for as long as it is valid.
+fn forward_cached(
+    cache: &mut Cache,
+    upstream: Option<SocketAddr>,
+    packet: &[u8],
+) -> Option<Vec<u8>> {
+    let question = parse_question(packet)?;
+    let key = (question.name.clone(), question.qtype);
+    let now = Instant::now();
+    if let Some(answer) = cache.get(&key, [packet[0], packet[1]], now) {
+        return Some(answer);
+    }
+    let response = forward(upstream, packet)?;
+    if let Some(ttl) = min_ttl(&response) {
+        cache.insert(key, response.clone(), ttl, now);
+    }
+    Some(response)
 }
 
 fn respond(rules: &Rules, packet: &[u8]) -> Option<Vec<u8>> {
@@ -197,6 +290,53 @@ fn forward(upstream: Option<SocketAddr>, packet: &[u8]) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cached_answer_is_served_with_the_new_id_and_then_expires() {
+        let mut cache = Cache::new();
+        let query = build_query_type(0x1111, "example.com", TYPE_A);
+        let question = parse_question(&query).expect("a question");
+        let response = build_response(&query, &question, &[Ipv4Addr::new(45, 91, 138, 24)], 120)
+            .expect("a response");
+        let key = (question.name.clone(), question.qtype);
+        let now = Instant::now();
+        cache.insert(key.clone(), response, 120, now);
+
+        let hit = cache
+            .get(&key, [0x22, 0x22], now + Duration::from_secs(1))
+            .expect("the answer is still valid");
+        assert_eq!(hit[0..2], [0x22, 0x22]);
+        assert!(
+            cache
+                .get(&key, [0, 0], now + Duration::from_secs(400))
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn a_full_cache_drops_what_expires_first() {
+        let mut cache = Cache::new();
+        let now = Instant::now();
+        for index in 0..CACHE_ENTRIES {
+            cache.insert(
+                (format!("host{index}.example"), TYPE_A),
+                vec![0; 12],
+                30,
+                now,
+            );
+        }
+        cache.insert(("later.example".to_owned(), TYPE_A), vec![0; 12], 600, now);
+        assert!(cache.entries.len() <= CACHE_ENTRIES);
+        assert!(
+            cache
+                .get(
+                    &("later.example".to_owned(), TYPE_A),
+                    [0, 0],
+                    now + Duration::from_secs(1)
+                )
+                .is_some()
+        );
+    }
 
     #[test]
     fn suffix_lookup_prefers_the_longest_match() {

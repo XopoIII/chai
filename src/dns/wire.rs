@@ -224,6 +224,37 @@ pub(crate) fn parse_answers(packet: &[u8]) -> Vec<Ipv4Addr> {
     addresses
 }
 
+/// The smallest TTL in the answer section, or `None` when there is no answer.
+///
+/// A cache uses this: a response with no records (NODATA, NXDOMAIN, SERVFAIL)
+/// has nothing to remember, and a chain of CNAMEs shares the smallest lifetime
+/// of the records that make it up.
+pub(crate) fn min_ttl(packet: &[u8]) -> Option<u32> {
+    if packet.len() < 12 {
+        return None;
+    }
+    let questions = u16::from_be_bytes([packet[4], packet[5]]);
+    let answers = u16::from_be_bytes([packet[6], packet[7]]);
+    let mut offset = 12;
+    for _ in 0..questions {
+        offset = skip_name(packet, offset)?.saturating_add(4);
+    }
+    let mut ttl: Option<u32> = None;
+    for _ in 0..answers {
+        offset = skip_name(packet, offset)?;
+        let lifetime = packet.get(offset + 4..offset + 8)?;
+        let record_ttl = u32::from_be_bytes([lifetime[0], lifetime[1], lifetime[2], lifetime[3]]);
+        let length = packet.get(offset + 8..offset + 10)?;
+        let length = usize::from(u16::from_be_bytes([length[0], length[1]]));
+        offset = offset.saturating_add(10).saturating_add(length);
+        if offset > packet.len() {
+            return None;
+        }
+        ttl = Some(ttl.map_or(record_ttl, |current| current.min(record_ttl)));
+    }
+    ttl
+}
+
 /// Builds a NOERROR response with no answer records.
 pub(crate) fn build_empty(packet: &[u8], question: &Question) -> Option<Vec<u8>> {
     if question.end > packet.len() {
@@ -294,6 +325,20 @@ pub(crate) fn query_type(port: u16, name: &str, qtype: u16) -> Option<Vec<Ipv4Ad
 mod tests {
     use super::*;
     use crate::dns::TYPE_AAAA;
+
+    #[test]
+    fn the_smallest_ttl_of_an_answer_is_reported() {
+        let query = build_query_type(7, "gemini.google.com", TYPE_A);
+        let question = parse_question(&query).expect("a question");
+        let response = build_response(&query, &question, &[Ipv4Addr::new(45, 91, 138, 24)], 60)
+            .expect("a response");
+        assert_eq!(min_ttl(&response), Some(60));
+        assert_eq!(
+            min_ttl(&build_empty(&query, &question).expect("an empty answer")),
+            None
+        );
+        assert_eq!(min_ttl(&[]), None);
+    }
 
     #[test]
     fn query_and_question_round_trip() {

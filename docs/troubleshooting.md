@@ -27,6 +27,30 @@ Common owners are another bypass tool, a DNS filter or a VPN client. Stop that t
 retries every 30 seconds and writes its rules as soon as the port is free; nothing needs to
 be restarted.
 
+## The resolver answers a private address
+
+`chai doctor` prints
+
+```
+[fail] dns substituted  the resolver answered 10.10.34.5 for gemini.google.com: ...
+```
+
+A public name cannot resolve to a private address. A filtering resolver answers with one on
+purpose, and the client then tries to connect to a dead address; every relay probe fails at
+the next step with an error that names nothing. `10.10.34.x` is the signature some national
+filters use, `0.0.0.0` is a sinkhole, and `198.18.x.x` belongs to a fake-IP tunnel.
+
+Ask the same name twice and compare:
+
+```sh
+nslookup gemini.google.com          # what the machine sees
+nslookup gemini.google.com 1.1.1.1  # what an unfiltered resolver answers
+```
+
+If the first answer is private and the second is public, the substitution is local: turn off
+the DNS filter, the stub resolver or the VPN's DNS interception, then run `chai doctor`
+again. chai itself never answers a routed name with a private address.
+
 ## The proxy port is taken
 
 The default is `8899`. If another program owns it, the service logs

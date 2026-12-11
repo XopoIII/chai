@@ -47,6 +47,8 @@ pub(crate) struct Args {
     pub(crate) dry_run: bool,
     /// `chai web --persist`: leave the browser rules in place after exit.
     pub(crate) persist: bool,
+    /// `chai web --group <name>`: write the rules for one browser group only.
+    pub(crate) group: Option<String>,
     pub(crate) force: bool,
     pub(crate) port: Option<u16>,
     pub(crate) no_proxy: bool,
@@ -148,6 +150,13 @@ pub(crate) fn parse_args() -> Result<Args, String> {
             "--persist" => args.persist = true,
             "--force" => args.force = true,
             "--fix" => args.fix = true,
+            "--group" => {
+                index += 1;
+                match raw.get(index) {
+                    Some(name) => args.group = Some(name.clone()),
+                    None => return Err("--group requires a group name".to_owned()),
+                }
+            }
             "--from" => {
                 index += 1;
                 match raw.get(index) {
@@ -250,7 +259,8 @@ Usage:
   chai check --matrix      probe every browser domain on every relay and protocol
   chai check --google      check whether Google sends a relay to the captcha page
   chai probe <url> [--json]   check one URL through the same path and print its status
-  chai web [--dry-run] [--persist]   browser rules for one session; --persist keeps them
+  chai web [--dry-run] [--persist] [--group <name>]   browser rules; --persist keeps them,
+                           --group writes one surface (gemini, chatgpt, claude, ...)
   chai revert              restore files recorded in the journal
   chai patch [action]      inspect, back up or restore the agy binary
   chai relay [action]      list, update, scan, check, add, remove or clear

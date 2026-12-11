@@ -20,9 +20,7 @@ pub(crate) fn checks(config: &Config) -> Vec<Check> {
     if let Some(check) = foreign_resolver_check() {
         checks.push(check);
     }
-    if let Some(check) = tun_check() {
-        checks.push(check);
-    }
+    checks.extend(resolver_checks());
     checks
 }
 
@@ -40,26 +38,70 @@ pub(crate) fn is_fake_ip(address: Ipv4Addr) -> bool {
     benchmark || reserved
 }
 
-/// Warns when a public name resolves into a fake-IP pool.
+/// The public name used to ask a resolver what it answers.
+const PROBE_NAME: &str = "gemini.google.com";
+
+/// True when a public name was answered with an address that cannot be real.
 ///
-/// The check asks the resolver chai would forward to, so it sees what the rest
-/// of the machine sees. A range answer means another tunnel owns DNS: every
-/// relay probe will fail with a TLS error that names nothing useful.
-fn tun_check() -> Option<Check> {
-    let server = crate::planner::upstream_resolver()?;
-    let answers = crate::dns::resolve_via(server, "gemini.google.com")?;
-    let fake = answers
+/// Two different things produce this: a stub resolver that poisons blocked
+/// names (Iran's filters answer `10.10.34.x`) and a sinkhole that answers
+/// `0.0.0.0`. Both look like a working DNS answer, and both make every probe
+/// fail at the next step with an error that names nothing.
+pub(crate) fn is_substituted(address: Ipv4Addr) -> bool {
+    address.is_private()
+        || address.is_loopback()
+        || address.is_link_local()
+        || address.is_multicast()
+        || address.is_unspecified()
+        || address.is_broadcast()
+        || is_shared(address)
+}
+
+/// 100.64.0.0/10, which carrier-grade NAT and some tunnel clients hand out.
+fn is_shared(address: Ipv4Addr) -> bool {
+    (u32::from(address) & 0xffc0_0000) == 0x6440_0000
+}
+
+/// Rows about what the resolver answers for a public name.
+///
+/// Both findings name the same class of problem at different layers: a fake-IP
+/// tunnel answers from a range it owns, and a filtering resolver answers with a
+/// private address. Either way the address is not the real one.
+fn resolver_checks() -> Vec<Check> {
+    let Some(server) = crate::planner::upstream_resolver() else {
+        return Vec::new();
+    };
+    let Some(answers) = crate::dns::resolve_via(server, PROBE_NAME) else {
+        return Vec::new();
+    };
+    if answers.is_empty() {
+        return Vec::new();
+    }
+    if let Some(fake) = answers.iter().copied().find(|address| is_fake_ip(*address)) {
+        return vec![Check {
+            name: "fake-ip tun".to_owned(),
+            ok: false,
+            detail: format!(
+                "the resolver answered {fake} for a public name: a TUN client (Clash, mihomo, \
+                 sing-box) owns DNS; exclude 198.18.0.0/15 from its fake-ip pool or pause it"
+            ),
+        }];
+    }
+    let Some(substituted) = answers
         .iter()
         .copied()
-        .find(|address| is_fake_ip(*address))?;
-    Some(Check {
-        name: "fake-ip tun".to_owned(),
+        .find(|address| is_substituted(*address))
+    else {
+        return Vec::new();
+    };
+    vec![Check {
+        name: "dns substituted".to_owned(),
         ok: false,
         detail: format!(
-            "the resolver answered {fake} for a public name: a TUN client (Clash, mihomo, \
-             sing-box) owns DNS; exclude 198.18.0.0/15 from its fake-ip pool or pause it"
+            "the resolver answered {substituted} for {PROBE_NAME}: another resolver or a DNS \
+             filter is substituting the answer, so every relay probe reaches a dead address"
         ),
-    })
+    }]
 }
 
 /// The process holding a UDP port, when `lsof` can name it.
@@ -165,6 +207,16 @@ fn foreign_resolver_check() -> Option<Check> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_private_or_sinkhole_answer_is_a_substitution() {
+        assert!(is_substituted(Ipv4Addr::new(10, 10, 34, 5)));
+        assert!(is_substituted(Ipv4Addr::UNSPECIFIED));
+        assert!(is_substituted(Ipv4Addr::LOCALHOST));
+        assert!(is_substituted(Ipv4Addr::new(100, 64, 0, 1)));
+        assert!(!is_substituted(Ipv4Addr::new(45, 91, 138, 24)));
+        assert!(!is_substituted(Ipv4Addr::new(153, 80, 200, 170)));
+    }
 
     #[test]
     fn the_benchmark_range_is_a_fake_ip() {

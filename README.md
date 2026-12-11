@@ -131,7 +131,7 @@ cargo build --release --locked
 | `chai probe <url> [--json]` | check one URL through the same path and print its HTTP status; a 4xx is the server's answer, not a broken path |
 | `chai doctor [--json] [--fix] [--from f]` | read-only diagnostics with a stable `code` and `zone` per row: relay, uplink, hosts pins, stale proxy, foreign rules, a TUN that owns DNS; `--fix` restarts a stopped service, rewrites the WSL block and clears set-aside relays; `--from` replays a saved report |
 | `chai update [--check\|--rollback]` | install or check the latest release (sha256 verified); `--rollback` puts the binary from before the last update back |
-| `chai web [--dry-run] [--persist]` | browser rules for one session; Ctrl-C restores them, `--persist` keeps them (needs the service) |
+| `chai web [--dry-run] [--persist] [--group <name>]` | browser rules for one session; Ctrl-C restores them, `--persist` keeps them (needs the service), `--group` writes one surface |
 | `chai relay list\|update` | show or refresh extra relay addresses from `relay_list`; list marks addresses set aside after a region rejection and shows how often each answered |
 | `chai relay clear [ip]` | forget the set-aside addresses (or one address) and try them again |
 | `chai relay add\|remove <ip>` | add or remove one address in the config the service reads |

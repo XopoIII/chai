@@ -42,12 +42,21 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
         return ExitCode::from(1);
     }
 
+    let group = args.group.as_deref().and_then(web::group);
+    if group.is_none()
+        && let Some(name) = args.group.as_deref()
+    {
+        style.err("group", &format!("unknown group: {name}"));
+        style.hint(&format!("use one of {}", web::group_names().join(", ")));
+        return ExitCode::from(2);
+    }
+
     let relays = match &args.relay {
         Some(relay) => vec![relay.clone()],
         None => crate::relaylist::live(&config),
     };
 
-    if !args.dry_run && crate::service::is_active() && web::applied_count() > 0 {
+    if group.is_none() && !args.dry_run && crate::service::is_active() && web::applied_count() > 0 {
         style.ok(
             "service",
             "the background service already provides browser access",
@@ -64,14 +73,25 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     });
     plan::panel(style, "chai web", &plan);
     let Plan {
-        statuses,
-        rules,
-        domains,
+        mut statuses,
+        mut rules,
+        mut domains,
         skipped,
         direct,
         throttled,
         ..
     } = plan;
+    if let Some(group) = group {
+        // The plan still measures every surface, because a body has to answer
+        // for the whole machine; only what gets written is narrowed.
+        statuses.retain(|status| status.name == group.name);
+        rules.retain(|domain, _| group.domains.iter().any(|known| known == domain));
+        domains.retain(|domain| group.domains.iter().any(|known| known == domain));
+        style.info(
+            "group",
+            &format!("{} · {} domains", group.name, domains.len()),
+        );
+    }
     report_gaps(style, args, &skipped, &direct, &throttled);
     if rules.is_empty() {
         style.err(

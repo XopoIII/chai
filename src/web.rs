@@ -172,6 +172,21 @@ pub(crate) fn supported() -> bool {
     cfg!(any(target_os = "macos", windows, target_os = "linux"))
 }
 
+/// The group named on the command line, by name or by its anchor host.
+///
+/// `chai web --group gemini` writes the rules for one surface instead of all of
+/// them, which is what a user with one broken page actually wants.
+pub(crate) fn group(name: &str) -> Option<&'static Group> {
+    GROUPS.iter().find(|group| {
+        group.name.eq_ignore_ascii_case(name) || group.anchor.eq_ignore_ascii_case(name)
+    })
+}
+
+/// Every group name, in the order the plan shows them.
+pub(crate) fn group_names() -> Vec<&'static str> {
+    GROUPS.iter().map(|group| group.name).collect()
+}
+
 /// Browser groups whose names Google checks for a region or a captcha.
 pub(crate) fn google_group(name: &str) -> bool {
     matches!(name, "Gemini" | "Antigravity" | "Accounts")

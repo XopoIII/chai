@@ -108,6 +108,16 @@ ignore when it does not use its own secure DNS.
    names get an empty NOERROR answer, so clients stay on the IPv4 relay instead of
    discovering the blocked native IPv6 address.
 
+   A forwarded answer is remembered for as long as its own records are valid, clamped to
+   30-300 seconds, in a table of at most 256 names. A browser asks the same host again and
+   again, and every miss is a blocking round trip inside the relay loop; a response with no
+   records (NODATA, NXDOMAIN, SERVFAIL) is never cached.
+
+   `chai web --group <name>` narrows the plan to one surface (`gemini`, `antigravity`,
+   `accounts`, `chatgpt`, `claude`, `copilot`, `grok`) when one page is broken and the
+   others are fine. The plan is still measured for every group; only what gets written is
+   narrowed, and `chai web` without the flag keeps writing all of them.
+
 4. **System rules.**
    - macOS: one `/etc/resolver/<domain>` file per name, with a `# chai` marker,
      `nameserver 127.0.0.1`, `port 53`, `search_order 1`, `timeout 5`. Every file is
