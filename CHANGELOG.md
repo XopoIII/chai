@@ -4,6 +4,17 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## Unreleased
+
+### Fixed
+
+- Windows auto-update no longer leaves the service stopped. Ending the
+  scheduled task from the service's own process killed it before the follow-up
+  run, so a long-running client kept dialing a dead proxy until the next boot.
+  A separate `chai restart` task now performs the stop and start.
+- The Windows task is registered without the 72-hour default execution limit
+  and restarts after a crash instead of waiting for the next boot.
+
 ## 0.18.2 — 2026-12-10
 
 ### Fixed

@@ -46,6 +46,8 @@ mod shellenv;
 mod signals;
 mod smartdns;
 mod snapshot;
+#[cfg(windows)]
+mod task;
 mod tunnel;
 mod ui;
 mod watch;

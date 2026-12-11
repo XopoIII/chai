@@ -197,6 +197,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
             if service::is_installed() {
                 crate::commands::install::ensure_system_config(style);
                 let _ = service::stop();
+                service::refresh_tasks(style);
                 match service::start() {
                     Ok(()) => style.ok("service", "restarted on the new version"),
                     Err(error) => style.warn("service", &error),
@@ -256,6 +257,7 @@ fn rollback(style: &Style) -> ExitCode {
             let _ = std::fs::remove_file(&previous);
             if service::is_installed() {
                 let _ = service::stop();
+                service::refresh_tasks(style);
                 match service::start() {
                     Ok(()) => style.ok("service", "restarted on the previous version"),
                     Err(error) => style.warn("service", &error),

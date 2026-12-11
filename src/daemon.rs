@@ -52,6 +52,8 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     signals::install();
     service::cleanup_old_binary();
     style.banner("relay service");
+    #[cfg(windows)]
+    ensure_restart_task(style);
     let (relays, allow_smart, dns_port) = service_inputs(args, &config);
     let mut proxy: Option<Proxy> = None;
     let mut resolver: Option<DnsRelay> = None;
@@ -228,6 +230,17 @@ fn refresh_upstream(style: &Style, resolver: Option<&DnsRelay>, ticks: u32) {
                 upstream.map_or_else(|| "system".to_owned(), |address| address.to_string())
             ),
         );
+    }
+}
+
+/// Adds the task that restarts the service to an install made by an older
+/// release, without touching the running task.
+#[cfg(windows)]
+fn ensure_restart_task(style: &Style) {
+    if crate::config::system_mode()
+        && let Err(error) = crate::task::ensure()
+    {
+        style.warn("restart", &error);
     }
 }
 

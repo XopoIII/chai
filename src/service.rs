@@ -15,7 +15,8 @@ pub(crate) struct Status {
     pub(crate) active: bool,
 }
 
-fn exec(program: &str, args: &[&str]) -> bool {
+/// Runs a program quietly and reports whether it exited successfully.
+pub(crate) fn exec(program: &str, args: &[&str]) -> bool {
     Command::new(program)
         .args(args)
         .stdout(Stdio::null())
@@ -239,41 +240,64 @@ pub(crate) fn load() -> Result<(), String> {
             ),
         )
         .map_err(|error| format!("cannot write {}: {error}", target.display()))?;
-        if exec(
+        #[cfg(windows)]
+        crate::task::install(&binary)?;
+        #[cfg(not(windows))]
+        if !exec(
             "schtasks",
             &[
                 "/Create", "/TN", "chai", "/TR", &command, "/SC", "ONSTART", "/RU", "SYSTEM",
                 "/RL", "HIGHEST", "/F",
             ],
         ) {
-            let _ = exec("schtasks", &["/Run", "/TN", "chai"]);
-            return Ok(());
+            return Err(
+                "schtasks failed; check that the Task Scheduler service is running".to_owned(),
+            );
         }
-        Err("schtasks failed; check that the Task Scheduler service is running".to_owned())
+        let _ = exec("schtasks", &["/Run", "/TN", "chai"]);
+        Ok(())
     }
 }
 
 /// Restarts the installed job; a running service is replaced by the new binary.
 pub(crate) fn restart_job() -> Result<(), String> {
-    let ok = {
-        #[cfg(target_os = "macos")]
-        {
-            exec("launchctl", &["kickstart", "-k", "system/dev.chai.daemon"])
-        }
-        #[cfg(target_os = "linux")]
-        {
-            exec("systemctl", &["restart", "chai"])
-        }
-        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-        {
-            exec("schtasks", &["/End", "/TN", "chai"]) && exec("schtasks", &["/Run", "/TN", "chai"])
-        }
-    };
-    if ok {
-        Ok(())
-    } else {
-        Err("could not restart the service".to_owned())
+    #[cfg(windows)]
+    {
+        crate::task::restart()
     }
+    #[cfg(not(windows))]
+    {
+        let ok = {
+            #[cfg(target_os = "macos")]
+            {
+                exec("launchctl", &["kickstart", "-k", "system/dev.chai.daemon"])
+            }
+            #[cfg(target_os = "linux")]
+            {
+                exec("systemctl", &["restart", "chai"])
+            }
+            #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
+            {
+                exec("schtasks", &["/End", "/TN", "chai"])
+                    && exec("schtasks", &["/Run", "/TN", "chai"])
+            }
+        };
+        if ok {
+            Ok(())
+        } else {
+            Err("could not restart the service".to_owned())
+        }
+    }
+}
+
+/// Rewrites the platform job so an update picks up the current settings.
+pub(crate) fn refresh_tasks(style: &crate::ui::Style) {
+    #[cfg(windows)]
+    if let Err(error) = crate::task::install(&binary_path()) {
+        style.warn("service", &error);
+    }
+    #[cfg(not(windows))]
+    let _ = style;
 }
 
 /// Removes the previous binary left behind by a Windows update.
@@ -370,6 +394,8 @@ pub(crate) fn unload() -> Result<(), String> {
     {
         let _ = exec("schtasks", &["/End", "/TN", "chai"]);
         let _ = exec("schtasks", &["/Delete", "/TN", "chai", "/F"]);
+        #[cfg(windows)]
+        crate::task::remove();
         Ok(())
     }
 }

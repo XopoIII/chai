@@ -26,6 +26,7 @@ pub(crate) fn run(style: &Style, action: Option<&str>, args: &Args) -> ExitCode 
             code
         }
         "restart" => control(style, "restart", restart),
+        "restart-helper" => restart_helper(style),
         "run" => crate::daemon::run(style, args),
         other => {
             style.err("service", &format!("unknown action: {other}"));
@@ -39,6 +40,27 @@ fn restart() -> Result<(), String> {
     service::stop()?;
     service::wait_until_inactive();
     service::start()
+}
+
+/// Runs in the scheduled task that restarts the service.
+///
+/// It does not elevate: the task runs as SYSTEM, and a normal user who calls
+/// the hidden action gets the permission error from the task manager.
+#[cfg(windows)]
+fn restart_helper(style: &Style) -> ExitCode {
+    match crate::task::helper() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            style.warn("restart", &error);
+            ExitCode::from(1)
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn restart_helper(style: &Style) -> ExitCode {
+    style.err("service", "restart-helper is used by the Windows task");
+    ExitCode::from(2)
 }
 
 /// Runs a control action, escalating to root when the platform needs it.
