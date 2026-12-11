@@ -11,7 +11,7 @@
 > it fails: relay, uplink, DNS, service, client or account. `chipai doctor` reports the same
 > findings without changing anything.
 
-Version: 0.21.0. Last verified: 2026-12-11.
+Version: 0.22.0. Last verified: 2026-12-11.
 
 Key facts:
 

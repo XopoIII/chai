@@ -4,6 +4,25 @@ All notable changes to chipai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## 0.22.0 — 2026-12-11
+
+### Changed
+
+- **The project is renamed from `chai` to `chipai`.** The name pointed at one vendor while
+  the same service carries any AI CLI the user adds. This is a breaking rename, not an alias:
+  - the command and the crate are `chipai`; there is no `chai` binary in this release;
+  - the repository moved to `github.com/XopoIII/chipai`, the site to
+    `xopoiii.github.io/chipai/`, and the Homebrew tap to `XopoIII/chipai`;
+  - the config and system paths moved (`~/.config/chipai/config.conf`,
+    `/etc/chipai/config.conf`, `/usr/local/etc/chipai/config.conf`);
+  - the environment variables are now `CHIPAI_THEME`, `CHIPAI_SYSTEM`, `CHIPAI_ELEVATED`,
+    `CHIPAI_DEBUG`, `CHIPAI_REPO` and `CHIPAI_INSTALL_DIR`;
+  - the shell block markers, the service unit, the WSL block, the support file name and the
+    release archive names all use `chipai`.
+
+  To migrate an install made before this release: run the old `chai uninstall --yes`, install
+  `chipai`, then remove any `chai` line that an older shell block left in `~/.zshenv`.
+
 ## 0.21.0 — 2026-12-11
 
 ### Added
@@ -22,26 +41,6 @@ All notable changes to chipai are recorded here. The format follows
   loopback, link-local, shared or sinkhole address (`10.10.34.x`, `0.0.0.0`, `100.64.0.0/10`)
   is a filter or a stub resolver, not a network. The fake-IP row stays separate, and both
   carry the code a script branches on (`dns_substituted`, `fake_ip_tun`).
-
-### Changed
-
-- **The project is renamed from `chai` to `chipai`.** The name no longer points at one
-  vendor: the same service routes any AI CLI the user adds. This is a breaking rename, not
-  an alias:
-  - the command and the crate are `chipai`; `cargo install chipai` now installs this project;
-  - the repository moved to `github.com/XopoIII/chipai` and the site to
-    `xopoiii.github.io/chipai/`;
-  - the Homebrew tap is `XopoIII/chipai`, the formula is `chipai`;
-  - the config and system paths moved from `chai` to `chipai`
-    (`~/.config/chipai/config.conf`, `/etc/chipai/config.conf`,
-    `/usr/local/etc/chipai/config.conf`);
-  - the environment variables are now `CHIPAI_THEME`, `CHIPAI_SYSTEM`, `CHIPAI_ELEVATED`,
-    `CHIPAI_DEBUG`, `CHIPAI_REPO` and `CHIPAI_INSTALL_DIR`;
-  - the shell block markers, the service unit, the WSL block, the support file name and the
-    release archive names all use `chipai`.
-
-  To migrate an install made before this release: run the old `chai uninstall --yes`, install
-  `chipai`, then remove any `chai` line that an older shell block left in `~/.zshenv`.
 
 ## 0.20.0 — 2026-12-11
 
