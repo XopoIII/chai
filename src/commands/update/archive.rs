@@ -73,22 +73,25 @@ mod tests {
 
     #[test]
     fn tar_reads_a_zip_archive() {
-        let dir =
-            std::env::temp_dir().join(format!("chai-archive-{}-{}", std::process::id(), unique()));
+        let dir = std::env::temp_dir().join(format!(
+            "chipai-archive-{}-{}",
+            std::process::id(),
+            unique()
+        ));
         let out = dir.join("out");
         std::fs::create_dir_all(&out).unwrap();
-        std::fs::write(dir.join("chai.exe"), b"binary").unwrap();
-        let archive = dir.join("chai.zip");
+        std::fs::write(dir.join("chipai.exe"), b"binary").unwrap();
+        let archive = dir.join("chipai.zip");
         let created = Command::new("tar")
             .current_dir(&dir)
             .args(["-a", "-cf"])
             .arg(&archive)
-            .arg("chai.exe")
+            .arg("chipai.exe")
             .status()
             .unwrap();
         assert!(created.success());
         extract(&archive, &out).unwrap();
-        assert_eq!(std::fs::read(out.join("chai.exe")).unwrap(), b"binary");
+        assert_eq!(std::fs::read(out.join("chipai.exe")).unwrap(), b"binary");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

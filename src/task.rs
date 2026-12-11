@@ -12,11 +12,11 @@ use std::path::{Path, PathBuf};
 use crate::{config, service};
 
 /// The task that runs the service.
-const SERVICE: &str = "chai";
+const SERVICE: &str = "chipai";
 /// The task that restarts the service without being part of it.
-const HELPER: &str = "chai restart";
-const MAIN_XML: &str = "chai-task.xml";
-const HELPER_XML: &str = "chai-restart.xml";
+const HELPER: &str = "chipai restart";
+const MAIN_XML: &str = "chipai-task.xml";
+const HELPER_XML: &str = "chipai-restart.xml";
 const REQUEST: &str = "restart-request";
 
 /// Settings shared by both tasks.
@@ -81,7 +81,9 @@ pub(crate) fn restart() -> Result<(), String> {
         return Ok(());
     }
     if config::system_mode() {
-        return Err("cannot start the service restart task; run `chai service restart`".to_owned());
+        return Err(
+            "cannot start the service restart task; run `chipai service restart`".to_owned(),
+        );
     }
     if service::exec("schtasks", &["/End", "/TN", SERVICE])
         && service::exec("schtasks", &["/Run", "/TN", SERVICE])
@@ -200,7 +202,7 @@ fn main_xml(binary: &Path) -> String {
         "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\n\
 <Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\n\
   <RegistrationInfo>\n\
-    <Description>chai background service</Description>\n\
+    <Description>chipai background service</Description>\n\
   </RegistrationInfo>\n\
   <Triggers>\n\
     <BootTrigger>\n\
@@ -236,7 +238,7 @@ fn helper_xml(binary: &Path) -> String {
         "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\n\
 <Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\n\
   <RegistrationInfo>\n\
-    <Description>chai service restart</Description>\n\
+    <Description>chipai service restart</Description>\n\
   </RegistrationInfo>\n\
   <Triggers />\n\
   <Principals>\n\
@@ -286,22 +288,22 @@ mod tests {
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |value| value.as_nanos());
-        std::env::temp_dir().join(format!("chai-task-{}-{nanos}-{name}", std::process::id()))
+        std::env::temp_dir().join(format!("chipai-task-{}-{nanos}-{name}", std::process::id()))
     }
 
     #[test]
     fn the_service_task_has_no_time_limit_and_restarts_after_a_crash() {
-        let xml = main_xml(Path::new(r"C:\ProgramData\chai\chai.exe"));
+        let xml = main_xml(Path::new(r"C:\ProgramData\chipai\chipai.exe"));
         assert!(xml.contains("<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>"));
         assert!(xml.contains("<RestartOnFailure>"));
         assert!(xml.contains("<BootTrigger>"));
-        assert!(xml.contains("<Command>C:\\ProgramData\\chai\\chai.exe</Command>"));
+        assert!(xml.contains("<Command>C:\\ProgramData\\chipai\\chipai.exe</Command>"));
         assert!(xml.contains("service run --system"));
     }
 
     #[test]
     fn the_helper_task_has_no_trigger() {
-        let xml = helper_xml(Path::new(r"C:\ProgramData\chai\chai.exe"));
+        let xml = helper_xml(Path::new(r"C:\ProgramData\chipai\chipai.exe"));
         assert!(xml.contains("<Triggers />"));
         assert!(!xml.contains("<BootTrigger>"));
         assert!(xml.contains("service restart-helper --system"));
@@ -310,7 +312,7 @@ mod tests {
     #[test]
     fn the_task_file_is_utf16_and_escaped() {
         let path = unique("xml");
-        let xml = main_xml(Path::new(r"C:\a&b\chai.exe"));
+        let xml = main_xml(Path::new(r"C:\a&b\chipai.exe"));
         write_utf16(&path, &xml).unwrap();
         let bytes = std::fs::read(&path).unwrap();
         std::fs::remove_file(&path).unwrap();
@@ -320,7 +322,7 @@ mod tests {
             .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
             .collect();
         let text = String::from_utf16(&units).unwrap();
-        assert!(text.contains(r"C:\a&amp;b\chai.exe"));
+        assert!(text.contains(r"C:\a&amp;b\chipai.exe"));
     }
 
     #[test]

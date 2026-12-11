@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation
+    url: https://xopoiii.github.io/chipai/
+    about: Install, verify, troubleshoot and the full command reference.
+  - name: Error index
+    url: https://xopoiii.github.io/chipai/antigravity-errors/
+    about: Every message in one table, with the layer that owns it.
+  - name: Not available in your country
+    url: https://xopoiii.github.io/chipai/antigravity-not-available-in-your-country/
+    about: The four messages that look alike, sorted by the layer that owns each.

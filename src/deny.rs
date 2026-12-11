@@ -31,7 +31,7 @@ pub(crate) const BUILTIN: &[&str] = &[
 ];
 
 /// Header of the cached list written from a catalog.
-const HEADER: &str = "# chai denied v1";
+const HEADER: &str = "# chipai denied v1";
 
 /// The whole list: the built-in addresses followed by the cached ones.
 pub(crate) fn all() -> Vec<String> {

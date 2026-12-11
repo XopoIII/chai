@@ -1,4 +1,4 @@
-# Документация chai
+# Документация chipai
 
 English · Русский
 
@@ -6,11 +6,11 @@ English · Русский
   регион, модель, две установки `agy`, WSL, VPN, капча, Copilot, Grok, Flow, следы
   других инструментов.
 - [`antigravity-in-russia.md`](antigravity-in-russia.md) — два отказа, что работает по
-  поверхностям и чего chai изменить не может.
+  поверхностям и чего chipai изменить не может.
 - [`antigravity-not-available-in-your-country.md`](antigravity-not-available-in-your-country.md) — четыре сообщения про недоступность и слой, которому каждое принадлежит.
 - [`gemini-in-russia.md`](gemini-in-russia.md) — путь через браузер: локальный DNS,
   безопасный DNS, AI Studio и ключ API.
-- [`comparison.md`](comparison.md) — chai, инструменты с патчем и Smart DNS, полный VPN и
+- [`comparison.md`](comparison.md) — chipai, инструменты с патчем и Smart DNS, полный VPN и
   ручной файл hosts рядом.
 - [`antigravity-errors.md`](antigravity-errors.md) — все сообщения одной таблицей, со слоем,
   которому они принадлежат.
@@ -22,7 +22,7 @@ English · Русский
   доступ из браузера, WSL2, обновления, полное удаление.
 - [`patch.md`](patch.md) — проверка аккаунта в `agy` и language server Antigravity:
   что патчится, как находится и как откатить.
-- [`browser-web.md`](browser-web.md) — `chai web`: группы доменов, DNS-релей,
+- [`browser-web.md`](browser-web.md) — `chipai web`: группы доменов, DNS-релей,
   правила резолвера, ограничения браузеров.
 - [`homebrew.md`](homebrew.md) — установка и обновление через Homebrew, tap,
   нотаризация.

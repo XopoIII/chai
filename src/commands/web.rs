@@ -1,4 +1,4 @@
-//! `chai web`: browser access through a scoped DNS relay.
+//! `chipai web`: browser access through a scoped DNS relay.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::Ipv4Addr;
@@ -30,7 +30,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
             "platform",
             "browser rules need macOS, Windows or systemd-resolved on Linux",
         );
-        style.hint("`chai web --dry-run` still validates relays on any platform");
+        style.hint("`chipai web --dry-run` still validates relays on any platform");
         return ExitCode::from(1);
     }
     if args.persist && !args.dry_run && !crate::service::is_active() {
@@ -38,7 +38,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
             "persist",
             "the rules would point at 127.0.0.1:53 with nothing listening",
         );
-        style.hint("install the service first: `chai install`, or drop --persist");
+        style.hint("install the service first: `chipai install`, or drop --persist");
         return ExitCode::from(1);
     }
 
@@ -63,7 +63,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
         );
         style.info(
             "rules",
-            &format!("{} domains are routed through chai", web::applied_count()),
+            &format!("{} domains are routed through chipai", web::applied_count()),
         );
         return ExitCode::SUCCESS;
     }
@@ -71,7 +71,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     let plan = ui::spin(style, "checking browser surfaces", || {
         plan::plan(&relays, &config, config.direct_first)
     });
-    plan::panel(style, "chai web", &plan);
+    plan::panel(style, "chipai web", &plan);
     let Plan {
         mut statuses,
         mut rules,
@@ -98,7 +98,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
             "relays",
             "none of the configured relays serves a browser group",
         );
-        style.hint("try another relay: chai web --relay <ip>");
+        style.hint("try another relay: chipai web --relay <ip>");
         return ExitCode::from(1);
     }
 
@@ -156,7 +156,7 @@ fn persist(
     web::flush_cache();
     style.ok(
         "persist",
-        "the rules stay after exit; `chai revert` removes them",
+        "the rules stay after exit; `chipai revert` removes them",
     );
     ExitCode::SUCCESS
 }
@@ -330,7 +330,7 @@ fn elevate(style: &Style, args: &Args) -> ExitCode {
 #[cfg(windows)]
 fn elevate(style: &Style, _args: &Args) -> ExitCode {
     style.err("admin", "browser rules need administrator rights");
-    style.hint("run `chai web` from an elevated terminal, or `chai install` once");
+    style.hint("run `chipai web` from an elevated terminal, or `chipai install` once");
     ExitCode::from(1)
 }
 

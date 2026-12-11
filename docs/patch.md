@@ -4,23 +4,23 @@ English · [Russian](ru/patch.md)
 
 After sign-in, Google answers `loadCodeAssist` with an `ineligibleTiers` field when the
 account is registered in a country Antigravity does not serve. The client reads that field
-and shows "this account is not eligible". The check is client-side, so `chai patch` removes
+and shows "this account is not eligible". The check is client-side, so `chipai patch` removes
 it from every binary that carries it. The original bytes are backed up first, and the change
 is reversible.
 
 ```
-chai patch status     # every copy, its version and state
-chai patch apply      # patch every copy found, no questions
-chai patch restore    # put the originals back (--yes)
+chipai patch status     # every copy, its version and state
+chipai patch apply      # patch every copy found, no questions
+chipai patch restore    # put the originals back (--yes)
 ```
 
-Before a stock copy is rewritten, chai stops the process that holds it: `agy` for the CLI and
+Before a stock copy is rewritten, chipai stops the process that holds it: `agy` for the CLI and
 `language_server` for the app (the Windows process, or the one in each WSL distribution). The
 app starts a new server from the patched file, so no old build keeps running from memory.
 Every copy is named with its size before the check, and a spinner runs while it is patched.
 
-`chai install`, `chai update` and `chai doctor --fix` run `apply` themselves, so an update
-of Antigravity or of chai does not leave a stock binary behind for long.
+`chipai install`, `chipai update` and `chipai doctor --fix` run `apply` themselves, so an update
+of Antigravity or of chipai does not leave a stock binary behind for long.
 
 ## Two kinds of gate
 
@@ -36,7 +36,7 @@ renames the protobuf field name the client decodes, which is why the field the s
 is simply not read.
 
 A copy with neither the literal nor its replacement is left alone: that is an unknown build,
-and chai reports it instead of writing a guess into a 200 MB binary.
+and chipai reports it instead of writing a guess into a 200 MB binary.
 
 ## What is found automatically
 
@@ -54,24 +54,24 @@ server, and a WSL workspace starts the Linux one inside the distribution.
 ## After an Antigravity update
 
 The app replaces its language server, and the next start downloads the build that matches
-the new app version. The patch is gone until `chai patch apply` runs again; `chai doctor`
-shows `stock` and `chai doctor --fix` (or the next `chai install`) patches it.
+the new app version. The patch is gone until `chipai patch apply` runs again; `chipai doctor`
+shows `stock` and `chipai doctor --fix` (or the next `chipai install`) patches it.
 
 On Windows the app checks only `test -x` before it decides to download the WSL server, so a
-file written from Windows must keep the executable bit. chai sets it with `chmod 755`
+file written from Windows must keep the executable bit. chipai sets it with `chmod 755`
 through `wsl.exe`; without that the app sees a non-executable file and downloads a fresh,
 stock server over the patched one.
 
 ## Reverting
 
-`chai patch restore --yes` restores every recorded backup. A copy whose backup was deleted
-still has an exact inverse: `chai patch restore` falls back to the reverse rename. `chai
+`chipai patch restore --yes` restores every recorded backup. A copy whose backup was deleted
+still has an exact inverse: `chipai patch restore` falls back to the reverse rename. `chipai
 uninstall` restores everything it patched before it removes the files.
 
 ## Limits
 
 - The patch removes a client-side check. Google still decides what to serve: Claude and
-  GPT-OSS answer from a blocked region, Gemini needs the relay path (`chai web`), and an
+  GPT-OSS answer from a blocked region, Gemini needs the relay path (`chipai web`), and an
   account blocked server-side stays blocked.
 - Antigravity's terms do not allow modifying the client. The change is local, reversible
   and made by the person who runs the command; `--no-patch` skips it during install.

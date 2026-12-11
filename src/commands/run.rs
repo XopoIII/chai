@@ -1,4 +1,4 @@
-//! `chai` default command: preflight, start the proxy, run `agy`.
+//! `chipai` default command: preflight, start the proxy, run `agy`.
 
 use std::process::{Command as Process, ExitCode, ExitStatus, Stdio};
 use std::sync::atomic::Ordering;

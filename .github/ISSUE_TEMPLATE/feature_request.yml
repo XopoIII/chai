@@ -1,0 +1,24 @@
+name: Feature request
+description: A surface, a command or a diagnostic that chipai should cover.
+title: "[feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to do, and where chipai stops you today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like
+      description: A command, a row in `chipai doctor`, a config key. A rough shape is enough.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you tried instead
+      description: Another tool, a manual edit, a VPN. This is how the comparison pages stay honest.

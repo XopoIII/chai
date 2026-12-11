@@ -12,8 +12,8 @@ use crate::service;
 use crate::ui::Style;
 
 /// First and last line of the managed block.
-pub(crate) const BEGIN: &str = "# >>> chai >>>";
-pub(crate) const END: &str = "# <<< chai <<<";
+pub(crate) const BEGIN: &str = "# >>> chipai >>>";
+pub(crate) const END: &str = "# <<< chipai <<<";
 
 /// Shell dialect used by a startup file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,7 +38,7 @@ pub(crate) fn env_block(config: &Config, shell: Shell) -> String {
         ("no_proxy", "localhost,127.0.0.1,::1"),
     ];
     let mut out =
-        format!("{BEGIN}\n# chai background proxy; `chai uninstall` removes this block\n");
+        format!("{BEGIN}\n# chipai background proxy; `chipai uninstall` removes this block\n");
     for (key, value) in lines {
         match shell {
             Shell::Posix => {
@@ -54,7 +54,7 @@ pub(crate) fn env_block(config: &Config, shell: Shell) -> String {
     out
 }
 
-/// Startup files chai manages for the invoking user.
+/// Startup files chipai manages for the invoking user.
 pub(crate) fn shell_targets(home: &Path) -> Vec<(PathBuf, Shell)> {
     let mut targets = vec![(home.join(".zshenv"), Shell::Posix)];
     let fish = home.join(".config").join("fish");

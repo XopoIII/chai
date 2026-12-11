@@ -1,9 +1,9 @@
 //! Configuration left behind by another tool: hosts pins and DNS rules.
 //!
 //! Names pinned in the hosts file and DNS rules installed by another tool win
-//! over the resolver chai configures, so a stale relay keeps answering for
+//! over the resolver chipai configures, so a stale relay keeps answering for
 //! them. Install detects both, asks once, and removes them only on a yes.
-//! `chai doctor` reports the same findings without changing anything.
+//! `chipai doctor` reports the same findings without changing anything.
 
 use std::collections::BTreeSet;
 use std::io::IsTerminal;
@@ -14,13 +14,13 @@ use crate::cli::Args;
 use crate::config::Config;
 use crate::ui::Style;
 
-/// Hosts lines that pin names chai routes.
+/// Hosts lines that pin names chipai routes.
 pub(crate) struct Pins {
     pub(crate) names: Vec<String>,
     pub(crate) path: PathBuf,
 }
 
-/// The hosts file chai checks and edits.
+/// The hosts file chipai checks and edits.
 pub(crate) fn hosts_path() -> PathBuf {
     if cfg!(windows) {
         std::env::var_os("SystemRoot")
@@ -34,7 +34,7 @@ pub(crate) fn hosts_path() -> PathBuf {
     }
 }
 
-/// Names chai routes through its proxy or resolver.
+/// Names chipai routes through its proxy or resolver.
 fn watched(config: &Config) -> BTreeSet<String> {
     crate::web::GROUPS
         .iter()
@@ -98,8 +98,8 @@ pub(crate) fn hosts_check(config: &Config) -> Option<Check> {
         name: "hosts".to_owned(),
         ok: false,
         detail: format!(
-            "{} pinned in {}; run `chai install` to comment those lines out",
-            plural(pins.names.len(), "chai domain"),
+            "{} pinned in {}; run `chipai install` to comment those lines out",
+            plural(pins.names.len(), "chipai domain"),
             pins.path.display()
         ),
     })
@@ -115,7 +115,7 @@ fn comment(text: &str, watched: &BTreeSet<String>) -> (String, usize) {
         let hit = fields.next().is_some()
             && fields.any(|name| watched.contains(&name.to_ascii_lowercase()));
         if hit {
-            out.push_str("# chai: ");
+            out.push_str("# chipai: ");
             changed += 1;
         }
         out.push_str(line);
@@ -123,7 +123,7 @@ fn comment(text: &str, watched: &BTreeSet<String>) -> (String, usize) {
     (out, changed)
 }
 
-/// Comments out the pinned lines, keeping a copy for `chai revert`.
+/// Comments out the pinned lines, keeping a copy for `chipai revert`.
 pub(crate) fn clean_hosts(config: &Config) -> Result<usize, String> {
     let path = hosts_path();
     let text = std::fs::read_to_string(&path)
@@ -138,7 +138,7 @@ pub(crate) fn clean_hosts(config: &Config) -> Result<usize, String> {
     Ok(changed)
 }
 
-/// Copies the original next to the journal so `chai revert` can restore it.
+/// Copies the original next to the journal so `chipai revert` can restore it.
 fn backup(path: &Path) -> Result<(), String> {
     let directory = crate::config::data_dir().join("backups");
     std::fs::create_dir_all(&directory)
@@ -161,7 +161,7 @@ fn backup(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// True when a DNS rule namespace covers a chai domain.
+/// True when a DNS rule namespace covers a chipai domain.
 #[cfg(any(windows, test))]
 fn overlaps(namespace: &str, domain: &str) -> bool {
     let namespace = namespace.trim_start_matches('.').to_ascii_lowercase();
@@ -177,22 +177,22 @@ struct Rule {
     servers: Vec<String>,
 }
 
-/// True when a DNS rule belongs to chai.
+/// True when a DNS rule belongs to chipai.
 ///
 /// Ownership is the comment, never the server address: another bypass tool can
 /// point its own NRPT rule at `127.0.0.1` too, and such a rule would shadow
-/// chai's resolver while looking like chai's own.
+/// chipai's resolver while looking like chipai's own.
 #[cfg(any(windows, test))]
 fn is_ours(comment: &str) -> bool {
-    comment.trim().eq_ignore_ascii_case("chai")
+    comment.trim().eq_ignore_ascii_case("chipai")
 }
 
 /// Prints one rule per line: name, namespaces, servers and comment.
 #[cfg(windows)]
 const RULES: &str = r#"Get-DnsClientNrptRule | ForEach-Object { "{0}`t{1}`t{2}`t{3}" -f $_.Name, ($_.Namespace -join ';'), ($_.NameServers -join ';'), $_.Comment }"#;
 
-/// Rules that address something other than chai. Rules already pointing at
-/// the chai resolver are not a conflict and stay.
+/// Rules that address something other than chipai. Rules already pointing at
+/// the chipai resolver are not a conflict and stay.
 #[cfg(windows)]
 fn installed_rules() -> Result<Vec<Rule>, String> {
     let text = crate::resolver::powershell(RULES)?;
@@ -204,7 +204,7 @@ fn installed_rules() -> Result<Vec<Rule>, String> {
         else {
             continue;
         };
-        // chai always writes `-Comment chai`; anything else belongs to another
+        // chipai always writes `-Comment chipai`; anything else belongs to another
         // tool, even when it points at the same loopback address.
         if is_ours(comment) {
             continue;
@@ -228,7 +228,7 @@ fn installed_rules() -> Result<Vec<Rule>, String> {
     Ok(rules)
 }
 
-/// Foreign rules that take chai domains away from the resolver.
+/// Foreign rules that take chipai domains away from the resolver.
 #[cfg(windows)]
 struct Conflict {
     rules: Vec<Rule>,
@@ -276,9 +276,9 @@ pub(crate) fn dns_check(config: &Config) -> Option<Check> {
         name: "dns rules".to_owned(),
         ok: false,
         detail: format!(
-            "{}, {} sent to {}; run `chai install` to remove them",
+            "{}, {} sent to {}; run `chipai install` to remove them",
             plural(conflict.rules.len(), "rule from another tool"),
-            plural(conflict.domains.len(), "chai domain"),
+            plural(conflict.domains.len(), "chipai domain"),
             servers.into_iter().collect::<Vec<_>>().join(", ")
         ),
     })
@@ -289,7 +289,7 @@ pub(crate) fn dns_check(_config: &Config) -> Option<Check> {
     None
 }
 
-/// Removes the foreign rules; chai's own rules stay.
+/// Removes the foreign rules; chipai's own rules stay.
 #[cfg(windows)]
 fn clean_dns(config: &Config) -> Result<usize, String> {
     let Some(conflict) = conflicts(config) else {
@@ -345,7 +345,7 @@ pub(crate) fn preflight(style: &Style, args: &Args) -> (bool, bool) {
             style,
             &format!(
                 "{} pinned by another tool in {}. Comment those lines out?",
-                plural(count, "chai domain"),
+                plural(count, "chipai domain"),
                 hosts_path().display()
             ),
             false,
@@ -356,7 +356,7 @@ pub(crate) fn preflight(style: &Style, args: &Args) -> (bool, bool) {
             style,
             &format!(
                 "Another tool overrides DNS for {}. Remove its rules?",
-                plural(dns, "chai domain")
+                plural(dns, "chipai domain")
             ),
             false,
         );
@@ -364,7 +364,7 @@ pub(crate) fn preflight(style: &Style, args: &Args) -> (bool, bool) {
     (clean_hosts, clean_dns)
 }
 
-/// Applies the choices `preflight` collected, now that chai is elevated.
+/// Applies the choices `preflight` collected, now that chipai is elevated.
 pub(crate) fn cleanup(style: &Style, hosts: bool, dns: bool) {
     let config = Config::load();
     if hosts {
@@ -373,7 +373,7 @@ pub(crate) fn cleanup(style: &Style, hosts: bool, dns: bool) {
             Ok(count) => style.ok(
                 "hosts",
                 &format!(
-                    "{} commented out; `chai revert` restores the file",
+                    "{} commented out; `chipai revert` restores the file",
                     plural(count, "line")
                 ),
             ),
@@ -415,16 +415,16 @@ mod tests {
         let watched = set(&["daily-cloudcode-pa.googleapis.com", "gemini.google.com"]);
         let (out, changed) = comment(text, &watched);
         assert_eq!(changed, 2);
-        assert!(out.contains("# chai: 45.1.1.1 daily-cloudcode-pa.googleapis.com"));
-        assert!(out.contains("# chai: 45.1.1.1 gemini.google.com # pinned"));
+        assert!(out.contains("# chipai: 45.1.1.1 daily-cloudcode-pa.googleapis.com"));
+        assert!(out.contains("# chipai: 45.1.1.1 gemini.google.com # pinned"));
         assert!(out.contains("\n91.1.1.1 example.com\n"));
         assert!(out.contains("# 45.1.1.1 gemini.google.com"));
     }
 
     #[test]
-    fn chai_rules_are_recognised_by_their_comment() {
-        assert!(is_ours("chai"));
-        assert!(is_ours("  CHAI  "));
+    fn chipai_rules_are_recognised_by_their_comment() {
+        assert!(is_ours("chipai"));
+        assert!(is_ours("  CHIPAI  "));
         assert!(!is_ours("Antigravity bypass"));
         assert!(!is_ours(""));
     }

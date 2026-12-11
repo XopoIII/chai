@@ -1,7 +1,7 @@
 //! Writing configuration files: one key at a time, atomically.
 //!
 //! Every writer keeps the lines it does not understand, so a hand-edited file
-//! survives `chai relay add` and the installer alike.
+//! survives `chipai relay add` and the installer alike.
 
 use std::fmt::Write as _;
 
@@ -39,7 +39,7 @@ pub(crate) fn set_auto_update(path: &std::path::Path, enabled: bool) -> std::io:
 /// Replaces the `relay` line in the configuration, keeping every other line.
 ///
 /// An empty list removes the line: the file falls back to Smart DNS only, which
-/// is exactly what `chai relay remove` means when the last address is removed.
+/// is exactly what `chipai relay remove` means when the last address is removed.
 pub(crate) fn set_relays(path: &std::path::Path, relays: &[String]) -> std::io::Result<()> {
     let text = std::fs::read_to_string(path).unwrap_or_else(|_| TEMPLATE.to_owned());
     let value = relays.join(", ");

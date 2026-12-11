@@ -2,16 +2,16 @@
 
 English · [Russian](ru/service.md)
 
-`chai install` turns the session-only tool into a small system service. After one install
+`chipai install` turns the session-only tool into a small system service. After one install
 there is nothing to keep open: the proxy and, on macOS, the scoped DNS relay start at boot,
 survive logouts and keep working after the terminal is closed.
 
 ```
-chai                    # the menu
-chai install            # one-time setup, asks for sudo or UAC
-chai status             # what works right now
-chai update             # check GitHub and install the newest release
-chai uninstall          # remove the service and every file it wrote
+chipai                    # the menu
+chipai install            # one-time setup, asks for sudo or UAC
+chipai status             # what works right now
+chipai update             # check GitHub and install the newest release
+chipai uninstall          # remove the service and every file it wrote
 ```
 
 ## What the installer does
@@ -25,13 +25,13 @@ chai uninstall          # remove the service and every file it wrote
    skips that last step;
 5. reports `done`.
 
-`chai install --dry-run` runs steps 1 and 3 and stops before the password, so the checks can
+`chipai install --dry-run` runs steps 1 and 3 and stops before the password, so the checks can
 be previewed without changing anything.
 
 ## What the service runs
 
 ```
-chai service run
+chipai service run
   relay check (TLS handshake through every configured relay, in parallel)
   loopback CONNECT proxy on 127.0.0.1:<proxy_port>   # default 8899
   macOS only: scoped DNS relay on 127.0.0.1:53
@@ -42,7 +42,7 @@ chai service run
 ```
 
 The proxy is the same one used by the session mode. TLS is never terminated: the client
-performs its own handshake and chai only decides which TCP address to open.
+performs its own handshake and chipai only decides which TCP address to open.
 
 The browsing plan is rebuilt every five minutes on a separate thread with a hard budget, so
 a slow or dead relay never stalls the service loop. A finished plan replaces the DNS table
@@ -57,16 +57,16 @@ in place; an empty plan is thrown away and the previous rules keep serving.
 - Browser answers carry every healthy relay for that domain, up to four, so a browser can
   fail over on its own.
 - A relay that answers and then stalls mid-transfer is reported as throttling, not as a
-  missing relay: `chai doctor` names it, and the plan says how many domains behaved that
+  missing relay: `chipai doctor` names it, and the plan says how many domains behaved that
   way.
 - `relay_list` in the config points at an HTTPS URL or a local file with extra addresses.
-  `chai relay update` refreshes it, `chai relay list` shows the merged set, and `chai install`
+  `chipai relay update` refreshes it, `chipai relay list` shows the merged set, and `chipai install`
   refreshes it into the system state directory. Entries must be public IPv4 addresses, so a
   malformed list cannot point the service at a loopback or LAN address. The repository
   publishes a generated list at `relays.txt`; `docs/relays.md` explains where the addresses
   come from and how to verify a candidate.
-- `chai relay scan` asks the Smart DNS providers for every routed surface and verifies each
-  answer now; `--write <path>` saves the result in the `relay_list` format. `chai relay check
+- `chipai relay scan` asks the Smart DNS providers for every routed surface and verifies each
+  answer now; `--write <path>` saves the result in the `relay_list` format. `chipai relay check
   <ip>...` tests addresses found anywhere (another provider, a public list, your own VPS)
   against all six surfaces.
 
@@ -74,55 +74,55 @@ in place; an empty plan is thrown away and the previous rules keep serving.
 
 | Item | macOS | Linux | Windows |
 | --- | --- | --- | --- |
-| Binary | `/usr/local/bin/chai` | `/usr/local/bin/chai` | `%ProgramData%\chai\chai.exe` |
-| Config | `/usr/local/etc/chai/config.conf` | `/etc/chai/config.conf` | `%ProgramData%\chai\config.conf` |
-| State | `/usr/local/var/chai` | `/var/lib/chai` | `%ProgramData%\chai\data` |
-| Log | `/usr/local/var/log/chai.log` | `journalctl -u chai` | `%ProgramData%\chai\data\chai.log` |
-| Unit | `/Library/LaunchDaemons/dev.chai.daemon.plist` | `/etc/systemd/system/chai.service` | `schtasks` task `chai` |
+| Binary | `/usr/local/bin/chipai` | `/usr/local/bin/chipai` | `%ProgramData%\chipai\chipai.exe` |
+| Config | `/usr/local/etc/chipai/config.conf` | `/etc/chipai/config.conf` | `%ProgramData%\chipai\config.conf` |
+| State | `/usr/local/var/chipai` | `/var/lib/chipai` | `%ProgramData%\chipai\data` |
+| Log | `/usr/local/var/log/chipai.log` | `journalctl -u chipai` | `%ProgramData%\chipai\data\chipai.log` |
+| Unit | `/Library/LaunchDaemons/dev.chipai.daemon.plist` | `/etc/systemd/system/chipai.service` | `schtasks` task `chipai` |
 | Shell | `~/.zshenv` managed block | `~/.zshenv` managed block | set `HTTPS_PROXY` by hand |
 
 With a known byte signature the installer also patches the Antigravity CLI eligibility flag
-(backup kept, ad hoc re-signed) and restores the original binary on `chai uninstall`.
+(backup kept, ad hoc re-signed) and restores the original binary on `chipai uninstall`.
 `--no-patch` leaves the binary untouched.
 
-`chai install` copies the configuration once; later edits to the user config are not
-picked up automatically. Edit the system copy and run `chai service restart`.
-`chai status` compares the two and shows a warning when they differ.
+`chipai install` copies the configuration once; later edits to the user config are not
+picked up automatically. Edit the system copy and run `chipai service restart`.
+`chipai status` compares the two and shows a warning when they differ.
 
 ## The shell block
 
-For `agy` to use the service without typing `chai` first, the installer adds one marked
+For `agy` to use the service without typing `chipai` first, the installer adds one marked
 block to every shell it finds: `~/.zshenv` (zsh), `~/.config/fish/config.fish` (fish) and
 `~/.bash_profile` (bash).
 
 ```sh
-# >>> chai >>>
+# >>> chipai >>>
 export HTTPS_PROXY="http://127.0.0.1:8899"
 ...
-# <<< chai <<<
+# <<< chipai <<<
 ```
 
 The block is idempotent: reinstalling replaces it instead of adding a second copy. The
-`chai uninstall` path removes exactly the block and leaves the rest of the file untouched.
+`chipai uninstall` path removes exactly the block and leaves the rest of the file untouched.
 
 ## Browser access
 
 On macOS the service writes `/etc/resolver` rules, on Windows NRPT rules and on Linux a
-dummy link with systemd-resolved routing domains, for the same browser domains as `chai web`
+dummy link with systemd-resolved routing domains, for the same browser domains as `chipai web`
 including the Antigravity CLI endpoints, and answers their A queries from the relay. `AAAA` and `HTTPS` hints are suppressed so nothing resolves to the
 blocked native address. Every other name is forwarded to the resolver
-that was active before chai started. Secure DNS (DoH) in the browser must stay off; HTTP/3
+that was active before chipai started. Secure DNS (DoH) in the browser must stay off; HTTP/3
 needs relay support.
 
-Resolver files that belong to another tool are left alone and reported in the log. chai
-never overwrites them without `chai web --force`.
+Resolver files that belong to another tool are left alone and reported in the log. chipai
+never overwrites them without `chipai web --force`.
 
 ## Secure DNS on Windows
 
-NRPT is only consulted when nothing bypasses the system resolver. `chai install` sets
+NRPT is only consulted when nothing bypasses the system resolver. `chipai install` sets
 `EnableAutoDoh=0` for the DNS client and `DnsOverHttpsMode=off` policies for Chrome and
 Edge (only for browsers that are installed), journaling the previous values under
-`%ProgramData%\chai\data\registry.tsv`. `chai uninstall` puts them back or deletes the
+`%ProgramData%\chipai\data\registry.tsv`. `chipai uninstall` puts them back or deletes the
 values that did not exist before. Restart the browsers once after installing.
 
 ## Windows and WSL2
@@ -131,7 +131,7 @@ The address a distribution must use depends on the WSL networking mode:
 
 - `networkingMode=NAT` (the default): WSL2 runs in its own virtual network, so the Windows
   host is the default gateway (`ip route show default`). The service listens on all
-  interfaces but accepts only loopback and the `172.16.0.0/12` range, and `chai install`
+  interfaces but accepts only loopback and the `172.16.0.0/12` range, and `chipai install`
   adds one firewall rule for the proxy port scoped to that range.
 - `networkingMode=mirrored` (`.wslconfig`): the distribution shares the Windows loopback, so
   `127.0.0.1` is the host and the default gateway is the LAN router. Using the gateway here
@@ -143,9 +143,9 @@ The block written to `~/.bashrc`, `~/.zshrc`, `~/.profile` and
 
 ```sh
 if [ "$(wslinfo --networking-mode 2>/dev/null)" = mirrored ]; then
-  chai_host=127.0.0.1
+  chipai_host=127.0.0.1
 else
-  chai_host="$(ip route show default 2>/dev/null | awk '{print $3}')"
+  chipai_host="$(ip route show default 2>/dev/null | awk '{print $3}')"
 fi
 ```
 
@@ -159,23 +159,23 @@ installer reports the address the probe found:
 ```
 
 Reinstalling rewrites the block in place, so after upgrading to a release that changes it
-run `chai wsl install` once; the daily auto-update replaces only the binary. `chai wsl
+run `chipai wsl install` once; the daily auto-update replaces only the binary. `chipai wsl
 remove` deletes the block and the firewall rule.
 
 ## Replacing another bypass tool
 
-chai can run next to the tool you already use, then take over once that tool is gone.
+chipai can run next to the tool you already use, then take over once that tool is gone.
 
-1. `chai install` while the old tool still works. Its DNS relay owns port 53, so chai
+1. `chipai install` while the old tool still works. Its DNS relay owns port 53, so chipai
    only starts the proxy part for now.
-2. Open a new terminal and run `agy models`. It now goes through chai's proxy.
+2. Open a new terminal and run `agy models`. It now goes through chipai's proxy.
 3. Turn the old tool off with **its own menu or uninstaller**. Do not delete files by hand:
    well-made tools restore `/etc/hosts`, `/etc/resolver` and the shell profile themselves.
-4. Within 30 seconds chai's DNS relay binds port 53 and writes its resolver rules;
-   `chai status` shows the browser domain count.
+4. Within 30 seconds chipai's DNS relay binds port 53 and writes its resolver rules;
+   `chipai status` shows the browser domain count.
 5. Open Gemini, Flow, AI Studio, ChatGPT, Claude, Copilot or Grok in the browser.
-6. `chai doctor` should no longer show an `other tools` row. If it still reports pinned
-   names in `/etc/hosts`, remove those lines — they shadow chai's resolver rules.
+6. `chipai doctor` should no longer show an `other tools` row. If it still reports pinned
+   names in `/etc/hosts`, remove those lines — they shadow chipai's resolver rules.
 7. Delete the old tool's folder and repository when the browser works.
 
 ## Port 53 is busy
@@ -193,10 +193,10 @@ Stop the other relay and the browser part comes up by itself within half a minut
 
 ## Updates
 
-`chai update --check` asks GitHub for the newest tag. `chai update` downloads the archive,
+`chipai update --check` asks GitHub for the newest tag. `chipai update` downloads the archive,
 verifies `checksums.txt` with the built-in SHA-256, extracts it, replaces the installed
 binary and restarts the service. The binary being replaced is kept next to the target, so
-`chai update --rollback` puts it back if the new version does not start. The installed
+`chipai update --rollback` puts it back if the new version does not start. The installed
 binary is owned by root, so the command asks for sudo itself (UAC on Windows).
 
 When `auto_update = yes` is set in the system config, the service checks once a day, verifies
@@ -205,26 +205,26 @@ the service manager. The check time is stored in the state directory, so restart
 trigger extra downloads.
 
 With `auto_update = no` the service still checks hourly (when the cached answer is older
-than six hours) and only logs that a new version exists; `chai update` installs it manually.
+than six hours) and only logs that a new version exists; `chipai update` installs it manually.
 
 ## Health checks
 
-- `chai status` opens a TCP connection to the configured proxy port, so "running" means the
-  socket really accepts connections, not just that launchd loaded the unit. `chai status
+- `chipai status` opens a TCP connection to the configured proxy port, so "running" means the
+  socket really accepts connections, not just that launchd loaded the unit. `chipai status
   --json` prints the same rows as one object, for scripts and remote checks.
 - After writing resolver rules the service runs `scutil --dns` and logs whether the system
   picked up the `127.0.0.1` nameserver for an anchor domain.
-- `chai doctor` asks `127.0.0.1:53` for an Antigravity host when rules are present, probes
+- `chipai doctor` asks `127.0.0.1:53` for an Antigravity host when rules are present, probes
   every relay in parallel and adds an `uplink` row when none answers: that row separates a
   blocked relay from an offline machine.
 - The launchd log is truncated at service start once it passes 1 MB.
 
 ## Full removal
 
-`chai uninstall` (the menu's Uninstall item) is the complete path:
+`chipai uninstall` (the menu's Uninstall item) is the complete path:
 
 1. stops and unloads the service, removes its unit;
-2. restores every `/etc/resolver` file chai changed;
+2. restores every `/etc/resolver` file chipai changed;
 3. removes the marked block from `~/.zshenv`;
 4. removes the installed binary, the system config, state and log.
 

@@ -1,0 +1,49 @@
+name: Bug report
+description: Something that should work does not. Attach the diagnostics, not a screenshot.
+title: "[bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        `chipai support` writes `chipai-support.txt` with the facts a maintainer needs and no
+        secrets: it never reads tokens or passwords. Paste it below, or attach the file.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: The message, the command that produced it, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. chipai install
+        2. chipai check
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: support
+    attributes:
+      label: Diagnostics
+      description: Output of `chipai support`, or `chipai support --report` for JSON.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `chipai --version`.
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform
+      placeholder: macOS 15.3 arm64, Windows 11 with WSL2, Ubuntu 24.04 with systemd-resolved
+    validations:
+      required: true

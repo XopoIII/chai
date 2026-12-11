@@ -5,7 +5,7 @@ date: 2026-12-10
 order: 20
 ---
 
-"Without a VPN" is a promise that deserves a precise list. chai does not create a tunnel for
+"Without a VPN" is a promise that deserves a precise list. chipai does not create a tunnel for
 all traffic. It answers specific names with relay addresses and forwards their TLS bytes, so
 those connections leave from a different country while everything else stays on your normal
 path.
@@ -14,7 +14,7 @@ path.
 
 1. **A relay in a supported country.** A TLS passthrough address that serves the hostnames you
    use. It is verified with a real handshake, not a ping.
-2. **Scoped DNS rules.** chai writes them for the routed domains: `/etc/resolver` on macOS,
+2. **Scoped DNS rules.** chipai writes them for the routed domains: `/etc/resolver` on macOS,
    NRPT on Windows, split DNS on Linux.
 3. **The patch, when the client gates locally.** The eligibility check lives in the client and
    is removed locally; a server-side decision stays.
@@ -24,9 +24,9 @@ path.
 ## What works
 
 - `agy` and the CLI tools that honor the proxy, through the relay.
-- Gemini, AI Studio, Flow, ChatGPT, Claude, Copilot and Grok in a browser, when `chai web` runs
+- Gemini, AI Studio, Flow, ChatGPT, Claude, Copilot and Grok in a browser, when `chipai web` runs
   and the browser does not use its own secure DNS.
-- Diagnosis that names the failure: `chai check` runs a real model request and prints the
+- Diagnosis that names the failure: `chipai check` runs a real model request and prints the
   relay and the class.
 
 ## What does not
@@ -52,7 +52,7 @@ tunnel the relay addresses must stay outside the tunnel or be carried by it enti
 
 ## The honest disclaimer
 
-chai is an interoperability project, not a way around authentication or payment. It does not
+chipai is an interoperability project, not a way around authentication or payment. It does not
 touch accounts or credentials, does not replace certificates and does not promise that a
 service will accept a given account. Use it within the terms of the services you use and the
 laws that apply to you.

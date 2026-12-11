@@ -4,7 +4,7 @@
 //! one versioned file:
 //!
 //! ```text
-//! # chai catalog v1
+//! # chipai catalog v1
 //! relay = 45.91.138.24
 //! provider = 153.80.200.170
 //! ```
@@ -19,7 +19,7 @@ use crate::config::Config;
 use crate::ui::Style;
 
 /// Header every catalog must carry; the number is the format version.
-pub(crate) const HEADER: &str = "# chai catalog v1";
+pub(crate) const HEADER: &str = "# chipai catalog v1";
 
 /// Upper bound on a catalog; a larger file is not a catalog.
 const MAX_BYTES: usize = 32_768;
@@ -53,14 +53,14 @@ pub(crate) fn parse(text: &str) -> Result<Catalog, String> {
         if line.is_empty() {
             continue;
         }
-        if let Some(version) = line.strip_prefix("# chai catalog v") {
+        if let Some(version) = line.strip_prefix("# chipai catalog v") {
             let number: u32 = version
                 .trim()
                 .parse()
                 .map_err(|_| "the catalog header has no version number".to_owned())?;
             if number > 1 {
                 return Err(format!(
-                    "the catalog uses format v{number}; this chai reads v1 — update chai"
+                    "the catalog uses format v{number}; this chipai reads v1 — update chipai"
                 ));
             }
             seen_header = true;
@@ -131,7 +131,7 @@ fn store(dir: &Path, catalog: &Catalog) -> Result<(), String> {
         .map_err(|error| format!("cannot create {}: {error}", dir.display()))?;
     write_atomic(
         &dir.join("relays.list"),
-        "# chai relay list",
+        "# chipai relay list",
         &catalog.relays,
     )?;
     write_atomic(
@@ -163,7 +163,7 @@ mod tests {
 
     #[test]
     fn a_catalog_reads_typed_and_bare_entries() {
-        let text = "# chai catalog v1\nrelay = 1.2.3.4\n5.6.7.8\nprovider = 9.9.9.9\n";
+        let text = "# chipai catalog v1\nrelay = 1.2.3.4\n5.6.7.8\nprovider = 9.9.9.9\n";
         let catalog = parse(text).expect("the catalog is valid");
         assert_eq!(
             catalog.relays,
@@ -174,31 +174,31 @@ mod tests {
 
     #[test]
     fn a_future_format_is_rejected_instead_of_misread() {
-        assert!(parse("# chai catalog v2\nrelay = 1.2.3.4\n").is_err());
+        assert!(parse("# chipai catalog v2\nrelay = 1.2.3.4\n").is_err());
     }
 
     #[test]
     fn a_catalog_without_a_header_or_addresses_is_rejected() {
         assert!(parse("relay = 1.2.3.4\n").is_err());
-        assert!(parse("# chai catalog v1\n# empty\n").is_err());
+        assert!(parse("# chipai catalog v1\n# empty\n").is_err());
     }
 
     #[test]
     fn duplicates_and_private_addresses_are_handled() {
-        let text = "# chai catalog v1\nrelay = 1.2.3.4\nrelay = 1.2.3.4\n";
+        let text = "# chipai catalog v1\nrelay = 1.2.3.4\nrelay = 1.2.3.4\n";
         let catalog = parse(text).expect("the catalog is valid");
         assert_eq!(catalog.relays.len(), 1);
-        assert!(parse("# chai catalog v1\nrelay = 127.0.0.1\n").is_err());
+        assert!(parse("# chipai catalog v1\nrelay = 127.0.0.1\n").is_err());
     }
 
     #[test]
     fn an_unknown_entry_kind_is_rejected() {
-        assert!(parse("# chai catalog v1\nproxy = 1.2.3.4\n").is_err());
+        assert!(parse("# chipai catalog v1\nproxy = 1.2.3.4\n").is_err());
     }
 
     #[test]
     fn a_stored_catalog_is_read_by_both_list_readers() {
-        let dir = std::env::temp_dir().join(format!("chai-catalog-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("chipai-catalog-{}", std::process::id()));
         let catalog = Catalog {
             relays: vec!["1.2.3.4".to_owned()],
             providers: vec!["9.9.9.9".to_owned()],
@@ -219,7 +219,7 @@ mod tests {
 
     #[test]
     fn a_catalog_can_declare_an_address_as_refused_by_region() {
-        let catalog = parse("# chai catalog v1\ndeny = 31.31.207.68\nrelay = 1.2.3.4\n");
+        let catalog = parse("# chipai catalog v1\ndeny = 31.31.207.68\nrelay = 1.2.3.4\n");
         let catalog = catalog.expect("the catalog is valid");
         assert_eq!(catalog.denied, vec!["31.31.207.68".to_owned()]);
     }

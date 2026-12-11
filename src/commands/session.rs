@@ -64,10 +64,10 @@ pub(crate) fn start_proxy(
             if crate::relaylist::merged(config).len() > relays.len() {
                 style.hint(
                     "every relay is set aside after a region rejection; \
-                     run `chai relay list`, then `chai relay clear`",
+                     run `chipai relay list`, then `chipai relay clear`",
                 );
             }
-            style.hint("pass a working address: chai --relay <ip>");
+            style.hint("pass a working address: chipai --relay <ip>");
         }
         return Err(ExitCode::from(1));
     }

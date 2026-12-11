@@ -34,22 +34,22 @@ export const en = {
   },
   descriptions: {
     docs: 'The documentation table of contents: troubleshooting, relays, the service, the patch, browser access, Homebrew, tooling and the JSON shapes.',
-    releases: 'Every chai release, newest first.',
+    releases: 'Every chipai release, newest first.',
     blog: 'The failures people search for, and what actually fixes them.',
     'antigravity-in-russia':
-      'Russia is not a supported country for Antigravity. Which refusal is the network, which is the account, and what chai can and cannot change.',
+      'Russia is not a supported country for Antigravity. Which refusal is the network, which is the account, and what chipai can and cannot change.',
     'antigravity-not-available-in-your-country':
       'Antigravity says it is not available in your country, or the API answers 400. Which of the four messages belongs to the network and which to the account.',
     'gemini-in-russia':
       'Gemini, AI Studio and the API answer independently. How the browser path works, why secure DNS beats it, and what only the account can fix.',
     comparison:
-      'chai, patch-and-Smart-DNS tools, a full VPN and a hand-written hosts file: scope, TLS, rollback and what none of them changes.',
+      'chipai, patch-and-Smart-DNS tools, a full VPN and a hand-written hosts file: scope, TLS, rollback and what none of them changes.',
     'antigravity-errors':
       'Every Antigravity refusal in one table, sorted by the layer that owns it: network, local build, account or quota.',
     verify:
-      'Five commands that turn "it does not work" into a named layer, and how to read each row of chai status.',
+      'Five commands that turn "it does not work" into a named layer, and how to read each row of chipai status.',
     faq:
-      'Is chai a VPN, does it read traffic, does it change the account, is it free: short answers to the questions that come first.',
+      'Is chipai a VPN, does it read traffic, does it change the account, is it free: short answers to the questions that come first.',
   },
   labels: {
     allPosts: 'All posts',

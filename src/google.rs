@@ -72,7 +72,7 @@ fn verdict(line: &str) -> Health {
     }
 }
 
-/// `chai check --google`: one row per relay.
+/// `chipai check --google`: one row per relay.
 pub(crate) fn run(style: &Style, config: &Config) -> std::process::ExitCode {
     let relays = crate::relaylist::merged(config);
     if relays.is_empty() {

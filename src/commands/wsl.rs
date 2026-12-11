@@ -1,4 +1,4 @@
-//! `chai wsl`: proxy integration inside WSL2 distributions.
+//! `chipai wsl`: proxy integration inside WSL2 distributions.
 
 use std::process::ExitCode;
 

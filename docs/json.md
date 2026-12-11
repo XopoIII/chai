@@ -1,8 +1,8 @@
 # JSON output
 
-Five commands speak JSON: `chai status --json`, `chai doctor --json`,
-`chai check --json`, `chai probe --json` and `chai support --report` (which writes
-`chai-support.json`).
+Five commands speak JSON: `chipai status --json`, `chipai doctor --json`,
+`chipai check --json`, `chipai probe --json` and `chipai support --report` (which writes
+`chipai-support.json`).
 They exist for scripts, monitoring and support reports, and they never contain
 tokens, prompts, account names or raw logs.
 
@@ -14,16 +14,16 @@ an existing field changes meaning or is removed. Ordering inside arrays follows
 what the screen shows and is not part of the contract, except where a field is
 documented as ordered.
 
-## `chai status --json`
+## `chipai status --json`
 
 ```json
-{"schema":1,"chai":"0.18.0","service":{"installed":true,"active":true},
+{"schema":1,"chipai":"0.18.0","service":{"installed":true,"active":true},
  "rows":[{"section":"NOW","level":"ok","name":"service","detail":"running · starts at boot"}]}
 ```
 
 | Field | Meaning |
 | --- | --- |
-| `chai` | version of the binary that produced the answer |
+| `chipai` | version of the binary that produced the answer |
 | `service.installed` | the service unit exists |
 | `service.active` | the service is running now |
 | `rows[].section` | `NOW`, `TOOLS` or `FILES`, as on screen |
@@ -31,7 +31,7 @@ documented as ordered.
 | `rows[].name` | short label: `service`, `proxy`, `browser`, `model`, `relay`, ... |
 | `rows[].detail` | the human sentence shown beside the label |
 
-## `chai doctor --json`
+## `chipai doctor --json`
 
 ```json
 {"schema":1,"checks":[{"name":"relay 45.91.138.24","code":"relay_probe","zone":"network",
@@ -56,11 +56,11 @@ address is part of `name`, so neither is stable enough for a script.
 The doctor exits with 1 when at least one row is `false`, so it can gate a script
 without parsing the text.
 
-`chai doctor --from <file>` reads this document back and replays it: no probe, no network,
+`chipai doctor --from <file>` reads this document back and replays it: no probe, no network,
 the same rows, the same exit code. A report attached to an issue can be read on another
 machine, and a broken report is refused with a sentence instead of being half-read.
 
-## `chai check --json`
+## `chipai check --json`
 
 ```json
 {"schema":1,"ok":true,"models":20,"code":0,"timed_out":false,
@@ -81,7 +81,7 @@ machine, and a broken report is refused with a sentence instead of being half-re
 aside, `unpatched` means the local build still has the eligibility gate, and
 `quota` means the relay is fine.
 
-## `chai probe --json`
+## `chipai probe --json`
 
 ```json
 {"schema":1,"url":"https://example.com/v1/models","via":"relay","http":401,
@@ -104,12 +104,12 @@ aside, `unpatched` means the local build still has the eligibility gate, and
 answered. Inspect `http` for the decision, and do not retry a 4xx through another
 relay.
 
-## `chai support --report`
+## `chipai support --report`
 
-Writes `chai-support.json` in the current directory.
+Writes `chipai-support.json` in the current directory.
 
 ```json
-{"schema":1,"chai":"0.18.0","os":"windows","arch":"x86_64",
+{"schema":1,"chipai":"0.18.0","os":"windows","arch":"x86_64",
  "service":{"installed":true,"active":true},
  "model":{"seconds_ago":120,"models":20},
  "config":{"relays":["45.91.138.24"],"hosts":["daily-cloudcode-pa.googleapis.com"],"smart_dns":true,"proxy_port":8899},
@@ -131,8 +131,8 @@ Writes `chai-support.json` in the current directory.
 ## Reading it
 
 ```sh
-chai status --json | jq -r '.rows[] | select(.name=="model") | .detail'
-chai doctor --json  | jq -e '[.checks[] | select(.ok|not)] | length == 0'
-chai check --json   | jq -e '.ok'
-chai probe https://example.com/ --json | jq -e '.ok'
+chipai status --json | jq -r '.rows[] | select(.name=="model") | .detail'
+chipai doctor --json  | jq -e '[.checks[] | select(.ok|not)] | length == 0'
+chipai check --json   | jq -e '.ok'
+chipai probe https://example.com/ --json | jq -e '.ok'
 ```

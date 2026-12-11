@@ -2,40 +2,40 @@
 title: "Antigravity and Gemini in a locked region"
 description: Antigravity says it is not available in your country, or the API answers 400. A menu, a background service and a session proxy for the CLI and the AI websites, without a VPN and without replaced certificates.
 template: splash
-editUrl: https://github.com/XopoIII/chai/edit/main/site/content/index.mdx
+editUrl: https://github.com/XopoIII/chipai/edit/main/site/content/index.mdx
 hero:
-  title: chai
-  tagline: A menu, a background service and a session proxy for Antigravity CLI (`agy`) and the AI websites in a region-locked network. No VPN, no paid tiers, no replaced certificates.
+  title: chipai
+  tagline: "One command for AI CLIs and AI websites in a region-locked network, from Antigravity CLI (`agy`) to Gemini, ChatGPT, Claude, Copilot and Grok. No VPN, no paid tiers, no replaced certificates."
   actions:
     - text: Install
-      link: /chai/overview/#quick-start
+      link: /chipai/overview/#quick-start
       variant: primary
     - text: Documentation
-      link: /chai/docs/
+      link: /chipai/docs/
 ---
 import { Card, CardGrid } from '@astrojs/starlight/components';
 
 <CardGrid>
   <Card title="One install, then it runs at boot">
-    `chai install` adds a background service, a loopback proxy on `127.0.0.1:8899`,
+    `chipai install` adds a background service, a loopback proxy on `127.0.0.1:8899`,
     scoped DNS rules and a shell block, then measures the network and says what
     actually works.
   </Card>
   <Card title="TLS stays end to end">
-    The client performs its own handshake with the real hostname; chai only chooses
+    The client performs its own handshake with the real hostname; chipai only chooses
     which TCP address to open. Certificates are never replaced.
   </Card>
   <Card title="CLI and browser, one path">
     `agy`, Gemini, AI Studio, Flow, ChatGPT, Claude, Copilot and Grok use the same
-    relay set; `chai web` extends it to the browser.
+    relay set; `chipai web` extends it to the browser.
   </Card>
   <Card title="A verdict, not a green light">
-    `chai check` runs a real `agy models` request and names the relay that carried
-    it; `chai doctor` separates a dead relay from a bad local build.
+    `chipai check` runs a real `agy models` request and names the relay that carried
+    it; `chipai doctor` separates a dead relay from a bad local build.
   </Card>
   <Card title="Reversible by design">
-    The patch keeps the original bytes, `chai update` keeps the previous binary, and
-    `chai uninstall` removes the service, the rules, the shell block, the binary, the
+    The patch keeps the original bytes, `chipai update` keeps the previous binary, and
+    `chipai uninstall` removes the service, the rules, the shell block, the binary, the
     configuration and the logs.
   </Card>
   <Card title="Open source, no telemetry">
@@ -46,19 +46,19 @@ import { Card, CardGrid } from '@astrojs/starlight/components';
 
 ## Start here
 
-- [Antigravity in Russia](/chai/antigravity-in-russia/) - the two refusals, every surface,
+- [Antigravity in Russia](/chipai/antigravity-in-russia/) - the two refusals, every surface,
   and what stays Google's decision.
-- [Not available in your country](/chai/antigravity-not-available-in-your-country/) - the four
+- [Not available in your country](/chipai/antigravity-not-available-in-your-country/) - the four
   messages that look alike, and which layer owns each.
-- [Error index](/chai/antigravity-errors/) - every message in one table, with the layer that
+- [Error index](/chipai/antigravity-errors/) - every message in one table, with the layer that
   owns it.
-- [Overview](/chai/overview/) - what chai does, what it needs and how the first install goes.
-- [Verify the setup](/chai/verify/) - five commands and how to read each row.
-- [Comparison](/chai/comparison/) - chai, patch tools, a VPN and a hand-written hosts file.
-- [Documentation](/chai/docs/) - the full table of contents.
-- [Troubleshooting](/chai/troubleshooting/) - when the relay, the service or the model is not right.
-- [Blog](/chai/blog/) - the failure messages people search for, and what actually fixes them.
+- [Overview](/chipai/overview/) - what chipai does, what it needs and how the first install goes.
+- [Verify the setup](/chipai/verify/) - five commands and how to read each row.
+- [Comparison](/chipai/comparison/) - chipai, patch tools, a VPN and a hand-written hosts file.
+- [Documentation](/chipai/docs/) - the full table of contents.
+- [Troubleshooting](/chipai/troubleshooting/) - when the relay, the service or the model is not right.
+- [Blog](/chipai/blog/) - the failure messages people search for, and what actually fixes them.
 
-chai is an independent interoperability project, not affiliated with Google, OpenAI,
+chipai is an independent interoperability project, not affiliated with Google, OpenAI,
 Anthropic, GitHub or anyone else. It does not touch accounts or credentials, does not
 bypass authentication or payment, and is provided as is.

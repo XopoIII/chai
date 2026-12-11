@@ -143,7 +143,7 @@ pub(crate) fn relay_for(config: &Config, host: &str, timeout: u64) -> Option<Ipv
 
 /// Group name and the host used to validate a provider for it.
 ///
-/// Providers answer every surface chai routes, not only Google; the relay is
+/// Providers answer every surface chipai routes, not only Google; the relay is
 /// verified with a real TLS request before it is used, so a provider that does
 /// not serve a name (or returns a dead address) is skipped.
 fn anchors() -> Vec<(&'static str, &'static str)> {
@@ -192,7 +192,7 @@ pub(crate) struct ScanResult {
 
 /// Asks every provider for every routed surface, without the cache.
 ///
-/// `chai relay scan` uses this: the installer and the service keep their usual
+/// `chipai relay scan` uses this: the installer and the service keep their usual
 /// cache, but an explicit scan must show the addresses that answer right now.
 pub(crate) fn scan(config: &Config, timeout: u64) -> Vec<ScanResult> {
     let providers = providers(config);
@@ -299,7 +299,7 @@ pub(super) fn resolve_domain(
                 continue;
             }
             if egress::probe(&address.to_string(), domain, timeout.min(8)).ok {
-                if std::env::var_os("CHAI_DEBUG").is_some() {
+                if std::env::var_os("CHIPAI_DEBUG").is_some() {
                     eprintln!("smart dns: {domain} via {provider} -> {address}");
                 }
                 verified.push((address, provider_name(provider)));

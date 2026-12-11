@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Publish Formula/chai.rb to the Homebrew tap for one release.
+# Publish Formula/chipai.rb to the Homebrew tap for one release.
 #
 # Usage: scripts/update-tap.sh [tag]
 #
@@ -9,8 +9,8 @@
 
 set -eu
 
-REPO="XopoIII/chai"
-TAP="XopoIII/homebrew-chai"
+REPO="XopoIII/chipai"
+TAP="XopoIII/homebrew-chipai"
 TAG="${1:-}"
 
 if [ -z "$TAG" ]; then
@@ -29,8 +29,8 @@ hash() {
     awk -v name="$1" '$2 == name { print $1 }' "$WORK/checksums.txt"
 }
 
-for asset in chai-darwin-arm64.tar.gz chai-darwin-x86_64.tar.gz \
-    chai-linux-arm64.tar.gz chai-linux-x86_64.tar.gz; do
+for asset in chipai-darwin-arm64.tar.gz chipai-darwin-x86_64.tar.gz \
+    chipai-linux-arm64.tar.gz chipai-linux-x86_64.tar.gz; do
     if [ -z "$(hash "$asset")" ]; then
         echo "missing $asset in checksums.txt" >&2
         exit 1
@@ -39,64 +39,64 @@ done
 
 if ! gh repo view "$TAP" >/dev/null 2>&1; then
     gh repo create "$TAP" --public \
-        --description "Homebrew tap for chai: Antigravity CLI and AI websites in a locked region"
+        --description "Homebrew tap for chipai: Antigravity CLI and AI websites in a locked region"
 fi
 
 git -c credential.helper='!gh auth git-credential' clone --depth 1 \
     "https://github.com/$TAP.git" "$WORK/tap" >/dev/null
 
 mkdir -p "$WORK/tap/Formula"
-cat > "$WORK/tap/Formula/chai.rb" <<FORMULA
+cat > "$WORK/tap/Formula/chipai.rb" <<FORMULA
 # typed: false
 # frozen_string_literal: true
 
-class Chai < Formula
+class Chipai < Formula
   desc "Menu, background service and proxy for Antigravity CLI and AI websites"
-  homepage "https://github.com/XopoIII/chai"
+  homepage "https://github.com/XopoIII/chipai"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/XopoIII/chai/releases/download/$TAG/chai-darwin-arm64.tar.gz"
-      sha256 "$(hash chai-darwin-arm64.tar.gz)"
+      url "https://github.com/XopoIII/chipai/releases/download/$TAG/chipai-darwin-arm64.tar.gz"
+      sha256 "$(hash chipai-darwin-arm64.tar.gz)"
     end
 
     on_intel do
-      url "https://github.com/XopoIII/chai/releases/download/$TAG/chai-darwin-x86_64.tar.gz"
-      sha256 "$(hash chai-darwin-x86_64.tar.gz)"
+      url "https://github.com/XopoIII/chipai/releases/download/$TAG/chipai-darwin-x86_64.tar.gz"
+      sha256 "$(hash chipai-darwin-x86_64.tar.gz)"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/XopoIII/chai/releases/download/$TAG/chai-linux-arm64.tar.gz"
-      sha256 "$(hash chai-linux-arm64.tar.gz)"
+      url "https://github.com/XopoIII/chipai/releases/download/$TAG/chipai-linux-arm64.tar.gz"
+      sha256 "$(hash chipai-linux-arm64.tar.gz)"
     end
 
     on_intel do
-      url "https://github.com/XopoIII/chai/releases/download/$TAG/chai-linux-x86_64.tar.gz"
-      sha256 "$(hash chai-linux-x86_64.tar.gz)"
+      url "https://github.com/XopoIII/chipai/releases/download/$TAG/chipai-linux-x86_64.tar.gz"
+      sha256 "$(hash chipai-linux-x86_64.tar.gz)"
     end
   end
 
   def install
-    bin.install "chai"
+    bin.install "chipai"
   end
 
   test do
-    assert_match "chai", shell_output("#{bin}/chai --version")
+    assert_match "chipai", shell_output("#{bin}/chipai --version")
   end
 end
 FORMULA
 
 cd "$WORK/tap"
-if git ls-files --error-unmatch Formula/chai.rb >/dev/null 2>&1 \
-    && git diff --quiet -- Formula/chai.rb; then
+if git ls-files --error-unmatch Formula/chipai.rb >/dev/null 2>&1 \
+    && git diff --quiet -- Formula/chipai.rb; then
     echo "formula is already at $TAG"
     exit 0
 fi
-git add Formula/chai.rb
-git -c user.name="chai release" -c user.email="release@chai.local" \
-    commit -m "chai $VERSION"
+git add Formula/chipai.rb
+git -c user.name="chipai release" -c user.email="release@chipai.local" \
+    commit -m "chipai $VERSION"
 git -c credential.helper='!gh auth git-credential' push origin HEAD
-echo "published: brew install $TAP/chai"
+echo "published: brew install $TAP/chipai"

@@ -1,8 +1,8 @@
 //! System service lifecycle for the persistent relay.
 //!
 //! The service keeps the loopback proxy and the scoped DNS relay alive after
-//! the terminal closes. It is the only part of chai that writes system files,
-//! and `chai uninstall` removes every one of them.
+//! the terminal closes. It is the only part of chipai that writes system files,
+//! and `chipai uninstall` removes every one of them.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -44,15 +44,15 @@ pub(crate) fn is_root() -> bool {
 pub(crate) fn binary_path() -> PathBuf {
     #[cfg(target_os = "macos")]
     {
-        PathBuf::from("/usr/local/bin/chai")
+        PathBuf::from("/usr/local/bin/chipai")
     }
     #[cfg(target_os = "linux")]
     {
-        PathBuf::from("/usr/local/bin/chai")
+        PathBuf::from("/usr/local/bin/chipai")
     }
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
-        crate::config::system_config_dir().join("chai.exe")
+        crate::config::system_config_dir().join("chipai.exe")
     }
 }
 
@@ -60,15 +60,15 @@ pub(crate) fn binary_path() -> PathBuf {
 pub(crate) fn log_path() -> PathBuf {
     #[cfg(target_os = "macos")]
     {
-        PathBuf::from("/usr/local/var/log/chai.log")
+        PathBuf::from("/usr/local/var/log/chipai.log")
     }
     #[cfg(target_os = "linux")]
     {
-        PathBuf::from("/var/log/chai.log")
+        PathBuf::from("/var/log/chipai.log")
     }
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
-        crate::config::system_data_dir().join("chai.log")
+        crate::config::system_data_dir().join("chipai.log")
     }
 }
 
@@ -85,27 +85,27 @@ pub(crate) fn binary_version() -> Option<String> {
         .output()
         .ok()?;
     let text = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-    text.strip_prefix("chai ").map(str::to_owned)
+    text.strip_prefix("chipai ").map(str::to_owned)
 }
 
-/// Returns true when the platform has a service manager chai can drive.
+/// Returns true when the platform has a service manager chipai can drive.
 pub(crate) fn supported() -> bool {
     cfg!(any(target_os = "macos", target_os = "linux", windows))
 }
 
 #[cfg(target_os = "macos")]
 fn unit_path() -> PathBuf {
-    PathBuf::from("/Library/LaunchDaemons/dev.chai.daemon.plist")
+    PathBuf::from("/Library/LaunchDaemons/dev.chipai.daemon.plist")
 }
 
 #[cfg(target_os = "linux")]
 fn unit_path() -> PathBuf {
-    PathBuf::from("/etc/systemd/system/chai.service")
+    PathBuf::from("/etc/systemd/system/chipai.service")
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 fn unit_path() -> PathBuf {
-    crate::config::system_config_dir().join("chai-task.txt")
+    crate::config::system_config_dir().join("chipai-task.txt")
 }
 
 /// Returns true when the service definition is present on disk.
@@ -113,8 +113,8 @@ pub(crate) fn is_installed() -> bool {
     #[cfg(windows)]
     {
         // The task runs as SYSTEM, so a normal user is denied `schtasks /Query`;
-        // the unit file that `chai install` writes is world-readable.
-        unit_path().exists() || exec("schtasks", &["/Query", "/TN", "chai"])
+        // the unit file that `chipai install` writes is world-readable.
+        unit_path().exists() || exec("schtasks", &["/Query", "/TN", "chipai"])
     }
     #[cfg(not(windows))]
     {
@@ -126,11 +126,11 @@ pub(crate) fn is_installed() -> bool {
 pub(crate) fn is_active() -> bool {
     #[cfg(target_os = "macos")]
     {
-        exec("launchctl", &["print", "system/dev.chai.daemon"])
+        exec("launchctl", &["print", "system/dev.chipai.daemon"])
     }
     #[cfg(target_os = "linux")]
     {
-        exec("systemctl", &["is-active", "--quiet", "chai"])
+        exec("systemctl", &["is-active", "--quiet", "chipai"])
     }
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
@@ -163,7 +163,7 @@ pub(crate) fn status() -> Status {
     }
 }
 
-/// Writes the platform unit that starts `chai service run` at boot.
+/// Writes the platform unit that starts `chipai service run` at boot.
 pub(crate) fn write_unit(binary: &Path) -> Result<(), String> {
     let unit = unit_path();
     if let Some(parent) = unit.parent() {
@@ -201,7 +201,7 @@ pub(crate) fn remove_unit() -> Result<(), String> {
 pub(crate) fn load() -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
-        let _ = exec("launchctl", &["bootout", "system/dev.chai.daemon"]);
+        let _ = exec("launchctl", &["bootout", "system/dev.chipai.daemon"]);
         wait_until_inactive();
         let plist = unit_path();
         let plist = plist
@@ -217,15 +217,15 @@ pub(crate) fn load() -> Result<(), String> {
                 std::thread::sleep(Duration::from_millis(500));
             }
         }
-        Err("launchctl bootstrap failed; run `chai service status`".to_owned())
+        Err("launchctl bootstrap failed; run `chipai service status`".to_owned())
     }
     #[cfg(target_os = "linux")]
     {
         let _ = exec("systemctl", &["daemon-reload"]);
-        if exec("systemctl", &["enable", "--now", "chai"]) {
+        if exec("systemctl", &["enable", "--now", "chipai"]) {
             return Ok(());
         }
-        Err("systemctl enable failed; run `chai service status`".to_owned())
+        Err("systemctl enable failed; run `chipai service status`".to_owned())
     }
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
@@ -235,7 +235,7 @@ pub(crate) fn load() -> Result<(), String> {
         std::fs::write(
             &target,
             format!(
-                "chai background task\nbinary: {}\ncommand: {command}\n",
+                "chipai background task\nbinary: {}\ncommand: {command}\n",
                 binary.display()
             ),
         )
@@ -246,7 +246,7 @@ pub(crate) fn load() -> Result<(), String> {
         if !exec(
             "schtasks",
             &[
-                "/Create", "/TN", "chai", "/TR", &command, "/SC", "ONSTART", "/RU", "SYSTEM",
+                "/Create", "/TN", "chipai", "/TR", &command, "/SC", "ONSTART", "/RU", "SYSTEM",
                 "/RL", "HIGHEST", "/F",
             ],
         ) {
@@ -254,7 +254,7 @@ pub(crate) fn load() -> Result<(), String> {
                 "schtasks failed; check that the Task Scheduler service is running".to_owned(),
             );
         }
-        let _ = exec("schtasks", &["/Run", "/TN", "chai"]);
+        let _ = exec("schtasks", &["/Run", "/TN", "chipai"]);
         Ok(())
     }
 }
@@ -270,16 +270,19 @@ pub(crate) fn restart_job() -> Result<(), String> {
         let ok = {
             #[cfg(target_os = "macos")]
             {
-                exec("launchctl", &["kickstart", "-k", "system/dev.chai.daemon"])
+                exec(
+                    "launchctl",
+                    &["kickstart", "-k", "system/dev.chipai.daemon"],
+                )
             }
             #[cfg(target_os = "linux")]
             {
-                exec("systemctl", &["restart", "chai"])
+                exec("systemctl", &["restart", "chipai"])
             }
             #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
             {
-                exec("schtasks", &["/End", "/TN", "chai"])
-                    && exec("schtasks", &["/Run", "/TN", "chai"])
+                exec("schtasks", &["/End", "/TN", "chipai"])
+                    && exec("schtasks", &["/Run", "/TN", "chipai"])
             }
         };
         if ok {
@@ -320,7 +323,7 @@ pub(crate) fn wait_until_inactive() {
 pub(crate) fn stop() -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
-        if exec("launchctl", &["bootout", "system/dev.chai.daemon"]) {
+        if exec("launchctl", &["bootout", "system/dev.chipai.daemon"]) {
             Ok(())
         } else {
             Err("launchctl bootout failed".to_owned())
@@ -328,7 +331,7 @@ pub(crate) fn stop() -> Result<(), String> {
     }
     #[cfg(target_os = "linux")]
     {
-        if exec("systemctl", &["stop", "chai"]) {
+        if exec("systemctl", &["stop", "chipai"]) {
             Ok(())
         } else {
             Err("systemctl stop failed".to_owned())
@@ -336,7 +339,7 @@ pub(crate) fn stop() -> Result<(), String> {
     }
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
-        if exec("schtasks", &["/End", "/TN", "chai"]) {
+        if exec("schtasks", &["/End", "/TN", "chipai"]) {
             Ok(())
         } else {
             Err("schtasks /End failed".to_owned())
@@ -353,7 +356,10 @@ pub(crate) fn start() -> Result<(), String> {
             .to_str()
             .ok_or_else(|| "the unit path is not valid UTF-8".to_owned())?;
         if exec("launchctl", &["bootstrap", "system", plist])
-            || exec("launchctl", &["kickstart", "-k", "system/dev.chai.daemon"])
+            || exec(
+                "launchctl",
+                &["kickstart", "-k", "system/dev.chipai.daemon"],
+            )
         {
             Ok(())
         } else {
@@ -362,7 +368,7 @@ pub(crate) fn start() -> Result<(), String> {
     }
     #[cfg(target_os = "linux")]
     {
-        if exec("systemctl", &["start", "chai"]) {
+        if exec("systemctl", &["start", "chipai"]) {
             Ok(())
         } else {
             Err("systemctl start failed".to_owned())
@@ -370,7 +376,7 @@ pub(crate) fn start() -> Result<(), String> {
     }
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
-        if exec("schtasks", &["/Run", "/TN", "chai"]) {
+        if exec("schtasks", &["/Run", "/TN", "chipai"]) {
             Ok(())
         } else {
             Err("schtasks /Run failed".to_owned())
@@ -382,18 +388,18 @@ pub(crate) fn start() -> Result<(), String> {
 pub(crate) fn unload() -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
-        let _ = exec("launchctl", &["bootout", "system/dev.chai.daemon"]);
+        let _ = exec("launchctl", &["bootout", "system/dev.chipai.daemon"]);
         Ok(())
     }
     #[cfg(target_os = "linux")]
     {
-        let _ = exec("systemctl", &["disable", "--now", "chai"]);
+        let _ = exec("systemctl", &["disable", "--now", "chipai"]);
         Ok(())
     }
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
-        let _ = exec("schtasks", &["/End", "/TN", "chai"]);
-        let _ = exec("schtasks", &["/Delete", "/TN", "chai", "/F"]);
+        let _ = exec("schtasks", &["/End", "/TN", "chipai"]);
+        let _ = exec("schtasks", &["/Delete", "/TN", "chipai", "/F"]);
         #[cfg(windows)]
         crate::task::remove();
         Ok(())
@@ -408,7 +414,7 @@ fn unit_text(binary: &Path) -> String {
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>dev.chai.daemon</string>
+  <string>dev.chipai.daemon</string>
   <key>ProgramArguments</key>
   <array>
     <string>{binary}</string>
@@ -418,7 +424,7 @@ fn unit_text(binary: &Path) -> String {
   </array>
   <key>EnvironmentVariables</key>
   <dict>
-    <key>CHAI_SYSTEM</key>
+    <key>CHIPAI_SYSTEM</key>
     <string>1</string>
   </dict>
   <key>RunAtLoad</key>
@@ -451,13 +457,13 @@ fn unit_text(binary: &Path) -> String {
 fn unit_text(binary: &Path) -> String {
     format!(
         r"[Unit]
-Description=chai relay for Antigravity and AI websites
+Description=chipai relay for Antigravity and AI websites
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
-Environment=CHAI_SYSTEM=1
+Environment=CHIPAI_SYSTEM=1
 ExecStart={} service run --system
 Restart=on-failure
 RestartSec=5
@@ -473,7 +479,7 @@ WantedBy=multi-user.target
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 fn unit_text(binary: &Path) -> String {
     format!(
-        "chai scheduled task\nbinary: {}\ncommand: {} service run --system\n",
+        "chipai scheduled task\nbinary: {}\ncommand: {} service run --system\n",
         binary.display(),
         binary.display()
     )
@@ -485,8 +491,8 @@ mod tests {
 
     #[test]
     fn unit_text_names_the_binary() {
-        let text = unit_text(Path::new("/opt/chai"));
-        assert!(text.contains("/opt/chai"));
+        let text = unit_text(Path::new("/opt/chipai"));
+        assert!(text.contains("/opt/chipai"));
         assert!(text.contains("service"));
     }
 }

@@ -3,7 +3,7 @@
 //! The patch flips the single client-side eligibility flag that the CLI reads
 //! after sign-in. It is applied only when exactly one known byte signature
 //! matches, the original is backed up first, and the result is re-signed ad
-//! hoc. `chai patch restore` puts the original bytes back.
+//! hoc. `chipai patch restore` puts the original bytes back.
 
 use std::path::{Path, PathBuf};
 
@@ -316,8 +316,8 @@ pub(crate) fn apply_at(agy: &crate::provider::Agy) -> Result<Applied, String> {
     let Some(gate) = gate else {
         return Err(format!(
             "no verified byte signature for agy v{} at {}: the eligibility gate stays \
-             in place, so the CLI keeps refusing. Run `chai update` — a new \
-             signature ships with a release — or `chai patch backup` and report \
+             in place, so the CLI keeps refusing. Run `chipai update` — a new \
+             signature ships with a release — or `chipai patch backup` and report \
              the version.",
             agy.version,
             agy.path.display()
@@ -369,7 +369,7 @@ fn stop_agy() {
 }
 
 fn write_atomically(path: &Path, data: &[u8]) -> Result<(), String> {
-    let temporary = path.with_extension("chai-new");
+    let temporary = path.with_extension("chipai-new");
     std::fs::write(&temporary, data)
         .map_err(|error| format!("cannot write {}: {error}", temporary.display()))?;
     #[cfg(unix)]

@@ -1,4 +1,4 @@
-//! `chai probe`: one URL through the path chai would use.
+//! `chipai probe`: one URL through the path chipai would use.
 //!
 //! A probe answers one question: did the path carry a request, and what did the
 //! server answer. It never treats an HTTP error as a broken path, and it never
@@ -55,14 +55,14 @@ struct LocalPath {
 pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     let Some(url) = args.probe_url.as_deref() else {
         style.err("probe", "a URL is required");
-        style.hint("usage: chai probe https://example.com/");
+        style.hint("usage: chipai probe https://example.com/");
         return ExitCode::from(2);
     };
     let target = match parse_url(url) {
         Ok(target) => target,
         Err(error) => {
             style.err("probe", &error);
-            style.hint("usage: chai probe https://example.com/");
+            style.hint("usage: chipai probe https://example.com/");
             return ExitCode::from(2);
         }
     };
@@ -84,7 +84,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     if let Some(note) = &path.note {
         if path.warning {
             style.warn("probe", note);
-            style.hint("run `chai service start`, or pass --no-proxy for a direct probe");
+            style.hint("run `chipai service start`, or pass --no-proxy for a direct probe");
         } else {
             style.info("probe", note);
         }
@@ -134,7 +134,7 @@ fn local_path(target: &Target, config: &Config, no_proxy: bool) -> LocalPath {
     if !target.secure {
         return LocalPath {
             proxy: None,
-            note: Some("chai tunnels HTTPS only; probed http:// directly".to_owned()),
+            note: Some("chipai tunnels HTTPS only; probed http:// directly".to_owned()),
             warning: false,
         };
     }

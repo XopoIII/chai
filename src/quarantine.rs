@@ -7,7 +7,7 @@
 //! relay instead of repeating the same failure.
 //!
 //! Entries expire on their own. The file is plain text and lives in the state
-//! directory, so `chai uninstall` removes it with everything else.
+//! directory, so `chipai uninstall` removes it with everything else.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -145,7 +145,7 @@ fn save(path: &Path, entries: &BTreeMap<String, Entry>) {
     if std::fs::create_dir_all(parent).is_err() {
         return;
     }
-    let mut text = String::from("# chai relays set aside after a region rejection\n");
+    let mut text = String::from("# chipai relays set aside after a region rejection\n");
     for (relay, entry) in entries {
         let _ = writeln!(text, "{relay}\t{}\t{}", entry.until, entry.reason);
     }
@@ -184,7 +184,7 @@ mod tests {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |duration| duration.subsec_nanos());
-        std::env::temp_dir().join(format!("chai-quarantine-{unique}-{nanos}"))
+        std::env::temp_dir().join(format!("chipai-quarantine-{unique}-{nanos}"))
     }
 
     #[test]

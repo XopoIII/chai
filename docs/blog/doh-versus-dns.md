@@ -1,6 +1,6 @@
 ---
 title: "DoH versus system DNS: what actually gets routed"
-description: "Secure DNS changes who resolves the name, not where the connection goes. Why that is enough to send a browser around chai, and how to check it in one command."
+description: "Secure DNS changes who resolves the name, not where the connection goes. Why that is enough to send a browser around chipai, and how to check it in one command."
 date: 2026-12-10
 order: 16
 ---
@@ -12,11 +12,11 @@ Two different hops are easy to confuse:
 
 Secure DNS (DNS over HTTPS) changes the first hop. It encrypts the query and sends it to a
 resolver of the browser's choosing. It does not change the second hop: the connection still
-goes to whatever address the answer contained. For chai that is the whole problem.
+goes to whatever address the answer contained. For chipai that is the whole problem.
 
-## Where chai's rules live
+## Where chipai's rules live
 
-chai steers traffic by writing scoped resolver rules into the operating system:
+chipai steers traffic by writing scoped resolver rules into the operating system:
 
 - `/etc/resolver` on macOS;
 - NRPT rules on Windows;
@@ -31,10 +31,10 @@ connects straight into the region block. The page waits, and the service log may
 
 ```sh
 scutil --dns | grep -A3 gemini.google.com   # macOS: the nameserver must be 127.0.0.1
-chai web --dry-run                          # which names the plan routes
+chipai web --dry-run                          # which names the plan routes
 ```
 
-On Windows, `chai install` sets `EnableAutoDoh=0` for the DNS client and `DnsOverHttpsMode=off`
+On Windows, `chipai install` sets `EnableAutoDoh=0` for the DNS client and `DnsOverHttpsMode=off`
 for Chrome and Edge. A browser profile, an enterprise policy or an extension can still turn DoH
 back on, so check the browser's own settings page as well.
 
@@ -44,18 +44,18 @@ Edge it is "Use secure DNS". Each of them has to be off for the system rules to 
 ## "Turn off secure DNS" is not "turn off TLS"
 
 The connection stays TLS end to end. Turning off DoH only returns the *name lookup* to the
-system resolver, where chai can answer it with a relay address. Certificates are still the
-target site's, and chai still never terminates TLS.
+system resolver, where chipai can answer it with a relay address. Certificates are still the
+target site's, and chipai still never terminates TLS.
 
 ## Where DoH is still used, on purpose
 
-chai itself asks public Smart DNS providers over DoH for their relay answers. That is a
-different hop: chai is the client of the provider, and the answer becomes a relay address in
+chipai itself asks public Smart DNS providers over DoH for their relay answers. That is a
+different hop: chipai is the client of the provider, and the answer becomes a relay address in
 the plan. Some providers return `0.0.0.0` for a blocked name over plain DNS and only give the
 real address over DoH, which is why that path exists.
 
 So the rule is not "DoH is bad". The rule is: the browser must not resolve around the system
-resolver that chai configured.
+resolver that chipai configured.
 
 ## What it looks like when it goes wrong
 

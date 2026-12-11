@@ -26,8 +26,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SITE_DIR = path.join(ROOT, 'site');
 const CONTENT_DIR = path.join(SITE_DIR, 'src', 'content', 'docs');
 const SIDEBAR_FILE = path.join(SITE_DIR, 'src', 'sidebar.generated.mjs');
-const REPOSITORY = 'https://github.com/XopoIII/chai';
-const RAW = 'https://raw.githubusercontent.com/XopoIII/chai';
+const REPOSITORY = 'https://github.com/XopoIII/chipai';
+const RAW = 'https://raw.githubusercontent.com/XopoIII/chipai';
 const BRANCH = 'main';
 const LOCALES = ['en', 'ru'];
 const LINK = /(!?)\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
@@ -273,7 +273,7 @@ function resolveLink(source, raw, image) {
 
   if (!target || /^(https?:|mailto:|tel:|data:)/i.test(target)) return raw;
   if (target.startsWith('/')) {
-    fail(`${source}: ${raw} is an absolute link; the site lives under /chai, so write a relative one`);
+    fail(`${source}: ${raw} is an absolute link; the site lives under /chipai, so write a relative one`);
     return raw;
   }
 
@@ -427,7 +427,7 @@ async function collect() {
       slug: `releases/${slug}`,
       kind: 'release',
     });
-    page.title = page.title.replace(/^chai\s+/i, '');
+    page.title = page.title.replace(/^chipai\s+/i, '');
     page.date = releaseDate(page.body);
     releases.push({ slug, page });
   }
@@ -440,7 +440,7 @@ async function collect() {
       kind: 'release',
       route: routeFor('ru', `releases/${slug}`),
     });
-    page.title = page.title.replace(/^chai\s+/i, '');
+    page.title = page.title.replace(/^chipai\s+/i, '');
     page.date = releaseDate(page.body);
     releases.push({ slug, page });
   }
@@ -551,7 +551,24 @@ function buildSidebar(releases) {
   ];
 }
 
+/**
+ * Keeps the published `llms.txt` on the version the crate reports.
+ *
+ * Assistants repeat the version they read, so a stale line is a wrong fact that spreads.
+ * The manifest is the only source: this runs before every build, and CI builds the site.
+ */
+async function syncLlmsVersion() {
+  const manifest = await readFile(path.join(ROOT, 'Cargo.toml'), 'utf8');
+  const version = /^version = "([^"]+)"$/m.exec(manifest)?.[1];
+  if (!version) throw new Error('Cargo.toml has no package version');
+  const file = path.join(SITE_DIR, 'public', 'llms.txt');
+  const text = await readFile(file, 'utf8');
+  const next = text.replace(/^Version: [^\s]+(?=\.)/m, `Version: ${version}`);
+  if (next !== text) await writeFile(file, next, 'utf8');
+}
+
 async function main() {
+  await syncLlmsVersion();
   const { releases, posts } = await collect();
 
   addIndexPage(

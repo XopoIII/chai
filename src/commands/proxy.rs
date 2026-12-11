@@ -1,4 +1,4 @@
-//! `chai proxy`: run only the loopback proxy, for debugging.
+//! `chipai proxy`: run only the loopback proxy, for debugging.
 
 use std::collections::BTreeMap;
 use std::process::ExitCode;

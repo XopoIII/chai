@@ -211,7 +211,7 @@ pub(crate) fn install_system(
     if web::supported() && web::applied_count() == 0 {
         style.info(
             "browser",
-            "rules are being prepared; `chai status` shows when they are ready",
+            "rules are being prepared; `chipai status` shows when they are ready",
         );
     }
     if args.verbose {

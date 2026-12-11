@@ -33,8 +33,8 @@ cargo machete
 
 ## Acceptance pass
 
-`scripts/lab-matrix.sh` writes one report per machine: version, `chai status --json`,
-`chai doctor --json`, a live `chai check --json`, the relay list and a browser dry run. Run it
+`scripts/lab-matrix.sh` writes one report per machine: version, `chipai status --json`,
+`chipai doctor --json`, a live `chipai check --json`, the relay list and a browser dry run. Run it
 before a release on Windows, macOS and Linux, from at least two ISP networks, and compare the
 reports. The pass is good when the status has a `model` row with an age, the doctor has no
 failed rows and the live check says `"ok":true`.

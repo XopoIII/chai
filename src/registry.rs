@@ -2,7 +2,7 @@
 //!
 //! Windows 11 may upgrade system DNS to DNS-over-HTTPS, and Chrome or Edge can
 //! use their own secure DNS; both bypass NRPT. These values turn that off and
-//! `chai uninstall` restores whatever was there before.
+//! `chipai uninstall` restores whatever was there before.
 
 use std::path::Path;
 use std::process::Command;

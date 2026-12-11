@@ -1,27 +1,44 @@
-# chai
+# chipai
 
 English · [Russian](README.ru.md)
 
-[![Docs](https://img.shields.io/badge/docs-xopoiii.github.io-a45a1a?style=flat-square)](https://xopoiii.github.io/chai/)
+[![Docs](https://img.shields.io/badge/docs-xopoiii.github.io-a45a1a?style=flat-square)](https://xopoiii.github.io/chipai/)
 
-**Free and open source.** A menu, a background service and a session proxy for Google
-Antigravity CLI (`agy`) and the AI websites in a region-locked network. No VPN, no paid
-tiers; TLS stays end to end and certificates are never replaced.
+**One command for AI CLIs and AI websites that a region blocks.** Antigravity CLI (`agy`),
+Gemini, AI Studio, Flow, ChatGPT, Claude, Copilot and Grok go through one verified relay.
+No VPN, no paid tiers; TLS stays end to end and certificates are never replaced.
 
-> **Disclaimer.** chai is an independent research and interoperability project. It is not
-> affiliated with, endorsed by or supported by Google, OpenAI, Anthropic, GitHub, Roblox or
-> anyone else. It does not touch accounts or credentials and does not bypass authentication
-> or payment. The optional `chai patch apply` changes a few bytes of the `agy` binary and
-> renames one literal inside the Antigravity language server after keeping a backup; without
-> it the binaries are left untouched. Traffic is routed through a
-> relay you configure; use it at your own risk, in line with the terms of the services you
-> use and the laws that apply to you. Provided "as is", without warranty of any kind.
+```sh
+curl -fsSL https://github.com/XopoIII/chipai/releases/latest/download/install.sh | sh
+```
+
+The installer puts `chipai` on the PATH and runs `chipai install` once, so the setup asks
+its questions a single time: the background service, update checks, and one live request
+that proves the path. `chipai check` repeats that verdict whenever you want it:
+
+```text
+  chipai 0.21.0
+  ✓ models  34 available
+  ✓ live    the proxied path works end to end
+  · relay   45.91.138.24
+```
+
+If the verdict is not `works`, `chipai doctor` names the layer that refused: relay, uplink,
+DNS, service, client or account. It does not guess and it does not retry silently.
+
+It is a terminal tool: the menu is a terminal menu, and `--plain` is what pipes and log
+files receive. The first screen after an install is the verdict above, not a green light
+without proof.
+
+> Independent project, not affiliated with, endorsed by or supported by Google, OpenAI,
+> Anthropic, GitHub or anyone else. It does not touch accounts or credentials and does not
+> bypass authentication or payment. [Full disclaimer](#legal-and-disclaimer).
 
 ## What it does
 
-- `chai` opens a grouped menu: status, run `agy`, browser access, service, updates,
+- `chipai` opens a grouped menu: status, run `agy`, browser access, service, updates,
   diagnostics, patch, support, uninstall.
-- `chai install` adds a background service that starts at boot and keeps working after the
+- `chipai install` adds a background service that starts at boot and keeps working after the
   terminal is closed:
   - loopback proxy on `127.0.0.1:8899` for `agy` and any other CLI;
   - scoped DNS rules for Gemini, AI Studio, Flow, Antigravity, ChatGPT, Claude, Copilot
@@ -30,24 +47,24 @@ tiers; TLS stays end to end and certificates are never replaced.
   - a managed block in `~/.zshenv` so `agy` and other tools use the proxy automatically;
   - one measurement of the network after the password: protocols, routing plan and the
     domains that stay direct, so the first install already says what works.
-- `chai uninstall` removes the service, the DNS rules, the shell block, the binary, the
+- `chipai uninstall` removes the service, the DNS rules, the shell block, the binary, the
   configuration and the logs.
 - Verified on macOS and on Windows 11 with WSL2 (service, NRPT, firewall, WSL blocks).
 
-TLS is never terminated. The client performs its own handshake with the real hostname; chai
+TLS is never terminated. The client performs its own handshake with the real hostname; chipai
 only decides which TCP address to open, so certificates are not replaced.
 
 ## When to use it, and when not
 
-**Use chai** when `agy` or the AI websites are blocked by network location, when you want a
+**Use chipai** when `agy` or the AI websites are blocked by network location, when you want a
 path for a short list of names instead of all traffic, and when you want the failure named
 instead of a silent retry. **Do not use it** to change the country stored in an account, to
-hide traffic from a network operator, or as an anonymity tool: chai is not a VPN, it does not
+hide traffic from a network operator, or as an anonymity tool: chipai is not a VPN, it does not
 promise that a service accepts an account, and it does not bypass authentication or payment.
 If every connection has to leave from another country, a VPN is the right tool.
 
 It also does not make a provider accept a request its own filter rejects: moderation, a WAF
-or an account check answers inside TLS, after chai has opened the path, and is outside its
+or an account check answers inside TLS, after chipai has opened the path, and is outside its
 reach.
 
 ## Quick start
@@ -55,92 +72,92 @@ reach.
 macOS:
 
 ```sh
-brew trust XopoIII/chai
-brew install XopoIII/chai/chai
+brew trust XopoIII/chipai
+brew install XopoIII/chipai/chipai
 ```
 
 or the same installer as Linux:
 
 ```sh
-curl -fsSL https://github.com/XopoIII/chai/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/XopoIII/chipai/releases/latest/download/install.sh | sh
 ```
 
 Windows (PowerShell):
 
 ```powershell
-irm https://github.com/XopoIII/chai/releases/latest/download/install.ps1 | iex
+irm https://github.com/XopoIII/chipai/releases/latest/download/install.ps1 | iex
 ```
 
-Both installers put `chai` on the PATH for the current window and new terminals and then
-start `chai install` when a terminal is attached, so the setup asks its questions once:
-install the service, and check for updates daily. Answer no to run `chai install` later
-yourself. `chai install` asks for sudo on macOS and Linux and for UAC on Windows. Every
-native shell (PowerShell, cmd, Git Bash, MSYS2, fish) inherits that PATH; inside WSL a `chai`
+Both installers put `chipai` on the PATH for the current window and new terminals and then
+start `chipai install` when a terminal is attached, so the setup asks its questions once:
+install the service, and check for updates daily. Answer no to run `chipai install` later
+yourself. `chipai install` asks for sudo on macOS and Linux and for UAC on Windows. Every
+native shell (PowerShell, cmd, Git Bash, MSYS2, fish) inherits that PATH; inside WSL a `chipai`
 wrapper calls the Windows binary.
 
-The crate named `chai` on crates.io is a different, unrelated project: `cargo install chai`
-does not install this tool. Use the tap, the release installer, or build from source below.
+The tap, the release installer and a source build are the three supported paths. The crate
+has no external dependencies, so a source build needs only the stable Rust toolchain.
 
 On Windows the installer also turns off automatic DNS-over-HTTPS (Windows DNS plus Chrome
-and Edge policies) while chai is installed, writes the proxy block into every WSL2
+and Edge policies) while chipai is installed, writes the proxy block into every WSL2
 distribution (bash, zsh and fish) and opens the proxy port to the WSL subnet. The block
 detects the WSL networking mode: mirrored distributions use the shared loopback
 (`127.0.0.1`), NAT distributions use the default gateway, and a proxy that does not answer
-is left out so the shell keeps its direct network. `chai wsl install` or `chai wsl remove`
-repeats or reverts just the WSL part; after upgrading run `chai wsl install` once to rewrite
-the block. `chai uninstall` restores the registry values and removes the firewall rule.
+is left out so the shell keeps its direct network. `chipai wsl install` or `chipai wsl remove`
+repeats or reverts just the WSL part; after upgrading run `chipai wsl install` once to rewrite
+the block. `chipai uninstall` restores the registry values and removes the firewall rule.
 
-`chai install --dry-run` measures the network and prints what would change without touching
+`chipai install --dry-run` measures the network and prints what would change without touching
 the system. The real install asks for a password first and only then runs the measurement
 once: every browser surface on every configured relay over HTTP/1.1, TLS 1.2 and TLS 1.3,
 followed by the panel of what works and which domains stay on the normal resolver. The grid
 is saved for a bug report. If a previous bypass left pinned names in the hosts file or DNS
 rules of its own, the installer shows them and offers to clean them up.
 
-`chai install` asks once whether chai may check for and install updates daily; answer no to
-keep updates manual with `chai update`. After that `chai` opens the menu, and `agy` works in
+`chipai install` asks once whether chipai may check for and install updates daily; answer no to
+keep updates manual with `chipai update`. After that `chipai` opens the menu, and `agy` works in
 any new terminal. It also
 patches both account gates: `agy` when a known signature matches (four bytes, backup kept,
 re-signed) and the Antigravity language server (one same-length literal, every copy it can
 find, Windows and WSL). It then lists other AI CLIs it found: they inherit the same proxy
-automatically. `--no-patch` skips both; `chai patch restore --yes` reverts them, and
-`chai uninstall` restores them for you.
+automatically. `--no-patch` skips both; `chipai patch restore --yes` reverts them, and
+`chipai uninstall` restores them for you.
 
 From source:
 
 ```sh
-git clone https://github.com/XopoIII/chai
-cd chai
+git clone https://github.com/XopoIII/chipai
+cd chipai
 cargo build --release --locked
-./target/release/chai --version
+./target/release/chipai --version
 ```
 
 ## Commands
 
 | Command | What it does |
 | --- | --- |
-| `chai` | menu: status, run `agy`, updates, service, browser, support, uninstall |
-| `chai install` | install the background service (asks for sudo, or UAC on Windows), then run one live request; `--dry-run` previews, `--no-verify` skips the request |
-| `chai uninstall` | remove the service and every file it wrote |
-| `chai status [--json]` | one screen: service, proxy socket, browser rules, `agy`, relay; `--json` prints the same rows for scripts |
-| `chai service start\|stop\|restart` | control the installed service |
-| `chai run -- <agy args>` | run `agy` through a session proxy, nothing installed |
-| `chai exec <cmd>` | run any command through the same proxy (`claude`, `codex`, ...) |
-| `chai check` | live end-to-end test: `agy models` through the proxy |
-| `chai check --matrix` | probe every browser domain on every relay and protocol, save the grid |
-| `chai probe <url> [--json]` | check one URL through the same path and print its HTTP status; a 4xx is the server's answer, not a broken path |
-| `chai doctor [--json] [--fix] [--from f]` | read-only diagnostics with a stable `code` and `zone` per row: relay, uplink, hosts pins, stale proxy, foreign rules, a TUN that owns DNS; `--fix` restarts a stopped service, rewrites the WSL block and clears set-aside relays; `--from` replays a saved report |
-| `chai update [--check\|--rollback]` | install or check the latest release (sha256 verified); `--rollback` puts the binary from before the last update back |
-| `chai web [--dry-run] [--persist] [--group <name>]` | browser rules for one session; Ctrl-C restores them, `--persist` keeps them (needs the service), `--group` writes one surface |
-| `chai relay list\|update` | show or refresh extra relay addresses from `relay_list`; list marks addresses set aside after a region rejection and shows how often each answered |
-| `chai relay clear [ip]` | forget the set-aside addresses (or one address) and try them again |
-| `chai relay add\|remove <ip>` | add or remove one address in the config the service reads |
-| `chai relay scan [--write f]` | ask Smart DNS providers now, verify every answer, print `relay =` |
-| `chai relay check <ip>...` | test addresses from any source against every routed surface |
-| `chai revert` | restore files recorded in the journal |
-| `chai support [--report]` | write `chai-support.txt` for a bug report (no secrets); `--report` writes the same facts as JSON |
-| `chai patch status\|apply\|restore` | account-gate patch for `agy` and the Antigravity language server, with backup and revert |
-| `chai wsl install\|remove` | repeat or revert the WSL2 proxy block and firewall rule |
+| `chipai` | menu: status, run `agy`, updates, service, browser, support, uninstall |
+| `chipai install` | install the background service (asks for sudo, or UAC on Windows), then run one live request; `--dry-run` previews, `--no-verify` skips the request |
+| `chipai uninstall` | remove the service and every file it wrote |
+| `chipai status [--json]` | one screen: service, proxy socket, browser rules, `agy`, relay; `--json` prints the same rows for scripts |
+| `chipai service start\|stop\|restart` | control the installed service |
+| `chipai run -- <agy args>` | run `agy` through a session proxy, nothing installed |
+| `chipai exec <cmd>` | run any command through the same proxy (`claude`, `codex`, ...) |
+| `chipai check` | live end-to-end test: `agy models` through the proxy |
+| `chipai check --matrix` | probe every browser domain on every relay and protocol, save the grid |
+| `chipai probe <url> [--json]` | check one URL through the same path and print its HTTP status; a 4xx is the server's answer, not a broken path |
+| `chipai doctor [--json] [--fix] [--from f]` | read-only diagnostics with a stable `code` and `zone` per row: relay, uplink, hosts pins, stale proxy, foreign rules, a TUN that owns DNS; `--fix` restarts a stopped service, rewrites the WSL block and clears set-aside relays; `--from` replays a saved report |
+| `chipai update [--check\|--rollback]` | install or check the latest release (sha256 verified); `--rollback` puts the binary from before the last update back |
+| `chipai web [--dry-run] [--persist] [--group <name>]` | browser rules for one session; Ctrl-C restores them, `--persist` keeps them (needs the service), `--group` writes one surface |
+| `chipai relay list\|update` | show or refresh extra relay addresses from `relay_list`; list marks addresses set aside after a region rejection and shows how often each answered |
+| `chipai relay clear [ip]` | forget the set-aside addresses (or one address) and try them again |
+| `chipai relay add\|remove <ip>` | add or remove one address in the config the service reads |
+| `chipai relay scan [--write f]` | ask Smart DNS providers now, verify every answer, print `relay =` |
+| `chipai relay check <ip>...` | test addresses from any source against every routed surface |
+| `chipai revert` | restore files recorded in the journal |
+| `chipai support [--report]` | write `chipai-support.txt` for a bug report (no secrets); `--report` writes the same facts as JSON |
+| `chipai patch status\|apply\|restore` | account-gate patch for `agy` and the Antigravity language server, with backup and revert |
+| `chipai wsl install\|remove` | repeat or revert the WSL2 proxy block and firewall rule |
 
 ### Terminal output
 
@@ -153,7 +170,7 @@ action does; typing its number still works.
   pipes, log files and support files receive.
 - `FORCE_COLOR=1` renders the full layout when the output is captured by an IDE, a recorder or
   a log pane that is not a real terminal.
-- `CHAI_THEME=light` darkens the amber for a light terminal background, `dark` forces the
+- `CHIPAI_THEME=light` darkens the amber for a light terminal background, `dark` forces the
   default, and `COLORFGBG` is the fallback.
 - `--json` is unchanged: the screens are a view of the same rows.
 - Reports stream to the normal screen, so scrollback, `Ctrl-C` and a terminal inside `tmux`,
@@ -171,12 +188,12 @@ agy / browser
 
 - Only the configured hosts go through the relay; everything else goes direct.
 - A relay restores reachability, not acceptance: a content filter, a WAF or an account check
-  answers inside TLS, after chai has done its job. `chai probe` shows the path and the
+  answers inside TLS, after chipai has done its job. `chipai probe` shows the path and the
   status, and does not change the answer.
 - Every browser domain is probed first: names the relay cannot serve stay on the normal
   resolver. `AAAA` and `HTTPS` hints are suppressed for routed names so clients stay on
   IPv4.
-- `rbxcdn.com` (Roblox thumbnails) needs an EDNS Client Subnet; chai resolves it with one
+- `rbxcdn.com` (Roblox thumbnails) needs an EDNS Client Subnet; chipai resolves it with one
   and answers directly, without the relay.
 - With several relays configured, every healthy one is written into the DNS answer. A
   browser can fail over to the next address in a minute without waiting for a restart.
@@ -188,14 +205,14 @@ agy / browser
   (checked every half minute), without dropping the proxy socket or the DNS relay. A plan
   that finds nothing is discarded, so a working setup is never replaced by an empty one.
 - A relay that answers and then stalls mid-transfer is reported as throttling, not as a
-  missing relay; `chai doctor` and `chai check --matrix` show the bytes received.
+  missing relay; `chipai doctor` and `chipai check --matrix` show the bytes received.
 - A region-blocked API is routed like a page when the relay serves it: the Copilot chat API
   behind `github.com/copilot` answers `403 forbidden: access denied` directly and `200`
   through the relay, so only that host is routed and `github.com` stays direct.
 
 ## Configuration
 
-`~/.config/chai/config.conf`:
+`~/.config/chipai/config.conf`:
 
 ```ini
 # relay = 1.2.3.4
@@ -205,12 +222,12 @@ timeout = 12
 proxy_port = 8899
 direct_first = no
 ecs_subnet = 45.131.64.0/24
-relay_list = https://raw.githubusercontent.com/XopoIII/chai/main/relays.txt
+relay_list = https://raw.githubusercontent.com/XopoIII/chipai/main/relays.txt
 smart_dns = yes
 # smart_dns_doh = yes
 # smart_dns_providers = 193.233.112.88, 153.80.200.170
-# providers_list = https://raw.githubusercontent.com/XopoIII/chai/main/providers.txt
-# catalog = https://raw.githubusercontent.com/XopoIII/chai/main/catalog.txt
+# providers_list = https://raw.githubusercontent.com/XopoIII/chipai/main/providers.txt
+# catalog = https://raw.githubusercontent.com/XopoIII/chipai/main/catalog.txt
 ```
 
 No relay address is baked in. With `smart_dns = yes` a verified provider relay serves the
@@ -223,7 +240,7 @@ written into the DNS answer, so one blocked address does not take the page down.
 can add addresses from an HTTPS URL or a local file; every entry must be a public IPv4
 address and the last good list is kept when a download fails.
 
-With `smart_dns = yes` chai also asks public Smart DNS providers for their relay
+With `smart_dns = yes` chipai also asks public Smart DNS providers for their relay
 addresses. A provider is asked on `udp/53` first; a network that drops or rewrites that
 traffic answers nothing, so the same provider is asked over its DoH endpoint with the
 hostname pinned to the provider's own address (`smart_dns_doh = no` disables the fallback,
@@ -231,7 +248,7 @@ and curl is required for it). Every answer is compared with independent resolver
 checked with a real TLS request, so a direct Google address or a dead provider is ignored;
 when no provider relay verifies, the configured addresses are used. Providers are third-party, so their addresses
 and availability change over time; `smart_dns_providers` overrides the built-in list, and
-`providers_list` points at a versioned list (`# chai providers v1`, one public IPv4 address
+`providers_list` points at a versioned list (`# chipai providers v1`, one public IPv4 address
 per line) that can be refreshed without a new release; `catalog` does the same for relays
 and providers in one file. The Google sign-in domain (`accounts.google.com`) is routed
 together with Gemini: Google ties
@@ -243,41 +260,53 @@ front page loads, which is not the same as the app working: Gemini and ChatGPT c
 200 page while the APIs behind it stay blocked. The conservative default routes every name
 the relay serves.
 
-`ecs_subnet` is the client subnet chai advertises for Roblox CDN names. It defaults to the
+`ecs_subnet` is the client subnet chipai advertises for Roblox CDN names. It defaults to the
 relay's country; set it to your own network when the relay is far away and thumbnails pick a
 distant image server.
 
 ## A VPN or another tunnel is running
 
-chai and a VPN coexist: chai routes only its own names, answers only its own DNS and keeps
+chipai and a VPN coexist: chipai routes only its own names, answers only its own DNS and keeps
 its proxy on loopback. The AI traffic still leaves through the relay, so Google sees the
 relay address, not the VPN exit.
 
-- Full tunnel: nothing to change. chai reaches the relay through the tunnel; run `chai check`
+- Full tunnel: nothing to change. chipai reaches the relay through the tunnel; run `chipai check`
   and, when it passes, keep it as is.
-- Split tunnel: keep the chai relay out of the tunnel. The addresses come from
-  `chai relay list` and `chai web --dry-run`; a Smart DNS address can change over time, so
+- Split tunnel: keep the chipai relay out of the tunnel. The addresses come from
+  `chipai relay list` and `chipai web --dry-run`; a Smart DNS address can change over time, so
   re-check after a switch.
 - After connecting or disconnecting a VPN, the service picks up the new DNS upstream within
-  half a minute; `chai service restart` does it at once.
+  half a minute; `chipai service restart` does it at once.
 - A kill switch that blocks traffic outside the tunnel must allow the relay, or the tunnel
-  has to carry everything. While the network is down chai holds the last good rules, retries
-  every few seconds and shows `uplink down` in `chai status`.
-- To use the VPN for everything instead, stop chai: `chai service stop` and either
-  `chai uninstall` or `unset HTTPS_PROXY HTTP_PROXY https_proxy http_proxy`, so `agy` does
+  has to carry everything. While the network is down chipai holds the last good rules, retries
+  every few seconds and shows `uplink down` in `chipai status`.
+- To use the VPN for everything instead, stop chipai: `chipai service stop` and either
+  `chipai uninstall` or `unset HTTPS_PROXY HTTP_PROXY https_proxy http_proxy`, so `agy` does
   not point at a stopped proxy.
 
 ## Safety
 
-- `chai` and `chai run` change nothing on disk. Only `chai install` writes system files.
+- `chipai` and `chipai run` change nothing on disk. Only `chipai install` writes system files.
 - Resolver files that belong to another tool are never overwritten without `--force`.
-- `chai patch apply` changes the account gate in the `agy` binary and in the Antigravity
-  language server; the originals are backed up first and `chai patch restore` puts them
+- `chipai patch apply` changes the account gate in the `agy` binary and in the Antigravity
+  language server; the originals are backed up first and `chipai patch restore` puts them
   back.
-- `chai uninstall` or the menu's Uninstall item removes everything; nothing is left behind.
+- `chipai uninstall` or the menu's Uninstall item removes everything; nothing is left behind.
 - The installer asks before touching a hosts line or DNS rule left by another tool; nothing
   is removed without a yes.
 - Passwords and tokens are never read or stored.
+
+## Legal and disclaimer
+
+chipai is an independent research and interoperability project. It is not affiliated with,
+endorsed by or supported by Google, OpenAI, Anthropic, GitHub, Roblox or anyone else. It
+does not touch accounts or credentials and does not bypass authentication or payment.
+
+The optional `chipai patch apply` changes a few bytes of the `agy` binary and renames one
+literal inside the Antigravity language server after keeping a backup; without it the
+binaries are left untouched. Traffic is routed through a relay you configure; use it at
+your own risk, in line with the terms of the services you use and the laws that apply to
+you. Provided "as is", without warranty of any kind.
 
 ## Roadmap and known limits
 
@@ -291,11 +320,11 @@ GitHub Copilot.
 Still open:
 
 - Browser rules on Linux without systemd-resolved: there is no per-domain resolver API, so
-  chai creates a dummy link only when resolved is running and reports a clear error
+  chipai creates a dummy link only when resolved is running and reports a clear error
   otherwise.
 - Antigravity's Electron bundle is not patched; the gate lives in its language server,
   which is. An app update replaces that server, so the patch is re-applied by the next
-  `chai install`, `chai update` or `chai doctor --fix`.
+  `chipai install`, `chipai update` or `chipai doctor --fix`.
 - macOS notarization: it needs an Apple Developer ID and a paid membership, so the
   archives stay ad-hoc signed.
 - Some CloudFront distributions throttle a few domains (Roblox devforum assets) regardless
@@ -303,32 +332,32 @@ Still open:
 
 ## FAQ
 
-**Does chai replace a VPN?** No. It opens a path for a short list of names and leaves every
+**Does chipai replace a VPN?** No. It opens a path for a short list of names and leaves every
 other connection direct. A VPN changes the route of all traffic and usually the exit
-country; chai changes only the address those names resolve to.
+country; chipai changes only the address those names resolve to.
 
 **Does it replace certificates or read my traffic?** No. TLS stays end to end: the client
-completes the handshake with the real hostname, and chai only chooses which TCP address to
+completes the handshake with the real hostname, and chipai only chooses which TCP address to
 open. Nothing is decrypted and no root certificate is installed.
 
 **Does it bypass a server-side block or move my account?** No. The optional patch removes a
 client-side eligibility check; a decision made on the server, or the country stored in an
 account, stays where it is.
 
-**Do I need to buy a relay?** Not necessarily. With `smart_dns = yes` chai asks public Smart
+**Do I need to buy a relay?** Not necessarily. With `smart_dns = yes` chipai asks public Smart
 DNS providers and verifies every answer with a real TLS request; `relay =` adds your own
 addresses as a fallback. No relay address is baked into the project.
 
-**What does it change on my system?** Only `chai install` writes: the service unit, scoped
-DNS rules, a shell block, the binary and the config. `chai` and `chai run` change nothing,
-and `chai uninstall` removes every file it wrote.
+**What does it change on my system?** Only `chipai install` writes: the service unit, scoped
+DNS rules, a shell block, the binary and the config. `chipai` and `chipai run` change nothing,
+and `chipai uninstall` removes every file it wrote.
 
 **Which services are covered?** The Antigravity CLI, Gemini, AI Studio, Flow, ChatGPT,
-Claude, Copilot and Grok. Other CLIs inherit the same proxy through `chai exec`; everything
+Claude, Copilot and Grok. Other CLIs inherit the same proxy through `chipai exec`; everything
 else stays direct.
 
 **Why is the model list empty?** Three different causes share one symptom: a dead relay, an
-account the service does not accept, or a local build. `chai check` makes one real request
+account the service does not accept, or a local build. `chipai check` makes one real request
 and names the class; the post "No models available" walks through the three.
 
 **Is it affiliated with Google or OpenAI?** No. It is independent interoperability work,
@@ -340,14 +369,14 @@ Every document exists in English and Russian; the index is
 [`docs/README.md`](docs/README.md) (English) and [`docs/ru/README.md`](docs/ru/README.md)
 (Russian). What changed between releases is in [`CHANGELOG.md`](CHANGELOG.md).
 
-The same pages are published as a site at <https://xopoiii.github.io/chai/> (Russian:
-<https://xopoiii.github.io/chai/ru/>). Next to it, [`llms.txt`](https://xopoiii.github.io/chai/llms.txt)
+The same pages are published as a site at <https://xopoiii.github.io/chipai/> (Russian:
+<https://xopoiii.github.io/chipai/ru/>). Next to it, [`llms.txt`](https://xopoiii.github.io/chipai/llms.txt)
 is a short machine-readable summary for AI assistants.
 
 - [`docs/service.md`](docs/service.md) — the service, its files and how to replace another
   bypass tool.
 - [`docs/antigravity-in-russia.md`](docs/antigravity-in-russia.md) — the two refusals, every
-  surface, and what chai cannot change.
+  surface, and what chipai cannot change.
 - [`docs/antigravity-errors.md`](docs/antigravity-errors.md) — every message in one table,
   with the layer that owns it.
 - [`docs/verify.md`](docs/verify.md) — five commands and how to read each row.

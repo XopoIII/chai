@@ -1,6 +1,6 @@
 //! The interactive menu screen: alternate buffer, hidden cursor, raw keys.
 //!
-//! Nothing else in chai uses the alternate screen. Reports stream to the normal
+//! Nothing else in chipai uses the alternate screen. Reports stream to the normal
 //! screen so scrollback, pipes and a support file keep working; the menu is the
 //! one place where a modal screen is the point.
 

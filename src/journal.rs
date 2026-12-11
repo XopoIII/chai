@@ -1,4 +1,4 @@
-//! Journal of changed files, used by `chai revert`.
+//! Journal of changed files, used by `chipai revert`.
 
 use std::fmt::Write as _;
 use std::path::PathBuf;

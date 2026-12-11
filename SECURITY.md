@@ -4,20 +4,20 @@
 
 Open a private security advisory on GitHub:
 
-<https://github.com/XopoIII/chai/security/advisories/new>
+<https://github.com/XopoIII/chipai/security/advisories/new>
 
 Please do not open a public issue for a vulnerability.
 
 Include:
 
-- affected version (`chai --version`);
+- affected version (`chipai --version`);
 - operating system;
 - steps to reproduce;
 - impact: what an attacker gains.
 
 ## Scope
 
-`chai` is a local process supervisor and a loopback HTTP CONNECT proxy. It does not store
+`chipai` is a local process supervisor and a loopback HTTP CONNECT proxy. It does not store
 credentials, does not read conversation content and does not send telemetry.
 
 Relevant areas:

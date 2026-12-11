@@ -2,40 +2,40 @@
 title: "Antigravity и Gemini в России: что работает"
 description: Меню, фоновая служба и прокси для Antigravity CLI и AI-сайтов в регионе, где они заблокированы. Что работает в России, а что остаётся решением аккаунта Google.
 template: splash
-editUrl: https://github.com/XopoIII/chai/edit/main/site/content/ru/index.mdx
+editUrl: https://github.com/XopoIII/chipai/edit/main/site/content/ru/index.mdx
 hero:
-  title: chai
-  tagline: Меню, фоновая служба и прокси для Antigravity CLI (`agy`) и AI-сайтов в регионе, где они заблокированы. Без VPN, без платных тарифов и без подмены сертификатов.
+  title: chipai
+  tagline: "Одна команда для AI CLI и AI-сайтов в регионе, где они заблокированы: от Antigravity CLI (`agy`) до Gemini, ChatGPT, Claude, Copilot и Grok. Без VPN, без платных тарифов и без подмены сертификатов."
   actions:
     - text: Установить
-      link: /chai/ru/overview/
+      link: /chipai/ru/overview/
       variant: primary
     - text: Документация
-      link: /chai/ru/docs/
+      link: /chipai/ru/docs/
 ---
 import { Card, CardGrid } from '@astrojs/starlight/components';
 
 <CardGrid>
   <Card title="Одна установка, дальше работает само">
-    `chai install` ставит фоновую службу, loopback-прокси на `127.0.0.1:8899`,
+    `chipai install` ставит фоновую службу, loopback-прокси на `127.0.0.1:8899`,
     точечные правила DNS и блок в шелле, затем измеряет сеть и говорит, что
     действительно работает.
   </Card>
   <Card title="TLS остаётся сквозным">
-    Клиент сам делает рукопожатие с настоящим именем хоста; chai только выбирает,
+    Клиент сам делает рукопожатие с настоящим именем хоста; chipai только выбирает,
     какой TCP-адрес открыть. Сертификаты не подменяются.
   </Card>
   <Card title="CLI и браузер по одному пути">
     `agy`, Gemini, AI Studio, Flow, ChatGPT, Claude, Copilot и Grok идут через один
-    набор релеев; `chai web` распространяет его на браузер.
+    набор релеев; `chipai web` распространяет его на браузер.
   </Card>
   <Card title="Вердикт вместо зелёной лампочки">
-    `chai check` делает настоящий запрос `agy models` и называет релей, который его
-    провёз; `chai doctor` отличает мёртвый релей от плохой локальной сборки.
+    `chipai check` делает настоящий запрос `agy models` и называет релей, который его
+    провёз; `chipai doctor` отличает мёртвый релей от плохой локальной сборки.
   </Card>
   <Card title="Всё обратимо">
-    Патч хранит исходные байты, `chai update` — предыдущий бинарник, а
-    `chai uninstall` убирает службу, правила, блок в шелле, бинарник, конфигурацию
+    Патч хранит исходные байты, `chipai update` — предыдущий бинарник, а
+    `chipai uninstall` убирает службу, правила, блок в шелле, бинарник, конфигурацию
     и логи.
   </Card>
   <Card title="Открытый код, без телеметрии">
@@ -46,19 +46,19 @@ import { Card, CardGrid } from '@astrojs/starlight/components';
 
 ## С чего начать
 
-- [Antigravity в России](/chai/ru/antigravity-in-russia/) — два отказа, каждая поверхность
+- [Antigravity в России](/chipai/ru/antigravity-in-russia/) — два отказа, каждая поверхность
   и что остаётся решением Google.
-- [Недоступно в вашей стране](/chai/ru/antigravity-not-available-in-your-country/) — четыре
+- [Недоступно в вашей стране](/chipai/ru/antigravity-not-available-in-your-country/) — четыре
   похожих сообщения и слой, которому каждое принадлежит.
-- [Индекс ошибок](/chai/ru/antigravity-errors/) — все сообщения одной таблицей, со слоем,
+- [Индекс ошибок](/chipai/ru/antigravity-errors/) — все сообщения одной таблицей, со слоем,
   которому они принадлежат.
-- [Обзор](/chai/ru/overview/) - что делает chai, что ему нужно и как проходит первая установка.
-- [Проверка настройки](/chai/ru/verify/) — пять команд и как читать каждую строку.
-- [Сравнение](/chai/ru/comparison/) — chai, инструменты с патчем, VPN и ручной файл hosts.
-- [Документация](/chai/ru/docs/) - полное оглавление.
-- [Неполадки](/chai/ru/troubleshooting/) - когда не в порядке релей, служба или модель.
-- [Блог](/chai/ru/blog/) - ошибки, которые ищут в поиске, и что на самом деле их исправляет.
+- [Обзор](/chipai/ru/overview/) - что делает chipai, что ему нужно и как проходит первая установка.
+- [Проверка настройки](/chipai/ru/verify/) — пять команд и как читать каждую строку.
+- [Сравнение](/chipai/ru/comparison/) — chipai, инструменты с патчем, VPN и ручной файл hosts.
+- [Документация](/chipai/ru/docs/) - полное оглавление.
+- [Неполадки](/chipai/ru/troubleshooting/) - когда не в порядке релей, служба или модель.
+- [Блог](/chipai/ru/blog/) - ошибки, которые ищут в поиске, и что на самом деле их исправляет.
 
-chai — независимый проект совместимости, не связанный с Google, OpenAI, Anthropic,
+chipai — независимый проект совместимости, не связанный с Google, OpenAI, Anthropic,
 GitHub или кем-либо ещё. Он не трогает аккаунты и учётные данные, не обходит
 авторизацию и оплату и предоставляется «как есть».

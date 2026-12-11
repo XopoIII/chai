@@ -1,4 +1,4 @@
-//! `chai revert`: restore everything recorded in the journal.
+//! `chipai revert`: restore everything recorded in the journal.
 
 use std::process::ExitCode;
 

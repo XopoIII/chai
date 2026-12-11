@@ -2,12 +2,12 @@
 
 [English](../homebrew.md) · Русский
 
-Пользователи macOS могут ставить chai из tap проекта:
+Пользователи macOS могут ставить chipai из tap проекта:
 
 ```sh
-brew trust XopoIII/chai
-brew install XopoIII/chai/chai
-brew upgrade chai
+brew trust XopoIII/chipai
+brew install XopoIII/chipai/chipai
+brew upgrade chipai
 ```
 
 Homebrew 7 не загружает формулы из стороннего tap, пока ему не доверят; `brew
@@ -18,15 +18,15 @@ trust` — однократное подтверждение, и `brew install` 
 
 ## Обновления
 
-Homebrew владеет копией в своём cellar, поэтому `chai update` отказывается её
-заменять и отправляет к `brew upgrade chai`. Фоновая служба держит свою копию в
-`/usr/local/bin/chai`; после `brew upgrade` один раз запустите `chai install
+Homebrew владеет копией в своём cellar, поэтому `chipai update` отказывается её
+заменять и отправляет к `brew upgrade chipai`. Фоновая служба держит свою копию в
+`/usr/local/bin/chipai`; после `brew upgrade` один раз запустите `chipai install
 --yes`, чтобы служба подхватила новый бинарник.
 
 ## Публикация релиза
 
 `scripts/update-tap.sh [tag]` скачивает `checksums.txt`, переписывает
-`Formula/chai.rb` в `XopoIII/homebrew-chai` и пушит его. Без тега берётся
+`Formula/chipai.rb` в `XopoIII/homebrew-chipai` и пушит его. Без тега берётся
 последний релиз. Запускайте после каждого тега; иначе tap устаревает.
 
 ## Нотаризация
@@ -38,7 +38,7 @@ Developer ID и платного членства, которого у прое�
 запроса не появляется. Если Gatekeeper всё же блокирует бинарник:
 
 ```sh
-xattr -d com.apple.quarantine "$(brew --prefix)/bin/chai"
+xattr -d com.apple.quarantine "$(brew --prefix)/bin/chipai"
 ```
 
 или разрешите его один раз в System Settings → Privacy & Security.

@@ -1,4 +1,4 @@
-# chai catalog v1
+# chipai catalog v1
 #
 # One published list for both kinds of address. `relay` is an SNI passthrough
 # address for Antigravity, ChatGPT, Claude and Copilot. `provider` is a public

@@ -1,4 +1,4 @@
-//! `chai` with no arguments: a small menu over every other command.
+//! `chipai` with no arguments: a small menu over every other command.
 //!
 //! The items are data, not two hand-written lists: the screen, the keys and the
 //! action a choice triggers all come from one table, so they cannot drift.
@@ -103,7 +103,7 @@ const MAINTAIN: &[Item] = &[
     Item {
         key: "10",
         label: "Revert changes",
-        detail: "undo what chai wrote",
+        detail: "undo what chipai wrote",
         action: Action::Revert,
     },
 ];

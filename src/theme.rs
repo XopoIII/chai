@@ -15,7 +15,7 @@ pub(crate) enum Role {
     Text,
     /// Emphasised text, such as a label.
     Strong,
-    /// The product accent: chai amber.
+    /// The product accent: chipai amber.
     Accent,
     /// Something that works.
     Ok,
@@ -267,7 +267,7 @@ fn tone_role(role: Role, light: bool) -> Tone {
 
 /// True when the terminal background looks light, so the amber darkens.
 fn light_background() -> bool {
-    match env::var("CHAI_THEME") {
+    match env::var("CHIPAI_THEME") {
         Ok(value) if value.eq_ignore_ascii_case("light") => return true,
         Ok(value) if value.eq_ignore_ascii_case("dark") => return false,
         _ => {}
@@ -298,7 +298,7 @@ mod tests {
     fn a_plain_terminal_gets_no_escape_codes() {
         let theme = Theme::new(&cap(Depth::None));
         assert_eq!(theme.paint(Role::Ok, false, "done"), "done");
-        assert_eq!(theme.paint(Role::Accent, true, "chai"), "chai");
+        assert_eq!(theme.paint(Role::Accent, true, "chipai"), "chipai");
     }
 
     #[test]
@@ -308,8 +308,8 @@ mod tests {
             light: false,
         };
         assert_eq!(
-            theme.paint(Role::Accent, true, "chai"),
-            "\x1b[1;38;5;180mchai\x1b[0m"
+            theme.paint(Role::Accent, true, "chipai"),
+            "\x1b[1;38;5;180mchipai\x1b[0m"
         );
     }
 

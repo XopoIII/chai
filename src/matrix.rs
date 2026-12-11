@@ -77,7 +77,7 @@ impl Row {
     }
 }
 
-/// `chai check --matrix`: the full grid over every browser domain.
+/// `chipai check --matrix`: the full grid over every browser domain.
 pub(crate) fn run(style: &Style, config: &Config) -> ExitCode {
     style.banner("protocol matrix");
     let mut relays = relay_addresses(config);
@@ -91,7 +91,7 @@ pub(crate) fn run(style: &Style, config: &Config) -> ExitCode {
             "relay",
             "no relay configured and no provider relay answered",
         );
-        style.hint("set `relay =` in the config or run `chai web --dry-run`");
+        style.hint("set `relay =` in the config or run `chipai web --dry-run`");
         return ExitCode::from(1);
     }
     let mut domains: Vec<&str> = Vec::new();

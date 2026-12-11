@@ -20,7 +20,7 @@ Two addresses matter here:
 - `127.0.0.1` is loopback: the machine talking to itself. It is not the local network.
 - A public IPv4 address, such as a relay, is the internet, not the local network.
 
-chai's own path is the first and the second: a loopback proxy on `127.0.0.1:8899` and a public
+chipai's own path is the first and the second: a loopback proxy on `127.0.0.1:8899` and a public
 relay for the exit. Neither needs Local Network.
 
 ## When the permission does matter
@@ -37,7 +37,7 @@ is a different failure from anything the region block produces.
 ## Check before you approve
 
 ```sh
-chai status               # the proxy is usually 127.0.0.1:8899
+chipai status               # the proxy is usually 127.0.0.1:8899
 ifconfig | grep "inet "   # which private addresses this Mac has
 ```
 

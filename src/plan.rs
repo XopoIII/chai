@@ -70,7 +70,7 @@ impl Plan {
     }
 }
 
-/// Draws the per-surface panel used by `chai web` and the installer.
+/// Draws the per-surface panel used by `chipai web` and the installer.
 pub(crate) fn panel(style: &Style, title: &str, plan: &Plan) {
     let statuses = &plan.statuses;
     let domains = plan.domains.len();
@@ -386,7 +386,7 @@ fn reachable_directly(domain: &str, timeout: u64) -> bool {
     false
 }
 
-/// The resolver that was active before chai, used only for the direct check.
+/// The resolver that was active before chipai, used only for the direct check.
 fn upstream_resolver() -> Option<SocketAddr> {
     use std::net::IpAddr;
     if let Ok(text) = std::fs::read_to_string("/etc/resolv.conf") {

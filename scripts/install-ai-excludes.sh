@@ -21,7 +21,7 @@ else
     mkdir -p "$ROOT/.git/info"
 fi
 
-marker="# chai: AI assistant files"
+marker="# chipai: AI assistant files"
 if grep -qF "$marker" "$target" 2>/dev/null; then
     echo "AI patterns already installed in $target"
     exit 0

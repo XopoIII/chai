@@ -341,7 +341,7 @@ mod tests {
     #[test]
     fn a_narrow_screen_still_gets_one_piece_per_line() {
         let style = style(30);
-        let lines = style.panel_lines("done", &[('o', "result", "chai starts at boot")]);
+        let lines = style.panel_lines("done", &[('o', "result", "chipai starts at boot")]);
         for line in &lines {
             assert!(line.width() <= style.cap.columns);
         }
@@ -358,7 +358,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn mirrors_every_line_to_the_log_file() {
-        let path = std::env::temp_dir().join(format!("chai-ui-log-{}.txt", std::process::id()));
+        let path = std::env::temp_dir().join(format!("chipai-ui-log-{}.txt", std::process::id()));
         let style = Style::detect(true).with_log(&path).unwrap();
         style.ok("wsl", "proxy 127.0.0.1:8899 answers");
         style.warn("proxy", "not listening");

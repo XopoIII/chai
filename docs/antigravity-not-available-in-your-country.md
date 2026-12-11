@@ -19,11 +19,11 @@ refuse.
 ## Which one you have
 
 ```sh
-chai check        # one real `agy models` request through the proxy
-chai doctor       # read-only: relay, uplink, local build, conflicts
+chipai check        # one real `agy models` request through the proxy
+chipai doctor       # read-only: relay, uplink, local build, conflicts
 ```
 
-`chai check` names the class:
+`chipai check` names the class:
 
 - `region` - the address was refused and set aside. The network is the layer.
 - `unpatched` - the local build still carries the eligibility gate. The client is
@@ -31,18 +31,18 @@ chai doctor       # read-only: relay, uplink, local build, conflicts
 - `quota` - the address is fine and the account hit a limit.
 - `auth` - the sign-in is not valid.
 
-If `chai check` passes and the app still refuses, the remaining layer is the
+If `chipai check` passes and the app still refuses, the remaining layer is the
 account.
 
 ## The order that works
 
-1. **Open a path for the right names.** `chai install` writes the service, the
+1. **Open a path for the right names.** `chipai install` writes the service, the
    proxy and the DNS rules, then makes one live request. A VPN does the same for
    all traffic; a relay does it for the names that need it.
-2. **Remove the client-side gate, if the build carries it.** `chai patch apply`
+2. **Remove the client-side gate, if the build carries it.** `chipai patch apply`
    renames one same-length literal inside the Antigravity language server and keeps
    the original bytes. It survives until an app update replaces the server, which
-   `chai install`, `chai update` and `chai doctor --fix` patch again.
+   `chipai install`, `chipai update` and `chipai doctor --fix` patch again.
 3. **Use an account whose country is supported.** This is the only step that
    changes the answer when Google refuses on its side. The Antigravity FAQ lists
    the supported countries; a relay does not edit that list.
@@ -64,7 +64,7 @@ account.
 
 `400 User location is not supported` is a network answer. The request reached
 Google and Google rejected the exit country. A verified relay in a supported
-country, with TLS left end to end, is the fix; chai sets aside an address that
+country, with TLS left end to end, is the fix; chipai sets aside an address that
 answers this way so the next plan starts elsewhere.
 
 For the per-surface view, see [Antigravity in Russia](antigravity-in-russia.md).
