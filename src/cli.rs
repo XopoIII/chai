@@ -238,7 +238,7 @@ pub(crate) fn print_help() {
     println!(
         r"chipai {}
 
-A menu, a background service and a session proxy for Antigravity CLI.
+A proxy and scoped DNS for AI CLIs and AI websites in a region-locked network.
 
 Usage:
   chipai                     open the menu: status, run agy, updates, uninstall
