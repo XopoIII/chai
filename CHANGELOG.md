@@ -4,6 +4,15 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## Unreleased
+
+### Fixed
+
+- The Windows updater could stop at extraction with "cannot extract the downloaded
+  archive". `Expand-Archive` is a PowerShell script module, and an elevated process with an
+  `AllSigned` execution policy can fail to load it. The archive is now unpacked with the
+  bsdtar that ships with Windows 10 1803+, with the old extractor kept as a fallback.
+
 ## 0.18.3 — 2026-12-11
 
 ### Fixed

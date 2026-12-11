@@ -1,5 +1,7 @@
 //! `chai update`: check GitHub releases and replace the binary.
 
+mod archive;
+
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -283,7 +285,7 @@ fn apply(style: &Style, version: &str, target: &Path) -> Result<(), String> {
     style.info("download", &format!("{DOWNLOADS}/{asset}"));
     download(&format!("{DOWNLOADS}/{asset}"), &archive)?;
     verify(&directory, asset, &archive)?;
-    extract(&archive, &directory)?;
+    archive::extract(&archive, &directory)?;
 
     let binary = find_binary(&directory, asset)
         .ok_or_else(|| "the archive does not contain the chai binary".to_owned())?;
@@ -331,28 +333,6 @@ fn verify(directory: &Path, asset: &str, archive: &Path) -> Result<(), String> {
         Err(format!(
             "checksum mismatch for {asset}: expected {expected}, got {actual}"
         ))
-    }
-}
-
-fn extract(archive: &Path, directory: &Path) -> Result<(), String> {
-    #[cfg(not(windows))]
-    let status = Command::new("tar")
-        .arg("-xzf")
-        .arg(archive)
-        .arg("-C")
-        .arg(directory)
-        .status();
-    #[cfg(windows)]
-    let status = Command::new("powershell")
-        .args(["-NoProfile", "-Command", "Expand-Archive -Force -Path"])
-        .arg(archive)
-        .arg("-DestinationPath")
-        .arg(directory)
-        .status();
-    match status {
-        Ok(status) if status.success() => Ok(()),
-        Ok(_) => Err("cannot extract the downloaded archive".to_owned()),
-        Err(error) => Err(format!("cannot run the extractor: {error}")),
     }
 }
 
