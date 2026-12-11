@@ -28,6 +28,6 @@ English · Русский
   нотаризация.
 - [`tooling.md`](tooling.md) — линты, форматирование и пороги для Rust и Go.
 - [`json.md`](json.md) — формы JSON у `status`, `doctor`, `check` и `support --report`.
-- [`releases/0.20.0.md`](releases/0.20.0.md) — что изменилось в текущем релизе.
+- [`releases/0.21.0.md`](releases/0.21.0.md) — что изменилось в текущем релизе.
 
 Английские версии лежат на уровень выше, в [`docs/`](../README.md).

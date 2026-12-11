@@ -4,6 +4,25 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## 0.21.0 — 2026-12-11
+
+### Added
+
+- `chai web --group <name>` writes the rules for one browser surface instead of all of them
+  (`gemini`, `antigravity`, `accounts`, `chatgpt`, `claude`, `copilot`, `grok`). The plan is
+  still measured for every group; only what gets written is narrowed. `--group` is ignored
+  by the "the service already provides browser access" shortcut on purpose, so a narrower
+  set can be written over a wider one.
+- The local DNS relay remembers a forwarded answer for as long as its own records are valid,
+  clamped to 30-300 seconds, in a table of at most 256 names. A browser asks the same host
+  repeatedly and every miss is a blocking round trip inside the relay loop. A response with
+  no records (NODATA, NXDOMAIN, SERVFAIL) is never cached, and a cached answer is served
+  with the id of the query that asked for it.
+- `chai doctor` names a substituting resolver: a public name answered with a private,
+  loopback, link-local, shared or sinkhole address (`10.10.34.x`, `0.0.0.0`, `100.64.0.0/10`)
+  is a filter or a stub resolver, not a network. The fake-IP row stays separate, and both
+  carry the code a script branches on (`dns_substituted`, `fake_ip_tun`).
+
 ## 0.20.0 — 2026-12-11
 
 ### Added
