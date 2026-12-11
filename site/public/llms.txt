@@ -45,6 +45,8 @@ Docs:
 - [Documentation index](https://xopoiii.github.io/chai/docs/): every guide in one place.
 - [Antigravity in Russia](https://xopoiii.github.io/chai/antigravity-in-russia/): the two
   refusals, every surface, and what stays Google's decision.
+- [Not available in your country](https://xopoiii.github.io/chai/antigravity-not-available-in-your-country/):
+  the four messages that look alike, sorted by the layer that owns each.
 - [Gemini in Russia](https://xopoiii.github.io/chai/gemini-in-russia/): the browser path,
   secure DNS, AI Studio, the API key.
 - [Comparison](https://xopoiii.github.io/chai/comparison/): chai, patch plus Smart DNS tools,
@@ -73,6 +75,7 @@ Russian (the same pages, translated; labels stay English on purpose, the pages d
 
 - [Overview in Russian](https://xopoiii.github.io/chai/ru/overview/)
 - [Antigravity in Russia](https://xopoiii.github.io/chai/ru/antigravity-in-russia/)
+- [Not available in your country](https://xopoiii.github.io/chai/ru/antigravity-not-available-in-your-country/)
 - [Gemini in Russia](https://xopoiii.github.io/chai/ru/gemini-in-russia/)
 - [Comparison](https://xopoiii.github.io/chai/ru/comparison/)
 - [Error index](https://xopoiii.github.io/chai/ru/antigravity-errors/)

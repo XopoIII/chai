@@ -7,6 +7,7 @@ English · Русский
   других инструментов.
 - [`antigravity-in-russia.md`](antigravity-in-russia.md) — два отказа, что работает по
   поверхностям и чего chai изменить не может.
+- [`antigravity-not-available-in-your-country.md`](antigravity-not-available-in-your-country.md) — четыре сообщения про недоступность и слой, которому каждое принадлежит.
 - [`gemini-in-russia.md`](gemini-in-russia.md) — путь через браузер: локальный DNS,
   безопасный DNS, AI Studio и ключ API.
 - [`comparison.md`](comparison.md) — chai, инструменты с патчем и Smart DNS, полный VPN и

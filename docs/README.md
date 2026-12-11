@@ -7,6 +7,7 @@ English · [Russian](ru/README.md)
   other tools.
 - [`antigravity-in-russia.md`](antigravity-in-russia.md) - the two refusals, which
   surfaces work, and what chai cannot change.
+- [`antigravity-not-available-in-your-country.md`](antigravity-not-available-in-your-country.md) - the four messages that say "not available", and which layer owns each.
 - [`gemini-in-russia.md`](gemini-in-russia.md) - the browser path: local DNS, secure
   DNS, AI Studio and the API key.
 - [`comparison.md`](comparison.md) - chai, patch and Smart DNS tools, a full VPN and a

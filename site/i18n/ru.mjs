@@ -16,6 +16,7 @@ export const ru = {
     overview: 'Обзор',
     docs: 'Документация',
     'antigravity-in-russia': 'Antigravity в России',
+    'antigravity-not-available-in-your-country': 'Недоступно в вашей стране',
     'gemini-in-russia': 'Gemini в России',
     comparison: 'Сравнение',
     'antigravity-errors': 'Индекс ошибок',
@@ -38,6 +39,8 @@ export const ru = {
     blog: 'Ошибки, которые ищут в поиске, и что на самом деле их исправляет.',
     'antigravity-in-russia':
       'России нет в списке поддерживаемых стран Antigravity. Какой отказ про сеть, какой про аккаунт и что chai может и чего не может изменить.',
+    'antigravity-not-available-in-your-country':
+      'Antigravity пишет, что сервис недоступен в вашей стране, или API отвечает 400. Какое из четырёх сообщений про сеть, а какое про аккаунт.',
     'gemini-in-russia':
       'Gemini, AI Studio и API отвечают независимо. Как работает путь через браузер, почему его обходит безопасный DNS и что исправит только аккаунт.',
     comparison:

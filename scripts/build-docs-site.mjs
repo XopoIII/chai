@@ -531,7 +531,15 @@ function buildSidebar(releases) {
 
   return [
     group('start', ['overview', 'docs', 'faq'].map((slug) => item('en', slug))),
-    group('region', ['antigravity-in-russia', 'gemini-in-russia', 'comparison'].map((slug) => item('en', slug))),
+    group(
+      'region',
+      [
+        'antigravity-in-russia',
+        'antigravity-not-available-in-your-country',
+        'gemini-in-russia',
+        'comparison',
+      ].map((slug) => item('en', slug)),
+    ),
     group('guides', ['browser-web', 'service', 'relays', 'homebrew', 'patch'].map((slug) => item('en', slug))),
     group('reference', ['tooling', 'json'].map((slug) => item('en', slug))),
     group(
