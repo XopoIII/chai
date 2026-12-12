@@ -2,12 +2,12 @@
 
 English · [Russian](ru/homebrew.md)
 
-macOS users can install chipai from the project tap:
+macOS users can install chai from the project tap:
 
 ```sh
-brew trust XopoIII/chipai
-brew install XopoIII/chipai/chipai
-brew upgrade chipai
+brew trust XopoIII/chai
+brew install XopoIII/chai/chai
+brew upgrade chai
 ```
 
 Homebrew 7 refuses to load formulas from a third-party tap until it is trusted;
@@ -18,15 +18,15 @@ sha256 from the release `checksums.txt`. There is no build step and no dependenc
 
 ## Updates
 
-Homebrew owns the copy in its cellar, so `chipai update` refuses to replace it and points at
-`brew upgrade chipai` instead. The background service keeps its own copy in
-`/usr/local/bin/chipai`; after a `brew upgrade`, run `chipai install --yes` once so the service
+Homebrew owns the copy in its cellar, so `chai update` refuses to replace it and points at
+`brew upgrade chai` instead. The background service keeps its own copy in
+`/usr/local/bin/chai`; after a `brew upgrade`, run `chai install --yes` once so the service
 picks up the new binary.
 
 ## Publishing a release
 
-`scripts/update-tap.sh [tag]` downloads `checksums.txt`, rewrites `Formula/chipai.rb` in
-`XopoIII/homebrew-chipai` and pushes it. Without a tag it uses the latest release. Run it after
+`scripts/update-tap.sh [tag]` downloads `checksums.txt`, rewrites `Formula/chai.rb` in
+`XopoIII/homebrew-chai` and pushes it. Without a tag it uses the latest release. Run it after
 each tag; the tap is otherwise stale.
 
 ## Notarization
@@ -38,7 +38,7 @@ the quarantine attribute is usually absent and no prompt appears. If Gatekeeper 
 blocks the binary:
 
 ```sh
-xattr -d com.apple.quarantine "$(brew --prefix)/bin/chipai"
+xattr -d com.apple.quarantine "$(brew --prefix)/bin/chai"
 ```
 
 or allow it once in System Settings → Privacy & Security.

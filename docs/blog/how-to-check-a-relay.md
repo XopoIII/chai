@@ -11,7 +11,7 @@ refuse the one hostname you need. That is why every useful check probes the real
 ## The command
 
 ```sh
-chipai relay check 45.91.138.24
+chai relay check 45.91.138.24
 ```
 
 It probes the address against every routed surface (Gemini, Antigravity, Accounts, ChatGPT,
@@ -20,7 +20,7 @@ Claude, Copilot, Grok) and prints an HTTP code per surface. Read the codes like 
 | Code | Meaning |
 | --- | --- |
 | `200` | the relay serves that name |
-| `403` for `claude.ai` | a Cloudflare challenge for the relay address; chipai still routes it |
+| `403` for `claude.ai` | a Cloudflare challenge for the relay address; chai still routes it |
 | `404` for `api.individual.githubcopilot.com` | normal for the API root; the relay is reachable |
 | `000`, timeout, `Could not connect` | the relay does not serve the name, is blocked, or is dead |
 
@@ -40,9 +40,9 @@ The second command performs a real handshake with the real hostname against that
 `000`, a timeout or `Could not connect` is a refusal; the HTTP code that follows proves the
 path.
 
-One caveat on Windows: with chipai installed, NRPT rules answer Google names locally, so
-`nslookup gemini.google.com 1.1.1.1` returns the chipai relay, not Google. Use `chipai web
---dry-run` or `chipai relay scan` for those names instead.
+One caveat on Windows: with chai installed, NRPT rules answer Google names locally, so
+`nslookup gemini.google.com 1.1.1.1` returns the chai relay, not Google. Use `chai web
+--dry-run` or `chai relay scan` for those names instead.
 
 ## Before adding the address
 
@@ -53,12 +53,12 @@ One caveat on Windows: with chipai installed, NRPT rules answer Google names loc
 - Add one verified address, not ten unverified ones:
 
 ```sh
-chipai relay add 45.91.138.24
-chipai service restart
+chai relay add 45.91.138.24
+chai service restart
 ```
 
-`chipai relay list` shows the configured, cached and set-aside addresses with their counters. An
-address that was set aside after a region rejection is marked and expires on its own; `chipai
+`chai relay list` shows the configured, cached and set-aside addresses with their counters. An
+address that was set aside after a region rejection is marked and expires on its own; `chai
 relay clear` forgets the marks.
 
 ## What not to do

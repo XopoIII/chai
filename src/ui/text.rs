@@ -165,10 +165,10 @@ mod tests {
     #[test]
     fn width_counts_cells_not_bytes() {
         let mut line = Line::new();
-        line.push("chipai", Role::Accent);
+        line.push("chai", Role::Accent);
         line.push(" 0.19.0", Role::Muted);
-        assert_eq!(line.width(), 13);
-        assert_eq!(line.plain(), "chipai 0.19.0");
+        assert_eq!(line.width(), 11);
+        assert_eq!(line.plain(), "chai 0.19.0");
     }
 
     #[test]

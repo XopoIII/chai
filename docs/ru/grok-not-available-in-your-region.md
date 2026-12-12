@@ -18,18 +18,18 @@
 ## Подтвердить слой
 
 ```sh
-chipai probe https://grok.com     # статус, который получает проксированный путь
-chipai doctor                     # relay, uplink, DNS, служба, конфликты
+chai probe https://grok.com     # статус, который получает проксированный путь
+chai doctor                     # relay, uplink, DNS, служба, конфликты
 ```
 
-`403` с фразой про регион — это ответ сервера, а не мёртвый relay. `chipai doctor` показывает
+`403` с фразой про регион — это ответ сервера, а не мёртвый relay. `chai doctor` показывает
 relay, который вообще не ответил, отдельно, чтобы эти две поломки не путались.
 
-## Что делает chipai
+## Что делает chai
 
 - Направляет `grok.com`, `grok.x.ai`, `api.x.ai`, `console.x.ai`, `accounts.x.ai`,
   `docs.x.ai` и хосты CDN через проверенный relay со scoped DNS.
-- `chipai exec <cmd>` запускает CLI на базе xAI по тому же пути, выставляя прокси только для
+- `chai exec <cmd>` запускает CLI на базе xAI по тому же пути, выставляя прокси только для
   этой команды.
 - Оставляет TLS сквозным: клиент сам выполняет рукопожатие с настоящим именем, сертификат
   не устанавливается.
@@ -43,8 +43,8 @@ relay, который вообще не ответил, отдельно, что
 ## Установка
 
 ```sh
-curl -fsSL https://github.com/XopoIII/chipai/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/XopoIII/chai/releases/latest/download/install.sh | sh
 ```
 
-`chipai install` пишет службу и DNS-правила, затем делает один живой запрос и называет слой,
+`chai install` пишет службу и DNS-правила, затем делает один живой запрос и называет слой,
 который отказал. См. [comparison](comparison.md) и [browser access](browser-web.md).

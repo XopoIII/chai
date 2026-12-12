@@ -1,4 +1,4 @@
-//! Environment checks shared by `chipai doctor` and `chipai install`.
+//! Environment checks shared by `chai doctor` and `chai install`.
 
 use std::net::Ipv4Addr;
 
@@ -169,8 +169,7 @@ fn foreign_resolver_check() -> Option<Check> {
         if name.starts_with('.') {
             continue;
         }
-        let ours =
-            std::fs::read_to_string(entry.path()).is_ok_and(|text| text.contains("# chipai"));
+        let ours = std::fs::read_to_string(entry.path()).is_ok_and(|text| text.contains("# chai"));
         if !ours {
             foreign.push(name);
         }

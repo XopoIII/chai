@@ -22,20 +22,20 @@ and no local tool moves them.
 ## Confirm the layer
 
 ```sh
-chipai probe https://claude.ai     # the status the proxied path receives
-chipai doctor                      # relay, uplink, DNS, service, conflicts
+chai probe https://claude.ai     # the status the proxied path receives
+chai doctor                      # relay, uplink, DNS, service, conflicts
 ```
 
-A `403` from `chipai probe` is the server's answer to the address the request left from; it
-is not a broken relay. `chipai doctor` reports a relay that never answered as a separate
+A `403` from `chai probe` is the server's answer to the address the request left from; it
+is not a broken relay. `chai doctor` reports a relay that never answered as a separate
 row, so the two failures are not confused.
 
-## What chipai does
+## What chai does
 
 - Routes `claude.ai`, `claude.com`, `anthropic.com`, `api.anthropic.com` and
   `console.anthropic.com` through a verified relay with scoped DNS, so the browser and the
   API leave from the relay's country.
-- `chipai exec claude` starts the Claude CLI on the same path, with `HTTPS_PROXY` set for
+- `chai exec claude` starts the Claude CLI on the same path, with `HTTPS_PROXY` set for
   that command only.
 - Leaves TLS end to end: the client completes the handshake with the real hostname, and no
   certificate is installed.
@@ -45,14 +45,14 @@ row, so the two failures are not confused.
 - Change the country stored in the Anthropic account.
 - Bypass an identity check, a ban or a payment.
 - Make Anthropic accept a request its own filter rejects. Moderation answers inside TLS,
-  after chipai has opened the path.
+  after chai has opened the path.
 
 ## Install
 
 ```sh
-curl -fsSL https://github.com/XopoIII/chipai/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/XopoIII/chai/releases/latest/download/install.sh | sh
 ```
 
-`chipai install` writes the service and the DNS rules, then makes one live request and names
+`chai install` writes the service and the DNS rules, then makes one live request and names
 the layer that refused. See [the comparison](comparison.md) for how this differs from a VPN,
 and [relays](relays.md) for what a relay is and how to verify one.

@@ -22,7 +22,7 @@ yanked = "deny"
 ignore = []
 
 [licenses]
-# chipai is MIT. A dependency under a license not listed here fails the check until someone
+# chai is MIT. A dependency under a license not listed here fails the check until someone
 # decides it belongs.
 allow = [
   "0BSD",

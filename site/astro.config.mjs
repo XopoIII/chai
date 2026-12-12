@@ -21,7 +21,7 @@ export default defineConfig({
   integrations: [
     sitemap(),
     starlight({
-      title: 'chipai',
+      title: 'chai',
       // src/pages/404.astro says why.
       disable404Route: true,
       components: {
@@ -30,7 +30,7 @@ export default defineConfig({
       description:
         'Proxy and scoped DNS for Antigravity CLI (agy), Gemini, ChatGPT, Claude, Copilot and Grok in a region-locked network. One command, no VPN, TLS untouched.',
       favicon: '/favicon.svg',
-      social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/XopoIII/chipai' }],
+      social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/XopoIII/chai' }],
       lastUpdated: false,
       customCss: ['./src/styles/custom.css'],
       expressiveCode: {
@@ -42,7 +42,7 @@ export default defineConfig({
           tag: 'meta',
           attrs: {
             name: 'keywords',
-            content: 'chipai, Antigravity, agy, proxy, scoped DNS, relay, Smart DNS, DoH, WSL2, Gemini, ChatGPT, Claude, Copilot, Grok, region block, no VPN',
+            content: 'chai, Antigravity, agy, proxy, scoped DNS, relay, Smart DNS, DoH, WSL2, Gemini, ChatGPT, Claude, Copilot, Grok, region block, no VPN',
           },
         },
         { tag: 'meta', attrs: { name: 'author', content: 'XopoIII' } },
@@ -56,7 +56,7 @@ export default defineConfig({
           tag: 'meta',
           attrs: {
             property: 'og:image:alt',
-            content: 'chipai - Antigravity CLI and AI websites in a locked region',
+            content: 'chai - Antigravity CLI and AI websites in a locked region',
           },
         },
         { tag: 'meta', attrs: { name: 'twitter:card', content: 'summary_large_image' } },

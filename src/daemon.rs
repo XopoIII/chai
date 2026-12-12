@@ -33,7 +33,7 @@ const WATCH_DOWN_PAUSE: Duration = Duration::from_secs(15);
 pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     rotate_log();
     // The Windows task runs without a console, so stdout goes nowhere. Mirror
-    // every line to the service log instead, which `chipai support` reads.
+    // every line to the service log instead, which `chai support` reads.
     #[cfg(windows)]
     let logged = if crate::config::system_mode() {
         style.with_log(&service::log_path()).ok()
@@ -345,7 +345,7 @@ fn update_tick(style: &Style, config: &Config, announced: &mut Option<String>) {
     {
         style.info(
             "update",
-            &format!("v{version} is available; run `chipai update`"),
+            &format!("v{version} is available; run `chai update`"),
         );
         *announced = Some(version);
     }

@@ -112,9 +112,9 @@ pub(crate) fn is_elevated() -> bool {
 /// The child writes to a temporary log instead of the caller's terminal,
 /// because an elevated console is a new window; the log is replayed afterwards.
 pub(crate) fn relaunch(style: &Style, args: &[impl AsRef<str>]) -> ExitCode {
-    // The elevated copy inherits `CHIPAI_ELEVATED`; seeing it again means the
+    // The elevated copy inherits `CHAI_ELEVATED`; seeing it again means the
     // token was not actually elevated, and another UAC prompt would loop.
-    if std::env::var_os("CHIPAI_ELEVATED").is_some() {
+    if std::env::var_os("CHAI_ELEVATED").is_some() {
         style.err("admin", "elevation did not take effect");
         return ExitCode::from(1);
     }
@@ -125,7 +125,7 @@ pub(crate) fn relaunch(style: &Style, args: &[impl AsRef<str>]) -> ExitCode {
     let workdir = executable
         .parent()
         .map_or_else(|| PathBuf::from("."), Path::to_path_buf);
-    let stem = format!("chipai-elevate-{}", std::process::id());
+    let stem = format!("chai-elevate-{}", std::process::id());
     let log = std::env::temp_dir().join(format!("{stem}.log"));
     let script = std::env::temp_dir().join(format!("{stem}.cmd"));
     let body = script_body(&executable, args, &log);
@@ -199,14 +199,14 @@ pub(crate) fn relaunch(style: &Style, args: &[impl AsRef<str>]) -> ExitCode {
 /// The batch file the elevated copy runs: it captures output and keeps the code.
 fn script_body(executable: &Path, args: &[impl AsRef<str>], log: &Path) -> String {
     format!(
-        "@echo off\r\nset \"CHIPAI_ELEVATED=1\"\r\n\"{}\" {} > \"{}\" 2>&1\r\nexit /b %ERRORLEVEL%\r\n",
+        "@echo off\r\nset \"CHAI_ELEVATED=1\"\r\n\"{}\" {} > \"{}\" 2>&1\r\nexit /b %ERRORLEVEL%\r\n",
         batch(&executable.display().to_string()),
         batch(&command_line(args)),
         batch(&log.display().to_string())
     )
 }
 
-/// Quotes an argument for the batch file that forwards it to `chipai.exe`.
+/// Quotes an argument for the batch file that forwards it to `chai.exe`.
 fn command_line(args: &[impl AsRef<str>]) -> String {
     args.iter()
         .map(|arg| {
@@ -266,7 +266,7 @@ mod tests {
     fn forwards_arguments_and_the_exit_code() {
         use std::os::windows::process::CommandExt;
 
-        let directory = std::env::temp_dir().join(format!("chipai elevate {}", std::process::id()));
+        let directory = std::env::temp_dir().join(format!("chai elevate {}", std::process::id()));
         std::fs::create_dir_all(&directory).unwrap();
         let script = directory.join("run.cmd");
         let log = directory.join("out.log");

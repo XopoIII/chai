@@ -1,8 +1,8 @@
 # JSON-вывод
 
-Пять команд говорят на JSON: `chipai status --json`, `chipai doctor --json`,
-`chipai check --json`, `chipai probe --json` и `chipai support --report` (пишет
-`chipai-support.json`). Они
+Пять команд говорят на JSON: `chai status --json`, `chai doctor --json`,
+`chai check --json`, `chai probe --json` и `chai support --report` (пишет
+`chai-support.json`). Они
 существуют для скриптов, мониторинга и отчётов поддержки и никогда не содержат
 токенов, промптов, имён аккаунтов или сырых логов.
 
@@ -14,16 +14,16 @@
 повторяет экран и не является частью контракта, кроме мест, где порядок описан
 явно.
 
-## `chipai status --json`
+## `chai status --json`
 
 ```json
-{"schema":1,"chipai":"0.18.0","service":{"installed":true,"active":true},
+{"schema":1,"chai":"0.18.0","service":{"installed":true,"active":true},
  "rows":[{"section":"NOW","level":"ok","name":"service","detail":"running · starts at boot"}]}
 ```
 
 | Поле | Значение |
 | --- | --- |
-| `chipai` | версия бинарника, который ответил |
+| `chai` | версия бинарника, который ответил |
 | `service.installed` | юнит службы существует |
 | `service.active` | служба работает прямо сейчас |
 | `rows[].section` | `NOW`, `TOOLS` или `FILES`, как на экране |
@@ -31,7 +31,7 @@
 | `rows[].name` | короткая метка: `service`, `proxy`, `browser`, `model`, `relay`, ... |
 | `rows[].detail` | человеческая фраза рядом с меткой |
 
-## `chipai doctor --json`
+## `chai doctor --json`
 
 ```json
 {"schema":1,"checks":[{"name":"relay 45.91.138.24","ok":true,"detail":"TLS ok · HTTP 404 · 846 ms"}]}
@@ -46,7 +46,7 @@
 Доктор выходит с кодом 1, когда хотя бы одна строка `false`, поэтому им можно
 гейтить скрипт, не разбирая текст.
 
-## `chipai check --json`
+## `chai check --json`
 
 ```json
 {"schema":1,"ok":true,"models":20,"code":0,"timed_out":false,
@@ -67,7 +67,7 @@
 отложен, `unpatched` — что в локальной сборке остался гейт доступности, `quota` —
 что релей в порядке.
 
-## `chipai probe --json`
+## `chai probe --json`
 
 ```json
 {"schema":1,"url":"https://example.com/v1/models","via":"relay","http":401,
@@ -89,12 +89,12 @@
 `ok` — это не «запрос прошёл»: он значит, что путь его провёл и сервер ответил.
 Решение смотрите в `http` и не повторяйте 4xx через другой релей.
 
-## `chipai support --report`
+## `chai support --report`
 
-Пишет `chipai-support.json` в текущий каталог.
+Пишет `chai-support.json` в текущий каталог.
 
 ```json
-{"schema":1,"chipai":"0.18.0","os":"windows","arch":"x86_64",
+{"schema":1,"chai":"0.18.0","os":"windows","arch":"x86_64",
  "service":{"installed":true,"active":true},
  "model":{"seconds_ago":120,"models":20},
  "config":{"relays":["45.91.138.24"],"hosts":["daily-cloudcode-pa.googleapis.com"],"smart_dns":true,"proxy_port":8899},
@@ -116,8 +116,8 @@
 ## Как читать
 
 ```sh
-chipai status --json | jq -r '.rows[] | select(.name=="model") | .detail'
-chipai doctor --json  | jq -e '[.checks[] | select(.ok|not)] | length == 0'
-chipai check --json   | jq -e '.ok'
-chipai probe https://example.com/ --json | jq -e '.ok'
+chai status --json | jq -r '.rows[] | select(.name=="model") | .detail'
+chai doctor --json  | jq -e '[.checks[] | select(.ok|not)] | length == 0'
+chai check --json   | jq -e '.ok'
+chai probe https://example.com/ --json | jq -e '.ok'
 ```

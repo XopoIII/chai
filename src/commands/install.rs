@@ -1,4 +1,4 @@
-//! `chipai install` and `chipai uninstall`: the persistent system service.
+//! `chai install` and `chai uninstall`: the persistent system service.
 
 use std::path::{Path, PathBuf};
 #[cfg(not(windows))]
@@ -41,10 +41,10 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
             ],
         );
         style.blank();
-        style.hint("nothing was changed; run `chipai install` to apply");
+        style.hint("nothing was changed; run `chai install` to apply");
         return ExitCode::SUCCESS;
     }
-    if !confirm(style, "Install the chipai background service?", args.yes) {
+    if !confirm(style, "Install the chai background service?", args.yes) {
         return ExitCode::from(1);
     }
     let auto_update = args.auto_update.unwrap_or_else(|| {
@@ -131,8 +131,8 @@ fn finish(style: &Style, args: &Args, home: &Path, config: &Config) {
     live_verify(style, args);
     style.blank();
     style.done(
-        "chipai starts at boot and keeps running",
-        Some("run `chipai` to open the menu"),
+        "chai starts at boot and keeps running",
+        Some("run `chai` to open the menu"),
     );
 }
 
@@ -145,7 +145,7 @@ fn live_verify(style: &Style, args: &Args) {
     style.section("LIVE VERIFY");
     let code = crate::commands::check::verify(style);
     if code != ExitCode::SUCCESS {
-        style.hint("fix the line above, then run `chipai check` again");
+        style.hint("fix the line above, then run `chai check` again");
     }
 }
 
@@ -182,7 +182,7 @@ pub(crate) fn uninstall(style: &Style, args: &Args) -> ExitCode {
     if !args.yes
         && !confirm(
             style,
-            "Remove the chipai service and all its files?",
+            "Remove the chai service and all its files?",
             args.yes,
         )
     {
@@ -433,7 +433,7 @@ fn passwd_home(name: &str) -> Option<PathBuf> {
 }
 
 fn user_config_path(home: &Path) -> PathBuf {
-    home.join(".config").join("chipai").join("config.conf")
+    home.join(".config").join("chai").join("config.conf")
 }
 
 fn user_config(home: &Path) -> Config {

@@ -58,6 +58,6 @@ llms-full.txt
 PLAN.md
 plans/
 *.plan.md
-chipai-support.txt
-chipai-support.json
+chai-support.txt
+chai-support.json
 lab-matrix*.txt

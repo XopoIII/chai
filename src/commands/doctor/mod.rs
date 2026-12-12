@@ -1,4 +1,4 @@
-//! `chipai doctor`: read-only environment diagnostics.
+//! `chai doctor`: read-only environment diagnostics.
 
 use std::process::ExitCode;
 
@@ -88,7 +88,7 @@ fn collect(style: &Style, config: &Config) -> Vec<Check> {
         detail: match crate::service::status() {
             status if status.active => "running · starts at boot".to_owned(),
             status if status.installed => "installed but stopped".to_owned(),
-            _ => "not installed; `chipai install` makes it permanent".to_owned(),
+            _ => "not installed; `chai install` makes it permanent".to_owned(),
         },
     });
 
@@ -155,7 +155,7 @@ fn tool_checks(config: &Config) -> Vec<Check> {
             Ok(crate::patch::State::Stock) => Check {
                 name: "patch".to_owned(),
                 ok: true,
-                detail: "stock · `chipai patch apply --yes` removes the location gate".to_owned(),
+                detail: "stock · `chai patch apply --yes` removes the location gate".to_owned(),
             },
             Ok(crate::patch::State::Patched) => Check {
                 name: "patch".to_owned(),
@@ -165,7 +165,7 @@ fn tool_checks(config: &Config) -> Vec<Check> {
             Ok(crate::patch::State::Unsupported) => Check {
                 name: "patch".to_owned(),
                 ok: false,
-                detail: "no signature for this agy build; `chipai update` may add one".to_owned(),
+                detail: "no signature for this agy build; `chai update` may add one".to_owned(),
             },
             Err(error) => Check {
                 name: "patch".to_owned(),
@@ -193,7 +193,7 @@ fn tool_checks(config: &Config) -> Vec<Check> {
             name: "set aside".to_owned(),
             ok: true,
             detail: format!(
-                "{} relay(s) after a region rejection; `chipai relay list` shows them",
+                "{} relay(s) after a region rejection; `chai relay list` shows them",
                 aside.len()
             ),
         });
@@ -209,7 +209,7 @@ fn tool_checks(config: &Config) -> Vec<Check> {
         None => Check {
             name: "model".to_owned(),
             ok: true,
-            detail: "no successful `chipai check` yet".to_owned(),
+            detail: "no successful `chai check` yet".to_owned(),
         },
     });
     checks
@@ -255,7 +255,7 @@ fn environment_checks(config: &Config) -> Vec<Check> {
         name: "journal".to_owned(),
         ok: true,
         detail: if journal::is_dirty() {
-            "unfinished changes found; run `chipai revert`".to_owned()
+            "unfinished changes found; run `chai revert`".to_owned()
         } else {
             "clean".to_owned()
         },
@@ -268,7 +268,7 @@ fn environment_checks(config: &Config) -> Vec<Check> {
                 name: "wsl".to_owned(),
                 ok: false,
                 detail: format!(
-                    "{}: old proxy block; run `chipai wsl install`",
+                    "{}: old proxy block; run `chai wsl install`",
                     stale.join(", ")
                 ),
             });

@@ -30,15 +30,15 @@ const isCollection = id === 'blog' || id === 'releases' || id === 'ru/blog' || i
 
 const application = {
   '@type': 'SoftwareApplication',
-  name: 'chipai',
+  name: 'chai',
   applicationCategory: 'UtilitiesApplication',
   operatingSystem: 'Linux, macOS, Windows',
   description:
     'Proxy and scoped DNS for AI CLIs and sites in a region-locked network: Antigravity CLI (agy), Gemini, ChatGPT, Claude, Copilot and Grok. One command, no VPN, TLS untouched.',
   url: `${siteUrl}${basePath}/`,
   image,
-  codeRepository: 'https://github.com/XopoIII/chipai',
-  license: 'https://github.com/XopoIII/chipai/blob/main/LICENSE',
+  codeRepository: 'https://github.com/XopoIII/chai',
+  license: 'https://github.com/XopoIII/chai/blob/main/LICENSE',
   author: { '@type': 'Person', name: 'XopoIII' },
   inLanguage: lang,
 };
@@ -61,7 +61,7 @@ const collection = {
   description,
   inLanguage: lang,
   url,
-  isPartOf: { '@type': 'WebSite', name: 'chipai', url: `${siteUrl}${basePath}/` },
+  isPartOf: { '@type': 'WebSite', name: 'chai', url: `${siteUrl}${basePath}/` },
 };
 
 const extras = [];
@@ -91,7 +91,7 @@ if (howto.length > 0) {
 const graph = isHome
   ? [
       application,
-      { '@type': 'WebSite', name: 'chipai', url: `${siteUrl}${basePath}/`, inLanguage: lang },
+      { '@type': 'WebSite', name: 'chai', url: `${siteUrl}${basePath}/`, inLanguage: lang },
     ]
   : isCollection
     ? [collection]
@@ -108,7 +108,7 @@ const json = JSON.stringify({ '@context': 'https://schema.org', '@graph': graph 
 
 // Starlight already writes per-page `og:title`, `og:description`, `og:url` and
 // `og:site_name`, so this adds only what it leaves out: the Twitter card text.
-const twitterTitle = isHome ? title : `${title} - chipai`;
+const twitterTitle = isHome ? title : `${title} - chai`;
 const twitterTags = [
   { name: 'twitter:title', content: twitterTitle },
   { name: 'twitter:description', content: description },

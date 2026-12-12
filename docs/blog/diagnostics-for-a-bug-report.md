@@ -13,13 +13,13 @@ can be answered without a second round of questions.
 
 1. **The exact message and the step.** Copy the text, and say where it appeared: sign-in,
    model list, a run, the browser, the installer.
-2. **Versions.** `chipai --version`, the Antigravity version, and the language-server version if
+2. **Versions.** `chai --version`, the Antigravity version, and the language-server version if
    the patch is involved.
 3. **Platform.** macOS, Windows, Linux, or Windows with WSL2, including the networking mode
    (`wslinfo --networking-mode`) when WSL is in play.
 4. **Network path.** Direct, a VPN, or a relay, and the relay address that carried the failing
    request. Public IPs are not secrets; they are the most useful part.
-5. **What changed.** An app update, a `chipai update`, a new VPN, a new network. Most failures
+5. **What changed.** An app update, a `chai update`, a new VPN, a new network. Most failures
    have a "before" that worked.
 6. **Reproduction.** The shortest sequence that produces it, and whether it happens every time
    or at random.
@@ -27,15 +27,15 @@ can be answered without a second round of questions.
 ## The command that collects the rest
 
 ```sh
-chipai support
+chai support
 ```
 
-It writes `chipai-support.txt` with the status, the doctor output, the environment (proxy values
-redacted) and the end of the service log. `chipai support --report` produces the same in the
+It writes `chai-support.txt` with the status, the doctor output, the environment (proxy values
+redacted) and the end of the service log. `chai support --report` produces the same in the
 project's JSON format. The JSON shapes of `status`, `doctor`, `check` and `support --report`
 are described in [the JSON documentation](../json.md).
 
-If you only want to point at one row, `chipai check --json` has the failure class and the relay
+If you only want to point at one row, `chai check --json` has the failure class and the relay
 next to each other:
 
 ```json
@@ -48,12 +48,12 @@ That single pair separates "this address is wrong" from "this build is wrong".
 
 | Platform | Log |
 | --- | --- |
-| macOS | `/usr/local/var/log/chipai.log` |
-| Linux | `journalctl -u chipai` |
-| Windows | `%ProgramData%\chipai\data\chipai.log` |
+| macOS | `/usr/local/var/log/chai.log` |
+| Linux | `journalctl -u chai` |
+| Windows | `%ProgramData%\chai\data\chai.log` |
 
 The log is truncated at service start once it passes 1 MB; if the failure is old, the log may
-already be gone, which is why the `chipai support` bundle is worth attaching at the time.
+already be gone, which is why the `chai support` bundle is worth attaching at the time.
 
 ## What to leave out
 

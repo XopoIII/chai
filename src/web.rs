@@ -174,7 +174,7 @@ pub(crate) fn supported() -> bool {
 
 /// The group named on the command line, by name or by its anchor host.
 ///
-/// `chipai web --group gemini` writes the rules for one surface instead of all of
+/// `chai web --group gemini` writes the rules for one surface instead of all of
 /// them, which is what a user with one broken page actually wants.
 pub(crate) fn group(name: &str) -> Option<&'static Group> {
     GROUPS.iter().find(|group| {

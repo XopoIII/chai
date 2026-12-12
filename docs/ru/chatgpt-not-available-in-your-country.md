@@ -22,20 +22,20 @@ cookie или браузера.
 ## Подтвердить слой
 
 ```sh
-chipai probe https://chatgpt.com     # статус, который получает проксированный путь
-chipai doctor                        # relay, uplink, DNS, служба, конфликты
+chai probe https://chatgpt.com     # статус, который получает проксированный путь
+chai doctor                        # relay, uplink, DNS, служба, конфликты
 ```
 
 Вход использует отдельный хост, поэтому загрузившаяся страница ничего не доказывает:
-`chipai web --group chatgpt --dry-run` перечисляет все имена группы до того, как что-то
+`chai web --group chatgpt --dry-run` перечисляет все имена группы до того, как что-то
 будет записано.
 
-## Что делает chipai
+## Что делает chai
 
 - Направляет `chatgpt.com`, `chat.openai.com`, `openai.com`, `auth.openai.com` и
   `api.openai.com` через проверенный relay со scoped DNS, поэтому страница, вход и API
   выходят из одной страны.
-- `chipai exec <cmd>` запускает CLI на базе OpenAI по тому же пути, выставляя прокси только
+- `chai exec <cmd>` запускает CLI на базе OpenAI по тому же пути, выставляя прокси только
   для этой команды.
 - Оставляет TLS сквозным: клиент сам выполняет рукопожатие с настоящим именем, сертификат
   не устанавливается.
@@ -50,8 +50,8 @@ chipai doctor                        # relay, uplink, DNS, служба, кон�
 ## Установка
 
 ```sh
-curl -fsSL https://github.com/XopoIII/chipai/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/XopoIII/chai/releases/latest/download/install.sh | sh
 ```
 
-`chipai install` пишет службу и DNS-правила, затем делает один живой запрос и называет слой,
+`chai install` пишет службу и DNS-правила, затем делает один живой запрос и называет слой,
 который отказал. См. [comparison](comparison.md) и [browser access](browser-web.md).

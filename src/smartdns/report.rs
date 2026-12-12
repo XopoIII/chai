@@ -1,4 +1,4 @@
-//! Provider reports for the installer and `chipai doctor`.
+//! Provider reports for the installer and `chai doctor`.
 //!
 //! The count of providers that answered separates two states a support bundle
 //! used to confuse: "the network blocks every provider" and "providers answer,
@@ -13,7 +13,7 @@ use crate::config::Config;
 
 use super::{providers, resolve_domain};
 
-/// How many providers answered, for the installer and `chipai status`.
+/// How many providers answered, for the installer and `chai status`.
 ///
 /// `None` when Smart DNS is off.
 pub(crate) fn provider_summary(config: &Config, timeout: u64) -> Option<(usize, usize)> {
@@ -27,7 +27,7 @@ pub(crate) fn provider_summary(config: &Config, timeout: u64) -> Option<(usize, 
     ))
 }
 
-/// `chipai doctor` row: how many provider relays answer right now.
+/// `chai doctor` row: how many provider relays answer right now.
 pub(crate) fn doctor_check(config: &Config, timeout: u64) -> Option<crate::checks::Check> {
     if !config.smart_dns {
         return Some(crate::checks::Check {

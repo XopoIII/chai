@@ -1,35 +1,36 @@
-# chipai
+# chai
 
-> chipai is a free, MIT-licensed Rust command-line tool that routes AI CLIs and AI websites
+> chai is a free, MIT-licensed Rust command-line tool that routes AI CLIs and AI websites
 > through a relay in a region-locked network: Antigravity CLI (`agy`), Gemini, AI Studio,
-> Flow, ChatGPT, Claude, Copilot and Grok, plus any other command started with `chipai exec`.
+> Flow, ChatGPT, Claude, Copilot and Grok, plus any other command started with `chai exec`.
 > It runs a loopback proxy, scoped DNS rules and a session proxy. It creates no VPN tunnel,
 > installs no certificate, and does not replace TLS certificates: the client still performs
 > its own handshake with the real hostname.
 >
-> `chipai check` proves the path with one real request and names the layer that refused when
-> it fails: relay, uplink, DNS, service, client or account. `chipai doctor` reports the same
+> `chai check` proves the path with one real request and names the layer that refused when
+> it fails: relay, uplink, DNS, service, client or account. `chai doctor` reports the same
 > findings without changing anything.
 
-Version: 0.23.1. Last verified: 2026-12-11.
+Version: 0.24.0. Last verified: 2026-12-12.
 
 Key facts:
 
-- Install: `brew install XopoIII/chipai/chipai`, the release script
-  `curl -fsSL https://github.com/XopoIII/chipai/releases/latest/download/install.sh | sh`,
-  PowerShell on Windows, or `cargo install chipai` from crates.io.
+- Install: `brew install XopoIII/chai/chai`, the release script
+  `curl -fsSL https://github.com/XopoIII/chai/releases/latest/download/install.sh | sh`,
+  PowerShell on Windows, or `cargo install chipai` from crates.io (the package is `chipai`
+  because the name `chai` is taken; the command it installs is `chai`).
 - Platforms: macOS, Linux with systemd-resolved, Windows 11 with WSL2.
-- Commands: `chipai` (menu), `chipai install`, `chipai status`, `chipai check`, `chipai probe <url>`,
-  `chipai doctor`, `chipai run`, `chipai exec`, `chipai web`, `chipai patch`, `chipai update`,
-  `chipai uninstall`.
+- Commands: `chai` (menu), `chai install`, `chai status`, `chai check`, `chai probe <url>`,
+  `chai doctor`, `chai run`, `chai exec`, `chai web`, `chai patch`, `chai update`,
+  `chai uninstall`.
 - The proxy listens on `127.0.0.1:8899` by default (`proxy_port` in the config).
-- Configuration is a text file: `~/.config/chipai/config.conf`; the installed service reads
-  `/usr/local/etc/chipai/config.conf` (macOS) or `/etc/chipai/config.conf` (Linux).
+- Configuration is a text file: `~/.config/chai/config.conf`; the installed service reads
+  `/usr/local/etc/chai/config.conf` (macOS) or `/etc/chai/config.conf` (Linux).
 - Only the configured hosts go through the relay; everything else stays direct.
 - The project is independent research and interoperability work. It is not affiliated with
   or endorsed by Google, OpenAI, Anthropic, GitHub or anyone else, and it does not touch
   accounts or credentials.
-- The binary is `chipai`; the crate has no external dependencies and builds with the stable
+- The binary is `chai`; the crate has no external dependencies and builds with the stable
   Rust toolchain.
 - License: MIT. No analytics, no telemetry, no account.
 
@@ -39,61 +40,61 @@ What it can and cannot fix:
   leaves from a country the API does not serve. A verified relay in a supported country is
   the fix.
 - `Your current account is not eligible`, `#3501`, `SUBSCRIPTION_REQUIRED`, a verification
-  requirement and a quota are account-side decisions. chipai names the class and does not
+  requirement and a quota are account-side decisions. chai names the class and does not
   change the account's country, the licence or the quota.
 - TLS is never terminated, no root certificate is installed, and no traffic is decrypted.
 
 Docs:
 
-- [Overview](https://xopoiii.github.io/chipai/): what chipai does, what it needs, first install.
-- [Documentation index](https://xopoiii.github.io/chipai/docs/): every guide in one place.
-- [Antigravity in Russia](https://xopoiii.github.io/chipai/antigravity-in-russia/): the two
+- [Overview](https://xopoiii.github.io/chai/): what chai does, what it needs, first install.
+- [Documentation index](https://xopoiii.github.io/chai/docs/): every guide in one place.
+- [Antigravity in Russia](https://xopoiii.github.io/chai/antigravity-in-russia/): the two
   refusals, every surface, and what stays Google's decision.
-- [Not available in your country](https://xopoiii.github.io/chipai/antigravity-not-available-in-your-country/):
+- [Not available in your country](https://xopoiii.github.io/chai/antigravity-not-available-in-your-country/):
   the four messages that look alike, sorted by the layer that owns each.
-- [Gemini in Russia](https://xopoiii.github.io/chipai/gemini-in-russia/): the browser path,
+- [Gemini in Russia](https://xopoiii.github.io/chai/gemini-in-russia/): the browser path,
   secure DNS, AI Studio, the API key.
-- [Claude not available in your country](https://xopoiii.github.io/chipai/claude-not-available-in-your-country/):
+- [Claude not available in your country](https://xopoiii.github.io/chai/claude-not-available-in-your-country/):
   the refusal before the prompt, and which layer owns each message.
-- [ChatGPT not available in your country](https://xopoiii.github.io/chipai/chatgpt-not-available-in-your-country/):
+- [ChatGPT not available in your country](https://xopoiii.github.io/chai/chatgpt-not-available-in-your-country/):
   the country page, the sign-in loop and the risk check.
-- [Copilot not available in your location](https://xopoiii.github.io/chipai/copilot-not-available-in-your-location/):
+- [Copilot not available in your location](https://xopoiii.github.io/chai/copilot-not-available-in-your-location/):
   the 403 on the API while github.com stays direct.
-- [Grok not available in your region](https://xopoiii.github.io/chipai/grok-not-available-in-your-region/):
+- [Grok not available in your region](https://xopoiii.github.io/chai/grok-not-available-in-your-region/):
   the 403 from the site and the API.
-- [Comparison](https://xopoiii.github.io/chipai/comparison/): chipai, patch plus Smart DNS tools,
+- [Comparison](https://xopoiii.github.io/chai/comparison/): chai, patch plus Smart DNS tools,
   a full VPN and a hand-written hosts file, side by side.
-- [Error index](https://xopoiii.github.io/chipai/antigravity-errors/): every message in one
+- [Error index](https://xopoiii.github.io/chai/antigravity-errors/): every message in one
   table with the layer that owns it.
-- [Verify the setup](https://xopoiii.github.io/chipai/verify/): five commands and how to read
+- [Verify the setup](https://xopoiii.github.io/chai/verify/): five commands and how to read
   each row.
-- [FAQ](https://xopoiii.github.io/chipai/faq/): short answers, including "is it a VPN".
-- [Service](https://xopoiii.github.io/chipai/service/): the background service, its files and
+- [FAQ](https://xopoiii.github.io/chai/faq/): short answers, including "is it a VPN".
+- [Service](https://xopoiii.github.io/chai/service/): the background service, its files and
   how it replaces another bypass tool.
-- [Browser](https://xopoiii.github.io/chipai/browser-web/): browser domains, DNS and caveats.
-- [Relays](https://xopoiii.github.io/chipai/relays/): what a relay is, how to verify one and
+- [Browser](https://xopoiii.github.io/chai/browser-web/): browser domains, DNS and caveats.
+- [Relays](https://xopoiii.github.io/chai/relays/): what a relay is, how to verify one and
   what happens after a region rejection.
-- [Patch](https://xopoiii.github.io/chipai/patch/): the account-gate patch, its backup and how
+- [Patch](https://xopoiii.github.io/chai/patch/): the account-gate patch, its backup and how
   to revert it.
-- [Troubleshooting](https://xopoiii.github.io/chipai/troubleshooting/): busy ports, broken
+- [Troubleshooting](https://xopoiii.github.io/chai/troubleshooting/): busy ports, broken
   pages, empty model lists, logs and bug reports.
-- [JSON output](https://xopoiii.github.io/chipai/json/): `chipai status --json`, `chipai doctor
-  --json` and `chipai support --report` shapes for scripts.
-- [Releases](https://xopoiii.github.io/chipai/releases/): what changed in each version.
-- [Blog](https://xopoiii.github.io/chipai/blog/): one error message per post, its real causes
+- [JSON output](https://xopoiii.github.io/chai/json/): `chai status --json`, `chai doctor
+  --json` and `chai support --report` shapes for scripts.
+- [Releases](https://xopoiii.github.io/chai/releases/): what changed in each version.
+- [Blog](https://xopoiii.github.io/chai/blog/): one error message per post, its real causes
   and the fix.
 
 Russian (the same pages, translated; labels stay English on purpose, the pages do not):
 
-- [Overview in Russian](https://xopoiii.github.io/chipai/ru/overview/)
-- [Antigravity in Russia](https://xopoiii.github.io/chipai/ru/antigravity-in-russia/)
-- [Not available in your country](https://xopoiii.github.io/chipai/ru/antigravity-not-available-in-your-country/)
-- [Gemini in Russia](https://xopoiii.github.io/chipai/ru/gemini-in-russia/)
-- [Comparison](https://xopoiii.github.io/chipai/ru/comparison/)
-- [Error index](https://xopoiii.github.io/chipai/ru/antigravity-errors/)
-- [Verify the setup](https://xopoiii.github.io/chipai/ru/verify/)
-- [FAQ](https://xopoiii.github.io/chipai/ru/faq/)
-- [Documentation](https://xopoiii.github.io/chipai/ru/docs/)
-- [Blog](https://xopoiii.github.io/chipai/ru/blog/)
+- [Overview in Russian](https://xopoiii.github.io/chai/ru/overview/)
+- [Antigravity in Russia](https://xopoiii.github.io/chai/ru/antigravity-in-russia/)
+- [Not available in your country](https://xopoiii.github.io/chai/ru/antigravity-not-available-in-your-country/)
+- [Gemini in Russia](https://xopoiii.github.io/chai/ru/gemini-in-russia/)
+- [Comparison](https://xopoiii.github.io/chai/ru/comparison/)
+- [Error index](https://xopoiii.github.io/chai/ru/antigravity-errors/)
+- [Verify the setup](https://xopoiii.github.io/chai/ru/verify/)
+- [FAQ](https://xopoiii.github.io/chai/ru/faq/)
+- [Documentation](https://xopoiii.github.io/chai/ru/docs/)
+- [Blog](https://xopoiii.github.io/chai/ru/blog/)
 
-Source: https://github.com/XopoIII/chipai
+Source: https://github.com/XopoIII/chai

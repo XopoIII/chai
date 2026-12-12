@@ -19,7 +19,7 @@ one, which is why changing DNS or the relay does not move it.
 
 Two things are true at the same time:
 
-- The flag is read by the client and enforced locally. `chipai patch` removes that client-side
+- The flag is read by the client and enforced locally. `chai patch` removes that client-side
   check from every binary that carries it: the CLI, the app's language server, the IDE and the
   copies inside each WSL distribution.
 - The eligibility itself is decided by the country on the Google account. The patch does not
@@ -31,14 +31,14 @@ different account helps.
 ## Check which copy is actually patched
 
 ```sh
-chipai patch status        # one row per copy: version, size, stock or patched
-chipai patch apply         # patch every copy it finds
-chipai patch restore --yes # put every original back
+chai patch status        # one row per copy: version, size, stock or patched
+chai patch apply         # patch every copy it finds
+chai patch restore --yes # put every original back
 ```
 
 `stock` means that copy still carries the gate. The app keeps the binary it started with, so a
-fresh `patched` row needs a restarted app to matter. `chipai install`, `chipai update` and
-`chipai doctor --fix` run the same pass; `--no-patch` skips it on purpose.
+fresh `patched` row needs a restarted app to matter. `chai install`, `chai update` and
+`chai doctor --fix` run the same pass; `--no-patch` skips it on purpose.
 
 The patch is a rename of the same length, so offsets and file size stay the same and the
 inverse rename is exact. The CLI keeps its own verified four-byte signature.
@@ -64,7 +64,7 @@ inverse rename is exact. The CLI keeps its own verified four-byte signature.
 
 ## When it still refuses after the patch
 
-Restart the app, run `chipai patch status` again, and confirm the row for the copy the app
+Restart the app, run `chai patch status` again, and confirm the row for the copy the app
 actually loads is `patched`. If it is, the remaining refusal is server-side: the account's
 country is the thing to change, or the account itself is not eligible.
 

@@ -26,8 +26,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SITE_DIR = path.join(ROOT, 'site');
 const CONTENT_DIR = path.join(SITE_DIR, 'src', 'content', 'docs');
 const SIDEBAR_FILE = path.join(SITE_DIR, 'src', 'sidebar.generated.mjs');
-const REPOSITORY = 'https://github.com/XopoIII/chipai';
-const RAW = 'https://raw.githubusercontent.com/XopoIII/chipai';
+const REPOSITORY = 'https://github.com/XopoIII/chai';
+const RAW = 'https://raw.githubusercontent.com/XopoIII/chai';
 const BRANCH = 'main';
 const LOCALES = ['en', 'ru'];
 const LINK = /(!?)\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
@@ -273,7 +273,7 @@ function resolveLink(source, raw, image) {
 
   if (!target || /^(https?:|mailto:|tel:|data:)/i.test(target)) return raw;
   if (target.startsWith('/')) {
-    fail(`${source}: ${raw} is an absolute link; the site lives under /chipai, so write a relative one`);
+    fail(`${source}: ${raw} is an absolute link; the site lives under /chai, so write a relative one`);
     return raw;
   }
 
@@ -427,7 +427,7 @@ async function collect() {
       slug: `releases/${slug}`,
       kind: 'release',
     });
-    page.title = page.title.replace(/^chipai\s+/i, '');
+    page.title = page.title.replace(/^chai\s+/i, '');
     page.date = releaseDate(page.body);
     releases.push({ slug, page });
   }
@@ -440,7 +440,7 @@ async function collect() {
       kind: 'release',
       route: routeFor('ru', `releases/${slug}`),
     });
-    page.title = page.title.replace(/^chipai\s+/i, '');
+    page.title = page.title.replace(/^chai\s+/i, '');
     page.date = releaseDate(page.body);
     releases.push({ slug, page });
   }

@@ -1,8 +1,8 @@
 //! The last configuration that produced a working model request.
 //!
-//! `chipai check` runs `agy models` through the proxy, so a success is the only
+//! `chai check` runs `agy models` through the proxy, so a success is the only
 //! proof that the whole path works: relays, DNS, patch and account. The config
-//! that produced it is saved here, and `chipai doctor --fix` puts it back when the
+//! that produced it is saved here, and `chai doctor --fix` puts it back when the
 //! current file has no usable relay path at all. One file, newest success wins:
 //! this is a repair aid, not a history.
 
@@ -11,9 +11,9 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// First line of the file, so a stray copy is recognisable.
-const HEADER: &str = "# chipai last good config";
+const HEADER: &str = "# chai last good config";
 
-/// Upper bound on a snapshot; a config larger than this is not a chipai config.
+/// Upper bound on a snapshot; a config larger than this is not a chai config.
 const MAX_BYTES: usize = 64 * 1024;
 
 fn path() -> PathBuf {
@@ -39,7 +39,7 @@ pub(crate) fn load() -> Option<String> {
 /// report that path so the user can copy it there or reinstall.
 pub(crate) fn restore() -> Result<PathBuf, String> {
     let text = load()
-        .ok_or_else(|| "no snapshot yet; `chipai check` saves one after a success".to_owned())?;
+        .ok_or_else(|| "no snapshot yet; `chai check` saves one after a success".to_owned())?;
     let target = crate::config::config_path();
     write(&target, &text).map_err(|error| format!("cannot write {}: {error}", target.display()))?;
     Ok(target)
@@ -97,7 +97,7 @@ mod tests {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |duration| duration.subsec_nanos());
-        std::env::temp_dir().join(format!("chipai-last-good-{unique}-{nanos}.conf"))
+        std::env::temp_dir().join(format!("chai-last-good-{unique}-{nanos}.conf"))
     }
 
     #[test]

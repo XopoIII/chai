@@ -11,7 +11,7 @@ The installer ends with a line like this:
 No DoH provider answered: 0 of 9 providers
 ```
 
-It is not a failure of the install itself. chipai asks public Smart DNS providers for the relay
+It is not a failure of the install itself. chai asks public Smart DNS providers for the relay
 addresses they return for a covered domain; when none of them answers, the automatic part of
 the plan is empty. The rest of the install can still be fine.
 
@@ -35,33 +35,33 @@ about the provider being "down" in general.
 - **The providers moved.** These are third-party Smart DNS services; addresses rotate and a
   provider can change policy without notice.
 - **The plain DNS answer is a sinkhole.** Some services return `0.0.0.0` for a blocked name over
-  plain DNS and only give real addresses over DoH. That is why chipai uses the DoH path where it
+  plain DNS and only give real addresses over DoH. That is why chai uses the DoH path where it
   can.
 - **The path to the provider is broken.** A firewall, a VPN kill switch or a network that drops
   UDP/53 produces zero answers without any provider being at fault.
 - **The names are blocked before the answer arrives.** A resolver that cannot be reached
   answers nothing, and the counter cannot tell that apart from a provider that refused.
 
-`chipai doctor` adds an `uplink` row when the failure is the network rather than the providers.
+`chai doctor` adds an `uplink` row when the failure is the network rather than the providers.
 If the network works, fewer providers answering is a normal, temporary state.
 
 ## What to do next
 
 ```sh
-chipai relay scan                    # ask the providers now and verify the answers
-chipai relay check 45.91.138.24      # test an address you found anywhere
-chipai relay add 45.91.138.24        # put one verified address into the config
-chipai service restart               # apply it to the running service
+chai relay scan                    # ask the providers now and verify the answers
+chai relay check 45.91.138.24      # test an address you found anywhere
+chai relay add 45.91.138.24        # put one verified address into the config
+chai service restart               # apply it to the running service
 ```
 
-`chipai relay scan` prints a ready `relay =` line. `chipai relay add` writes the address into the
+`chai relay scan` prints a ready `relay =` line. `chai relay add` writes the address into the
 config the service reads and says which file it changed. One verified address is a complete
 plan; the provider list is a convenience, not a requirement.
 
 The provider list itself can be refreshed without a new build:
 
 ```ini
-providers_list = https://raw.githubusercontent.com/XopoIII/chipai/main/providers.txt
+providers_list = https://raw.githubusercontent.com/XopoIII/chai/main/providers.txt
 ```
 
 A broken or empty list never removes the built-in providers, and a version header it does not
@@ -73,7 +73,7 @@ understand is rejected instead of misread.
   usually the path to it, not the build.
 - Scanning in a loop: a provider caches verified answers for half an hour. Repeated scans look
   like an attack and answer worse.
-- Treating `0 of 9` as "chipai is broken": the same install works with one address added by hand.
+- Treating `0 of 9` as "chai is broken": the same install works with one address added by hand.
 
 The provider table, the list format and the manual checks are in
 [the relay documentation](../relays.md).

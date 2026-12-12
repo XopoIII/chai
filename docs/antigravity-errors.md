@@ -26,7 +26,7 @@ people reinstall Antigravity, change a relay and still see the same line.
 
 ## Three questions that identify the layer
 
-1. **Does `chipai check` pass?** It makes a real `agy models` request through the
+1. **Does `chai check` pass?** It makes a real `agy models` request through the
    proxy. If it passes, the network path and the model request work, and the failure
    in the client is a tool call or a local step.
 2. **What is `class`?** `region` means the address was refused and set aside,
@@ -43,7 +43,7 @@ of time for a message that names a country, a licence or a quota.
 
 ## Collecting a report
 
-`chipai support --report` writes `chipai-support.json`: service state, relay counters, the
+`chai support --report` writes `chai-support.json`: service state, relay counters, the
 model stamp and the environment with proxy values reduced to `set` or `unset`. It
 contains no tokens, no prompts and no logs, so it is safe to attach to an issue. For
 the shapes of every JSON field, see [JSON output](json.md).

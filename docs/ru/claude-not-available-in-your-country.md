@@ -21,20 +21,20 @@ Claude отказывает до того, как прочитает запро�
 ## Подтвердить слой
 
 ```sh
-chipai probe https://claude.ai     # статус, который получает проксированный путь
-chipai doctor                      # relay, uplink, DNS, служба, конфликты
+chai probe https://claude.ai     # статус, который получает проксированный путь
+chai doctor                      # relay, uplink, DNS, служба, конфликты
 ```
 
-`403` от `chipai probe` — это ответ сервера на адрес, с которого ушёл запрос, а не сломанный
-relay. `chipai doctor` показывает relay, который вообще не ответил, отдельной строкой, чтобы
+`403` от `chai probe` — это ответ сервера на адрес, с которого ушёл запрос, а не сломанный
+relay. `chai doctor` показывает relay, который вообще не ответил, отдельной строкой, чтобы
 эти две поломки не путались.
 
-## Что делает chipai
+## Что делает chai
 
 - Направляет `claude.ai`, `claude.com`, `anthropic.com`, `api.anthropic.com` и
   `console.anthropic.com` через проверенный relay со scoped DNS, поэтому браузер и API
   выходят из страны relay.
-- `chipai exec claude` запускает Claude CLI по тому же пути, выставляя `HTTPS_PROXY` только
+- `chai exec claude` запускает Claude CLI по тому же пути, выставляя `HTTPS_PROXY` только
   для этой команды.
 - Оставляет TLS сквозным: клиент сам выполняет рукопожатие с настоящим именем, сертификат
   не устанавливается.
@@ -44,14 +44,14 @@ relay. `chipai doctor` показывает relay, который вообще �
 - Сменить страну, записанную в аккаунте Anthropic.
 - Обойти проверку личности, бан или оплату.
 - Заставить Anthropic принять запрос, который отклоняет её собственный фильтр. Модерация
-  отвечает внутри TLS, после того как chipai открыл путь.
+  отвечает внутри TLS, после того как chai открыл путь.
 
 ## Установка
 
 ```sh
-curl -fsSL https://github.com/XopoIII/chipai/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/XopoIII/chai/releases/latest/download/install.sh | sh
 ```
 
-`chipai install` пишет службу и DNS-правила, затем делает один живой запрос и называет слой,
+`chai install` пишет службу и DNS-правила, затем делает один живой запрос и называет слой,
 который отказал. Сравнение с VPN — в [comparison](comparison.md), что такое relay и как его
 проверить — в [relays](relays.md).

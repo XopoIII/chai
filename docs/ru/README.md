@@ -1,4 +1,4 @@
-# Документация chipai
+# Документация chai
 
 English · Русский
 
@@ -6,7 +6,7 @@ English · Русский
   регион, модель, две установки `agy`, WSL, VPN, капча, Copilot, Grok, Flow, следы
   других инструментов.
 - [`antigravity-in-russia.md`](antigravity-in-russia.md) — два отказа, что работает по
-  поверхностям и чего chipai изменить не может.
+  поверхностям и чего chai изменить не может.
 - [`antigravity-not-available-in-your-country.md`](antigravity-not-available-in-your-country.md) — четыре сообщения про недоступность и слой, которому каждое принадлежит.
 - [`gemini-in-russia.md`](gemini-in-russia.md) — путь через браузер: локальный DNS,
   безопасный DNS, AI Studio и ключ API.
@@ -18,7 +18,7 @@ English · Русский
   403 от API, пока `github.com` остаётся прямым.
 - [`grok-not-available-in-your-region.md`](grok-not-available-in-your-region.md) — 403 от
   сайта и API и команда, которая это подтверждает.
-- [`comparison.md`](comparison.md) — chipai, инструменты с патчем и Smart DNS, полный VPN и
+- [`comparison.md`](comparison.md) — chai, инструменты с патчем и Smart DNS, полный VPN и
   ручной файл hosts рядом.
 - [`antigravity-errors.md`](antigravity-errors.md) — все сообщения одной таблицей, со слоем,
   которому они принадлежат.
@@ -30,12 +30,12 @@ English · Русский
   доступ из браузера, WSL2, обновления, полное удаление.
 - [`patch.md`](patch.md) — проверка аккаунта в `agy` и language server Antigravity:
   что патчится, как находится и как откатить.
-- [`browser-web.md`](browser-web.md) — `chipai web`: группы доменов, DNS-релей,
+- [`browser-web.md`](browser-web.md) — `chai web`: группы доменов, DNS-релей,
   правила резолвера, ограничения браузеров.
 - [`homebrew.md`](homebrew.md) — установка и обновление через Homebrew, tap,
   нотаризация.
 - [`tooling.md`](tooling.md) — линты, форматирование и пороги для Rust и Go.
 - [`json.md`](json.md) — формы JSON у `status`, `doctor`, `check` и `support --report`.
-- [`releases/0.23.1.md`](releases/0.23.1.md) — что изменилось в текущем релизе.
+- [`releases/0.24.0.md`](releases/0.24.0.md) — что изменилось в текущем релизе.
 
 Английские версии лежат на уровень выше, в [`docs/`](../README.md).

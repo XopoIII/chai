@@ -22,14 +22,14 @@ GitHub Copilot отвечает `403 forbidden: access denied` на `api.githubc
 ## Подтвердить слой
 
 ```sh
-chipai probe https://api.githubcopilot.com     # статус через прокси
-chipai doctor                                  # relay, uplink, DNS, служба
+chai probe https://api.githubcopilot.com     # статус через прокси
+chai doctor                                  # relay, uplink, DNS, служба
 ```
 
 Работающая страница `github.com` и `403` от Copilot API — это точная форма блокировки по
 расположению: один хост обслуживается, другой нет.
 
-## Что делает chipai
+## Что делает chai
 
 - Направляет только Copilot API: `api.github.com`, `api.githubcopilot.com`,
   `api.individual.githubcopilot.com` и `copilot-proxy.githubusercontent.com`.
@@ -47,8 +47,8 @@ chipai doctor                                  # relay, uplink, DNS, служб�
 ## Установка
 
 ```sh
-curl -fsSL https://github.com/XopoIII/chipai/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/XopoIII/chai/releases/latest/download/install.sh | sh
 ```
 
-`chipai install` пишет службу и DNS-правила, затем делает один живой запрос и называет слой,
+`chai install` пишет службу и DNS-правила, затем делает один живой запрос и называет слой,
 который отказал. См. [comparison](comparison.md) и [relays](relays.md).

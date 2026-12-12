@@ -1,4 +1,4 @@
-//! `chipai patch`: inspect, back up and restore every eligibility gate.
+//! `chai patch`: inspect, back up and restore every eligibility gate.
 //!
 //! Two kinds of binary carry one: the `agy` CLI and the Antigravity language
 //! server used by the app and the IDE. `apply` walks every copy found on the
@@ -82,7 +82,7 @@ fn apply(style: &Style) -> ExitCode {
     if failed {
         ExitCode::from(1)
     } else {
-        style.hint("close and reopen Antigravity; `chipai patch restore` reverts everything");
+        style.hint("close and reopen Antigravity; `chai patch restore` reverts everything");
         ExitCode::SUCCESS
     }
 }
@@ -168,17 +168,17 @@ fn status(style: &Style) -> ExitCode {
                 Ok(patch::State::Stock) => {
                     style.info(
                         "state",
-                        "stock · `chipai patch apply` removes the location gate",
+                        "stock · `chai patch apply` removes the location gate",
                     );
                 }
                 Ok(patch::State::Patched) => {
-                    style.info("state", "patched · `chipai patch restore --yes` reverts it");
+                    style.info("state", "patched · `chai patch restore --yes` reverts it");
                 }
                 Ok(patch::State::Unsupported) => {
                     style.warn(
                         "state",
                         "no verified byte signature for this version; \
-                         `chipai update` may add one",
+                         `chai update` may add one",
                     );
                 }
                 Err(message) => style.warn("state", &message),
@@ -214,7 +214,7 @@ fn status(style: &Style) -> ExitCode {
     }
     for target in &targets {
         let state = match lspatch::state(&target.path) {
-            Ok(lspatch::State::Stock) => "stock · `chipai patch apply` renames the field",
+            Ok(lspatch::State::Stock) => "stock · `chai patch apply` renames the field",
             Ok(lspatch::State::Patched) => "patched",
             Ok(lspatch::State::Unsupported) => "no verified literal · left untouched",
             Err(_) => "unreadable",
@@ -282,10 +282,7 @@ fn restore(style: &Style, confirm: bool) -> ExitCode {
         .filter(|target| matches!(lspatch::state(&target.path), Ok(lspatch::State::Patched)))
         .collect();
     if agy.is_none() && servers.is_empty() && in_place.is_empty() {
-        style.err(
-            "restore",
-            "no backup found; run `chipai patch backup` first",
-        );
+        style.err("restore", "no backup found; run `chai patch backup` first");
         return ExitCode::from(1);
     }
     if !confirm {

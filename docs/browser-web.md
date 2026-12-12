@@ -2,44 +2,44 @@
 
 English · [Russian](ru/browser-web.md)
 
-One command, `chipai web`, makes the AI websites open in a normal browser without a system
+One command, `chai web`, makes the AI websites open in a normal browser without a system
 VPN. It validates relay support for each surface, asks for administrator rights itself,
 writes scoped resolver rules, runs a DNS relay in the foreground and restores everything
 when it stops.
 
 ```
-chipai web
+chai web
 ```
 
-`chipai web --dry-run` performs the whole check and a live DNS self-test without touching
-the system. `chipai check --matrix` probes every domain on every relay over HTTP/1.1,
-TLS 1.2 and TLS 1.3 and writes `matrix.tsv` to the state directory. `chipai revert` also
+`chai web --dry-run` performs the whole check and a live DNS self-test without touching
+the system. `chai check --matrix` probes every domain on every relay over HTTP/1.1,
+TLS 1.2 and TLS 1.3 and writes `matrix.tsv` to the state directory. `chai revert` also
 removes web rules.
 
-`chipai web --persist` writes the same rules and exits instead of waiting for Ctrl-C. The
+`chai web --persist` writes the same rules and exits instead of waiting for Ctrl-C. The
 background service keeps answering on `127.0.0.1:53`, so the browser keeps working; this
 is why it refuses when the service is not running — the rules would point at a port with
-nothing behind it. `chipai revert` or `chipai uninstall` removes them.
+nothing behind it. `chai revert` or `chai uninstall` removes them.
 
 ## Linux
 
 Linux has no per-domain resolver setting for the whole host. When `systemd-resolved` is
-running, chipai creates one dummy link (`chipai0`), points it at `127.0.0.1` and gives it the
+running, chai creates one dummy link (`chai0`), points it at `127.0.0.1` and gives it the
 routed names as `~domain` routing domains. Queries for everything else keep using the normal
 link, so the rest of the system is untouched.
 
 ```sh
 systemctl is-active systemd-resolved   # must say active
-sudo chipai web                          # or: chipai install
+sudo chai web                          # or: chai install
 ```
 
-Without systemd-resolved chipai stops with a clear message instead of touching
+Without systemd-resolved chai stops with a clear message instead of touching
 `/etc/resolv.conf`. Disable secure DNS in the browser here as well: a browser that uses its
 own DoH server ignores the system resolver everywhere.
 
 ## Why the CLI proxy is not enough
 
-`chipai` sets `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` only for the `agy` child process.
+`chai` sets `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` only for the `agy` child process.
 A browser is not that child and ignores those variables. TLS must stay end to end, so a
 transparent CONNECT proxy is only usable if the browser is told to use it, and pointing
 the whole system at a proxy changes all traffic. DNS is the one layer a browser cannot
@@ -88,7 +88,7 @@ ignore when it does not use its own secure DNS.
 2. **Status panel.** Before doing anything it prints what works:
 
    ```
-   +- chipai web --------------------------------------------------+
+   +- chai web --------------------------------------------------+
    | [ ok ] Gemini      31 of 31 domains - 91.218.247.249 +1       |
    | [ ok ] Antigravity  2 of 2 domains - 91.218.247.249 +1        |
    | [ ok ] Accounts     1 of 1 domains - 91.218.247.249           |
@@ -113,33 +113,33 @@ ignore when it does not use its own secure DNS.
    again, and every miss is a blocking round trip inside the relay loop; a response with no
    records (NODATA, NXDOMAIN, SERVFAIL) is never cached.
 
-   `chipai web --group <name>` narrows the plan to one surface (`gemini`, `antigravity`,
+   `chai web --group <name>` narrows the plan to one surface (`gemini`, `antigravity`,
    `accounts`, `chatgpt`, `claude`, `copilot`, `grok`) when one page is broken and the
    others are fine. The plan is still measured for every group; only what gets written is
-   narrowed, and `chipai web` without the flag keeps writing all of them.
+   narrowed, and `chai web` without the flag keeps writing all of them.
 
 4. **System rules.**
-   - macOS: one `/etc/resolver/<domain>` file per name, with a `# chipai` marker,
+   - macOS: one `/etc/resolver/<domain>` file per name, with a `# chai` marker,
      `nameserver 127.0.0.1`, `port 53`, `search_order 1`, `timeout 5`. Every file is
-     journaled in `/var/tmp/chipai-web`: a created file is removed on revert, a pre-existing
+     journaled in `/var/tmp/chai-web`: a created file is removed on revert, a pre-existing
      file is backed up and restored. The cache is flushed with `dscacheutil` and
      `mDNSResponder`.
    - Windows: one NRPT rule per domain (`Add-DnsClientNrptRule -Namespace ".<domain>"
-     -NameServers 127.0.0.1 -Comment chipai`). Revert removes every rule with that comment,
+     -NameServers 127.0.0.1 -Comment chai`). Revert removes every rule with that comment,
      so no journal file is needed. The cache is flushed with `ipconfig /flushdns`.
 
 5. **Lifecycle.** SIGINT and SIGTERM are handled, so Ctrl-C restores the resolver files,
    stops the relay and flushes the cache. A hard kill leaves the journal behind; the next
-   `chipai web` or `chipai revert` restores it.
+   `chai web` or `chai revert` restores it.
 
-6. **Safety with foreign rules.** If a resolver file exists without the `# chipai` marker,
+6. **Safety with foreign rules.** If a resolver file exists without the `# chai` marker,
    apply refuses and explains. `--force` backs the file up and replaces it, and revert
    restores it. This matters on machines where another tool already wrote
    `/etc/resolver/gemini.google.com`.
 
 ## Manual test on this machine
 
-`chipai web --dry-run` with `relay = 45.91.138.24, 91.218.247.249`:
+`chai web --dry-run` with `relay = 45.91.138.24, 91.218.247.249`:
 
 - TLS and HTTP for `gemini.google.com`, `flow.google.com`, `chatgpt.com`, `claude.ai`,
   `grok.com`, `api.githubcopilot.com`;
@@ -150,19 +150,19 @@ ignore when it does not use its own secure DNS.
   and Grok come from the configured relays: a provider asked for GitHub or xAI answers with
   the real, region-blocked address.
 
-Applying needs administrator rights; `chipai web --persist` keeps the rules under the
-installed service, and `chipai revert` takes them away.
+Applying needs administrator rights; `chai web --persist` keeps the rules under the
+installed service, and `chai revert` takes them away.
 
 ## CDNs that need a client subnet
 
 Roblox serves thumbnails from `tr.rbxcdn.com`, a name that resolves only when the DNS
 query carries an EDNS Client Subnet: without one the authoritative server returns a CNAME
-to a name that itself has no address. chipai resolves `rbxcdn.com` through a public resolver
+to a name that itself has no address. chai resolves `rbxcdn.com` through a public resolver
 and the zone authority with a European subnet, follows the CNAME chain and answers with the
 final addresses. Nothing goes through the relay; only DNS is repaired, and if the chain
 fails the query falls back to the normal resolver.
 
-This is why `chipai web --dry-run` also prints a `tr.rbxcdn.com` line.
+This is why `chai web --dry-run` also prints a `tr.rbxcdn.com` line.
 
 ## Browser caveats
 
@@ -175,10 +175,10 @@ This is why `chipai web --dry-run` also prints a `tr.rbxcdn.com` line.
 - Flow follows the Google account country as well as the IP. Routing fixes the IP check;
   the account setting is changed in the Google account itself.
 - Copilot inside WSL needs the VS Code server started without the stale `HTTPS_PROXY`
-  left by an older install; `chipai doctor` reports it, and a reload of the window after
-  `wsl --shutdown` picks up the block chipai writes.
+  left by an older install; `chai doctor` reports it, and a reload of the window after
+  `wsl --shutdown` picks up the block chai writes.
 - Port 53 may be taken by a DNS filter or another VPN client; the command reports it.
-  `chipai web` binds the relay before writing resolver files, so a busy port changes
+  `chai web` binds the relay before writing resolver files, so a busy port changes
   nothing. An existing local DNS relay from another tool (for example `ag_dns`) must be
   stopped first.
 - IPv6: only A records are answered and `AAAA` is suppressed, so there is nothing to
@@ -186,10 +186,10 @@ This is why `chipai web --dry-run` also prints a `tr.rbxcdn.com` line.
 
 ## Platform status
 
-- **macOS**: scoped resolver files and a DNS relay; works in `chipai web` and in the service.
-- **Windows**: NRPT rules and a DNS relay; run `chipai web` from an elevated terminal, or let
+- **macOS**: scoped resolver files and a DNS relay; works in `chai web` and in the service.
+- **Windows**: NRPT rules and a DNS relay; run `chai web` from an elevated terminal, or let
   the service (running as SYSTEM) apply and remove them. Windows 11 DNS over HTTPS must be
   off.
-- **Linux**: `systemd-resolved` gets one dummy link (`chipai0`) pointed at `127.0.0.1`, with
-  the routed names as `~domain` routing domains. Without `systemd-resolved` chipai refuses
+- **Linux**: `systemd-resolved` gets one dummy link (`chai0`) pointed at `127.0.0.1`, with
+  the routed names as `~domain` routing domains. Without `systemd-resolved` chai refuses
   instead of rewriting `/etc/resolv.conf`; `--dry-run` still validates relays.

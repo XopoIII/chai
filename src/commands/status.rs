@@ -1,6 +1,6 @@
-//! Status screen shared by `chipai status`, `chipai service status` and the menu.
+//! Status screen shared by `chai status`, `chai service status` and the menu.
 //!
-//! The default view is short: what works now, the tools chipai looked for and the
+//! The default view is short: what works now, the tools chai looked for and the
 //! files it keeps. Full paths and secondary details appear with `--verbose`.
 
 use std::fmt::Write as _;
@@ -103,7 +103,7 @@ pub(crate) fn show(style: &Style, verbose: bool, json: bool) -> service::Status 
 
 /// Prints the same rows as JSON: one object, no colour, no hints.
 fn print_json(sections: &[Section], state: service::Status) {
-    let mut out = String::from("{\"schema\":1,\"chipai\":\"");
+    let mut out = String::from("{\"schema\":1,\"chai\":\"");
     out.push_str(env!("CARGO_PKG_VERSION"));
     out.push_str("\",\"service\":{\"installed\":");
     out.push_str(if state.installed { "true" } else { "false" });
@@ -169,7 +169,7 @@ fn now_rows(config: &Config, state: service::Status, newest: Option<&str>) -> Ve
         None => (
             'i',
             "model",
-            "no successful request yet; run `chipai check`".to_owned(),
+            "no successful request yet; run `chai check`".to_owned(),
         ),
     });
     if state.installed
@@ -191,16 +191,12 @@ fn now_rows(config: &Config, state: service::Status, newest: Option<&str>) -> Ve
             if config.auto_update {
                 "daily".to_owned()
             } else {
-                "manual · chipai update".to_owned()
+                "manual · chai update".to_owned()
             },
         ));
     }
     if let Some(version) = newest {
-        rows.push((
-            '!',
-            "update",
-            format!("v{version} available · chipai update"),
-        ));
+        rows.push(('!', "update", format!("v{version} available · chai update")));
     }
     rows
 }
@@ -263,7 +259,7 @@ fn file_rows(
         (
             '!',
             "journal",
-            "unfinished changes · chipai revert".to_owned(),
+            "unfinished changes · chai revert".to_owned(),
         )
     } else {
         ('i', "journal", "clean".to_owned())
@@ -296,13 +292,13 @@ fn print_rows(style: &Style, sections: &[Section]) {
 /// The one thing worth doing next, when something is off.
 fn next_action(state: service::Status) -> Option<&'static str> {
     if !state.installed {
-        return Some("chipai install");
+        return Some("chai install");
     }
     if !state.active {
-        return Some("chipai service restart");
+        return Some("chai service restart");
     }
     if journal::is_dirty() {
-        return Some("chipai revert");
+        return Some("chai revert");
     }
     None
 }
@@ -321,7 +317,7 @@ fn relay_row(config: &Config) -> (char, &'static str, String) {
             "relay",
             format!(
                 "{live} of {} relays usable · {} set aside after a region rejection; \
-                 `chipai relay clear` retries them",
+                 `chai relay clear` retries them",
                 relays.len(),
                 relays.len() - live
             ),

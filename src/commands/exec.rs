@@ -1,4 +1,4 @@
-//! `chipai exec`: run any command through the session proxy.
+//! `chai exec`: run any command through the session proxy.
 
 use std::process::{Command as Process, ExitCode, Stdio};
 
@@ -14,7 +14,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     Config::write_default_if_missing();
     let Some(program) = args.passthrough.first().cloned() else {
         style.err("exec", "no command given");
-        style.hint("for example: chipai exec claude");
+        style.hint("for example: chai exec claude");
         return ExitCode::from(2);
     };
     if provider::which(&program).is_none() && !std::path::Path::new(&program).is_file() {

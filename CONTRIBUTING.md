@@ -36,4 +36,4 @@ top-level README named `README.<lang>.md` (for example `README.ru.md`); keep it 
 
 - Keep the proxy transparent: no TLS interception, no certificate replacement.
 - Do not write to system files. State belongs to the process tree or the journal.
-- New behaviour needs a test; new CLI behaviour needs a line in `chipai --help`.
+- New behaviour needs a test; new CLI behaviour needs a line in `chai --help`.

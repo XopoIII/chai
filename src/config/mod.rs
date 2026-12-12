@@ -70,7 +70,7 @@ pub(crate) fn set_system_mode(enabled: bool) {
 /// Returns true when running from the installed service, which reads system paths.
 pub(crate) fn system_mode() -> bool {
     SYSTEM_MODE.load(Ordering::Relaxed)
-        || std::env::var_os("CHIPAI_SYSTEM").is_some_and(|value| value == "1")
+        || std::env::var_os("CHAI_SYSTEM").is_some_and(|value| value == "1")
 }
 
 /// The current user's home directory.
@@ -86,13 +86,13 @@ pub(crate) fn config_dir() -> PathBuf {
         return system_config_dir();
     }
     if let Some(base) = std::env::var_os("XDG_CONFIG_HOME") {
-        return PathBuf::from(base).join("chipai");
+        return PathBuf::from(base).join("chai");
     }
     #[cfg(windows)]
     if let Some(appdata) = std::env::var_os("APPDATA") {
-        return PathBuf::from(appdata).join("chipai");
+        return PathBuf::from(appdata).join("chai");
     }
-    home().join(".config").join("chipai")
+    home().join(".config").join("chai")
 }
 
 /// Directory for journals and other local state.
@@ -101,49 +101,49 @@ pub(crate) fn data_dir() -> PathBuf {
         return system_data_dir();
     }
     if let Some(base) = std::env::var_os("XDG_DATA_HOME") {
-        return PathBuf::from(base).join("chipai");
+        return PathBuf::from(base).join("chai");
     }
     #[cfg(windows)]
     if let Some(local) = std::env::var_os("LOCALAPPDATA") {
-        return PathBuf::from(local).join("chipai");
+        return PathBuf::from(local).join("chai");
     }
-    home().join(".local").join("share").join("chipai")
+    home().join(".local").join("share").join("chai")
 }
 
 /// Configuration directory used by the installed service.
 #[cfg(target_os = "macos")]
 pub(crate) fn system_config_dir() -> PathBuf {
-    PathBuf::from("/usr/local/etc/chipai")
+    PathBuf::from("/usr/local/etc/chai")
 }
 
 /// Configuration directory used by the installed service.
 #[cfg(target_os = "linux")]
 pub(crate) fn system_config_dir() -> PathBuf {
-    PathBuf::from("/etc/chipai")
+    PathBuf::from("/etc/chai")
 }
 
 /// Configuration directory used by the installed service.
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub(crate) fn system_config_dir() -> PathBuf {
-    program_data().join("chipai")
+    program_data().join("chai")
 }
 
 /// State directory used by the installed service.
 #[cfg(target_os = "macos")]
 pub(crate) fn system_data_dir() -> PathBuf {
-    PathBuf::from("/usr/local/var/chipai")
+    PathBuf::from("/usr/local/var/chai")
 }
 
 /// State directory used by the installed service.
 #[cfg(target_os = "linux")]
 pub(crate) fn system_data_dir() -> PathBuf {
-    PathBuf::from("/var/lib/chipai")
+    PathBuf::from("/var/lib/chai")
 }
 
 /// State directory used by the installed service.
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub(crate) fn system_data_dir() -> PathBuf {
-    program_data().join("chipai").join("data")
+    program_data().join("chai").join("data")
 }
 
 /// Windows program data root, or a relative fallback elsewhere.
@@ -341,7 +341,7 @@ mod write;
 
 pub(crate) use write::{set_auto_update, set_relays, write_template};
 
-const TEMPLATE: &str = "# chipai configuration\n\
+const TEMPLATE: &str = "# chai configuration\n\
 #\n\
 # relay - optional address(es) of an SNI-compatible relay for Antigravity hosts.\n\
 # A Smart DNS provider relay is used first when one is verified for the name;\n\
@@ -371,14 +371,14 @@ smart_dns = yes\n\
 # smart_dns_providers = 193.233.112.88, 212.109.195.93\n\
 #\n\
 # providers_list - HTTPS URL or local file with extra Smart DNS providers, one\n\
-# public IPv4 address per line and a `# chipai providers v1` header. The built-in\n\
+# public IPv4 address per line and a `# chai providers v1` header. The built-in\n\
 # list stays as the fallback.\n\
-# providers_list = https://example.org/chipai-providers.txt\n\
+# providers_list = https://example.org/chai-providers.txt\n\
 #\n\
 # catalog - HTTPS URL or local file with one versioned catalog for both lists:\n\
-# a `# chipai catalog v1` header, then `relay = <ip>` and `provider = <ip>` lines.\n\
+# a `# chai catalog v1` header, then `relay = <ip>` and `provider = <ip>` lines.\n\
 # When set, it replaces relay_list and providers_list at install time.\n\
-# catalog = https://raw.githubusercontent.com/XopoIII/chipai/main/catalog.txt\n";
+# catalog = https://raw.githubusercontent.com/XopoIII/chai/main/catalog.txt\n";
 
 #[cfg(test)]
 mod tests {
@@ -388,7 +388,7 @@ mod tests {
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |duration| duration.subsec_nanos());
-        std::env::temp_dir().join(format!("chipai-config-{}-{nanos}.conf", std::process::id()))
+        std::env::temp_dir().join(format!("chai-config-{}-{nanos}.conf", std::process::id()))
     }
 
     #[test]
@@ -451,7 +451,7 @@ mod tests {
         assert!(!Config::default().auto_update);
         assert!(Config::parse("auto_update = yes\n").auto_update);
         assert!(!Config::parse("auto_update = no\n").auto_update);
-        let path = std::env::temp_dir().join("chipai-config-test.conf");
+        let path = std::env::temp_dir().join("chai-config-test.conf");
         let _ = std::fs::remove_file(&path);
         set_auto_update(&path, true).unwrap();
         let first = std::fs::read_to_string(&path).unwrap();

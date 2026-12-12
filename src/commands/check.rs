@@ -1,4 +1,4 @@
-//! `chipai check`: live end-to-end verification of the proxied path.
+//! `chai check`: live end-to-end verification of the proxied path.
 
 use std::io::Read;
 use std::path::Path;
@@ -98,7 +98,7 @@ fn core(style: &Style, args: &Args, banner: bool) -> ExitCode {
         if failure.is_none() && attempt.models > 0 {
             crate::modelstamp::record(attempt.models);
             // A success is the only proof that the whole path works; keep the
-            // configuration that produced it for `chipai doctor --fix`.
+            // configuration that produced it for `chai doctor --fix`.
             crate::snapshot::save();
         }
         let detail = failure.map_or_else(
@@ -197,12 +197,12 @@ fn report(
         if failure == Failure::Region {
             style.hint(
                 "the rejected relay is set aside for 30 minutes; \
-                 `chipai relay list` shows it, `chipai relay clear` retries it",
+                 `chai relay list` shows it, `chai relay clear` retries it",
             );
         }
         if failure == Failure::Unpatched {
             style.hint(
-                "run `chipai patch status`; a `chipai update` may add a signature \
+                "run `chai patch status`; a `chai update` may add a signature \
                  for this agy version",
             );
         }

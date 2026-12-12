@@ -1,7 +1,7 @@
 {
-  "name": "chipai-docs",
+  "name": "chai-docs",
   "version": "0.0.1",
-  "description": "Documentation site for chipai",
+  "description": "Documentation site for chai",
   "private": true,
   "type": "module",
   "license": "MIT",

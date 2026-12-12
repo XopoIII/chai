@@ -34,8 +34,8 @@ cargo machete
 
 ## Приёмочный прогон
 
-`scripts/lab-matrix.sh` пишет один отчёт на машину: версия, `chipai status --json`,
-`chipai doctor --json`, живой `chipai check --json`, список релеев и браузерный dry run.
+`scripts/lab-matrix.sh` пишет один отчёт на машину: версия, `chai status --json`,
+`chai doctor --json`, живой `chai check --json`, список релеев и браузерный dry run.
 Запускайте его перед релизом на Windows, macOS и Linux минимум из двух сетей
 провайдеров и сравнивайте отчёты. Прогон хорош, когда в статусе есть строка
 `model` с возрастом, у доктора нет проваленных строк, а живая проверка говорит

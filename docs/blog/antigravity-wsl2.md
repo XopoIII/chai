@@ -36,12 +36,12 @@ router.
 curl -x "$HTTPS_PROXY" -sS -o /dev/null -w '%{http_code}\n' https://github.com/
 ```
 
-`000` with `Could not connect` means nothing listens on that address. `chipai wsl install`
+`000` with `Could not connect` means nothing listens on that address. `chai wsl install`
 rewrites the block for the current networking mode: it probes the proxy and falls back to the
 other host, and leaves the shell direct when neither answers. Open a new shell afterwards,
 because an already-running shell keeps its environment.
 
-If the block is current but the proxy is down, `chipai service start` brings it back. The block
+If the block is current but the proxy is down, `chai service start` brings it back. The block
 deliberately leaves the shell direct while nothing answers, so a new terminal is enough once
 the service is up.
 
@@ -49,21 +49,21 @@ the service is up.
 
 VS Code Server and its Copilot extension are started once and keep the environment they were
 born with. A proxy block rewritten after that does not reach them, and the log shows
-`Connection refused` while `chipai status` looks fine. Check the process environment:
+`Connection refused` while `chai status` looks fine. Check the process environment:
 
 ```sh
 tr '\0' '\n' < /proc/<pid>/environ | grep -i proxy
 ```
 
-Close VS Code, run `wsl --shutdown`, open it again. `chipai doctor` reports a stale proxy block;
-`chipai doctor --fix` rewrites it.
+Close VS Code, run `wsl --shutdown`, open it again. `chai doctor` reports a stale proxy block;
+`chai doctor --fix` rewrites it.
 
-## Which `chipai` runs inside WSL
+## Which `chai` runs inside WSL
 
-Inside the distribution, `chipai` is a wrapper around the Windows binary, written by `chipai
-install` and `chipai wsl install` into `~/.bashrc`, `~/.zshrc`, `~/.profile` and the fish
-config. A native Linux `chipai` in WSL takes precedence over the wrapper, so two different
-binaries can answer the same command name. `chipai doctor` shows which one runs.
+Inside the distribution, `chai` is a wrapper around the Windows binary, written by `chai
+install` and `chai wsl install` into `~/.bashrc`, `~/.zshrc`, `~/.profile` and the fish
+config. A native Linux `chai` in WSL takes precedence over the wrapper, so two different
+binaries can answer the same command name. `chai doctor` shows which one runs.
 
 ## What does not help
 

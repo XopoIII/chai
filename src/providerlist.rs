@@ -13,7 +13,7 @@ use crate::config::Config;
 use crate::ui::Style;
 
 /// Header every list must carry; the number is the format version.
-pub(crate) const HEADER: &str = "# chipai providers v1";
+pub(crate) const HEADER: &str = "# chai providers v1";
 
 /// Providers that ship with the binary, in preference order.
 pub(crate) const BUILTIN: &[(&str, &str)] = &[
@@ -77,14 +77,14 @@ pub(crate) fn parse(text: &str) -> Result<Vec<String>, String> {
         if line.is_empty() {
             continue;
         }
-        if let Some(version) = line.strip_prefix("# chipai providers v") {
+        if let Some(version) = line.strip_prefix("# chai providers v") {
             let number: u32 = version
                 .trim()
                 .parse()
                 .map_err(|_| "the list header has no version number".to_owned())?;
             if number > 1 {
                 return Err(format!(
-                    "the list uses format v{number}; this chipai reads v1 — update chipai"
+                    "the list uses format v{number}; this chai reads v1 — update chai"
                 ));
             }
             seen_header = true;
@@ -159,7 +159,7 @@ mod tests {
 
     #[test]
     fn a_versioned_list_is_read_in_order() {
-        let text = "# chipai providers v1\n# a note\n1.2.3.4\n5.6.7.8\n1.2.3.4\n";
+        let text = "# chai providers v1\n# a note\n1.2.3.4\n5.6.7.8\n1.2.3.4\n";
         assert_eq!(
             parse(text).ok(),
             Some(vec!["1.2.3.4".to_owned(), "5.6.7.8".to_owned()])
@@ -168,7 +168,7 @@ mod tests {
 
     #[test]
     fn a_future_format_is_rejected_instead_of_misread() {
-        let text = "# chipai providers v2\n1.2.3.4\n";
+        let text = "# chai providers v2\n1.2.3.4\n";
         assert!(parse(text).is_err());
     }
 
@@ -179,13 +179,13 @@ mod tests {
 
     #[test]
     fn a_private_address_is_rejected() {
-        let text = "# chipai providers v1\n127.0.0.1\n";
+        let text = "# chai providers v1\n127.0.0.1\n";
         assert!(parse(text).is_err());
     }
 
     #[test]
     fn a_stored_list_round_trips() {
-        let dir = std::env::temp_dir().join(format!("chipai-providers-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("chai-providers-{}", std::process::id()));
         let addresses = vec!["1.2.3.4".to_owned(), "5.6.7.8".to_owned()];
         assert!(store_in(&dir, &addresses).is_ok());
         let text = std::fs::read_to_string(dir.join("providers.txt")).unwrap_or_default();

@@ -1,7 +1,7 @@
 //! Linux split DNS through systemd-resolved.
 //!
 //! `systemd-resolved` has no per-domain setting for the host, but it does route
-//! queries by routing domain per link. chipai creates one dummy link, points it at
+//! queries by routing domain per link. chai creates one dummy link, points it at
 //! the local relay and gives it the routed names as `~domain` entries. Queries
 //! for everything else keep using the normal link.
 
@@ -13,14 +13,14 @@ use std::time::Duration;
 
 use super::Report;
 
-/// The dummy link that carries the chipai routing domains.
-const LINK: &str = "chipai0";
+/// The dummy link that carries the chai routing domains.
+const LINK: &str = "chai0";
 
 /// The marker that keeps a domain out of the search list.
 const ROUTE_ONLY: char = '~';
 
 fn state_dir() -> PathBuf {
-    PathBuf::from("/var/tmp/chipai-web")
+    PathBuf::from("/var/tmp/chai-web")
 }
 
 fn state_path() -> PathBuf {
@@ -32,7 +32,7 @@ pub(crate) fn has_state() -> bool {
     std::fs::read_to_string(state_path()).is_ok_and(|text| !parse_domains(&text).is_empty())
 }
 
-/// Number of domains currently routed through chipai.
+/// Number of domains currently routed through chai.
 pub(crate) fn applied_count() -> usize {
     read_domains().len()
 }
@@ -100,7 +100,7 @@ pub(crate) fn clear_state() {
     let _ = std::fs::remove_file(state_path());
 }
 
-/// Returns true when resolved lists the domain on the chipai link.
+/// Returns true when resolved lists the domain on the chai link.
 pub(crate) fn registered(domain: &str) -> bool {
     for attempt in 0..10 {
         if registered_once(domain) {
@@ -131,7 +131,7 @@ fn require_resolved() -> Result<(), String> {
         return Ok(());
     }
     Err(
-        "browser rules need systemd-resolved; enable it, or use `chipai run` and a system proxy"
+        "browser rules need systemd-resolved; enable it, or use `chai run` and a system proxy"
             .to_owned(),
     )
 }
@@ -240,7 +240,7 @@ mod tests {
 
     #[test]
     fn the_journal_ignores_blanks_and_comments() {
-        let domains = parse_domains("# chipai\n\ngemini.google.com\n chatgpt.com \n");
+        let domains = parse_domains("# chai\n\ngemini.google.com\n chatgpt.com \n");
         assert_eq!(domains, vec!["gemini.google.com", "chatgpt.com"]);
     }
 }

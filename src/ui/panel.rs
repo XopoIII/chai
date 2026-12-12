@@ -166,14 +166,14 @@ impl Style {
     pub(crate) fn banner(&self, subtitle: &str) {
         let version = env!("CARGO_PKG_VERSION");
         if !self.cap.unicode {
-            self.emit_text(&format!("== chipai {version} == {subtitle}"));
+            self.emit_text(&format!("== chai {version} == {subtitle}"));
             return;
         }
         let glyphs = self.glyphs();
         self.emit_text("");
         let mut line = Line::new();
         line.push("  ", Role::Text);
-        line.push_bold("chipai", Role::Accent);
+        line.push_bold("chai", Role::Accent);
         line.push(&format!(" {version}"), Role::Faint);
         if !subtitle.is_empty() {
             line.push("  \u{b7}  ", Role::Faint);
@@ -228,7 +228,7 @@ impl Style {
     pub(crate) fn heading(&self, kind: char, detail: &str) {
         if !self.cap.unicode {
             self.title(
-                &format!("chipai {}", env!("CARGO_PKG_VERSION")),
+                &format!("chai {}", env!("CARGO_PKG_VERSION")),
                 &format!("{} {detail}", self.icon(kind)),
             );
             return;
@@ -237,7 +237,7 @@ impl Style {
         let detail_width = 1 + 1 + term::width(detail);
         let mut line = Line::new();
         line.push("  ", Role::Text);
-        line.push_bold("chipai", Role::Accent);
+        line.push_bold("chai", Role::Accent);
         line.push(&format!(" {}", env!("CARGO_PKG_VERSION")), Role::Faint);
         if line.width() + detail_width + 2 <= room {
             line.pad(room - detail_width);
@@ -366,10 +366,7 @@ mod tests {
     #[test]
     fn every_card_line_has_the_same_width() {
         let style = sample(80, true);
-        let lines = style.card_lines(
-            "done",
-            &[('o', "chipai starts at boot"), ('a', "run `chipai`")],
-        );
+        let lines = style.card_lines("done", &[('o', "chai starts at boot"), ('a', "run `chai`")]);
         let width = lines[0].width();
         for line in &lines {
             assert_eq!(line.width(), width);

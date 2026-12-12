@@ -36,18 +36,18 @@ pub(crate) struct Args {
     pub(crate) command: Command,
     pub(crate) passthrough: Vec<String>,
     pub(crate) relay: Option<String>,
-    /// `chipai probe <url>`: the address to check.
+    /// `chai probe <url>`: the address to check.
     pub(crate) probe_url: Option<String>,
     pub(crate) patch_action: Option<String>,
     pub(crate) service_action: Option<String>,
     pub(crate) relay_action: Option<String>,
-    /// `chipai relay add|remove <ip>`: the address the action applies to.
+    /// `chai relay add|remove <ip>`: the address the action applies to.
     pub(crate) relay_value: Option<String>,
     pub(crate) yes: bool,
     pub(crate) dry_run: bool,
-    /// `chipai web --persist`: leave the browser rules in place after exit.
+    /// `chai web --persist`: leave the browser rules in place after exit.
     pub(crate) persist: bool,
-    /// `chipai web --group <name>`: write the rules for one browser group only.
+    /// `chai web --group <name>`: write the rules for one browser group only.
     pub(crate) group: Option<String>,
     pub(crate) force: bool,
     pub(crate) port: Option<u16>,
@@ -58,24 +58,24 @@ pub(crate) struct Args {
     pub(crate) google: bool,
     pub(crate) verbose: bool,
     pub(crate) check: bool,
-    /// `chipai doctor --fix`: repair the service and the WSL block.
+    /// `chai doctor --fix`: repair the service and the WSL block.
     pub(crate) fix: bool,
-    /// `chipai doctor --from <file>`: replay a report written on another machine.
+    /// `chai doctor --from <file>`: replay a report written on another machine.
     pub(crate) from: Option<String>,
-    /// `chipai update --rollback`: put the binary from before the last update back.
+    /// `chai update --rollback`: put the binary from before the last update back.
     pub(crate) rollback: bool,
-    /// `chipai support --report`: write the machine-readable report instead.
+    /// `chai support --report`: write the machine-readable report instead.
     pub(crate) report: bool,
     pub(crate) system: bool,
     pub(crate) no_patch: bool,
-    /// `chipai install --no-verify`: skip the live request after installing.
+    /// `chai install --no-verify`: skip the live request after installing.
     pub(crate) no_verify: bool,
     pub(crate) auto_update: Option<bool>,
     pub(crate) hosts_clean: bool,
     pub(crate) dns_clean: bool,
-    /// `chipai relay scan --write <path>`: save the verified list.
+    /// `chai relay scan --write <path>`: save the verified list.
     pub(crate) write: Option<String>,
-    /// True in the elevated copy of `chipai install`; hidden from the help.
+    /// True in the elevated copy of `chai install`; hidden from the help.
     pub(crate) elevated: bool,
 }
 
@@ -236,47 +236,47 @@ fn take_action(raw: &[String], index: &mut usize) -> Option<String> {
 /// Prints the help screen.
 pub(crate) fn print_help() {
     println!(
-        r"chipai {}
+        r"chai {}
 
 A proxy and scoped DNS for AI CLIs and AI websites in a region-locked network.
 
 Usage:
-  chipai                     open the menu: status, run agy, updates, uninstall
-  chipai run -- <agy args>   run agy directly through a session proxy
-  chipai exec <cmd> [args]   run any command through the proxy (claude, codex, ...)
-  chipai install [--no-verify]  install the background service (asks for sudo or UAC)
-  chipai uninstall           remove the service, resolver rules and shell block
-  chipai service [action]    status (default), start, stop, restart
-  chipai status              show what works right now
-  chipai support [--report]  save chipai-support.txt, or a machine-readable report
-  chipai wsl [install|remove] Windows: write the proxy block into WSL2 distros
-  chipai update [--check]    check GitHub and install the latest release
-  chipai update --rollback   put the binary from before the last update back
-  chipai doctor [--json]     check the environment without changing anything
-  chipai doctor --fix        repair the service and the WSL proxy block
-  chipai doctor --from <f>   replay a `doctor --json` report without touching the network
-  chipai check [--json]      run agy models through the proxy and verify it works
-  chipai check --matrix      probe every browser domain on every relay and protocol
-  chipai check --google      check whether Google sends a relay to the captcha page
-  chipai probe <url> [--json]   check one URL through the same path and print its status
-  chipai web [--dry-run] [--persist] [--group <name>]   browser rules; --persist keeps them,
+  chai                     open the menu: status, run agy, updates, uninstall
+  chai run -- <agy args>   run agy directly through a session proxy
+  chai exec <cmd> [args]   run any command through the proxy (claude, codex, ...)
+  chai install [--no-verify]  install the background service (asks for sudo or UAC)
+  chai uninstall           remove the service, resolver rules and shell block
+  chai service [action]    status (default), start, stop, restart
+  chai status              show what works right now
+  chai support [--report]  save chai-support.txt, or a machine-readable report
+  chai wsl [install|remove] Windows: write the proxy block into WSL2 distros
+  chai update [--check]    check GitHub and install the latest release
+  chai update --rollback   put the binary from before the last update back
+  chai doctor [--json]     check the environment without changing anything
+  chai doctor --fix        repair the service and the WSL proxy block
+  chai doctor --from <f>   replay a `doctor --json` report without touching the network
+  chai check [--json]      run agy models through the proxy and verify it works
+  chai check --matrix      probe every browser domain on every relay and protocol
+  chai check --google      check whether Google sends a relay to the captcha page
+  chai probe <url> [--json]   check one URL through the same path and print its status
+  chai web [--dry-run] [--persist] [--group <name>]   browser rules; --persist keeps them,
                            --group writes one surface (gemini, chatgpt, claude, ...)
-  chipai revert              restore files recorded in the journal
-  chipai patch [action]      inspect, back up or restore the agy binary
-  chipai relay [action]      list, update, scan, check, add, remove or clear
+  chai revert              restore files recorded in the journal
+  chai patch [action]      inspect, back up or restore the agy binary
+  chai relay [action]      list, update, scan, check, add, remove or clear
                            scan asks Smart DNS providers and verifies the result;
                            check <ip>... tests addresses found anywhere
-  chipai relay scan --write relays.txt   save a verified list for `relay_list`
-  chipai proxy               run only the proxy (for debugging)
-  chipai version             print the version
-  chipai help                print this help
+  chai relay scan --write relays.txt   save a verified list for `relay_list`
+  chai proxy               run only the proxy (for debugging)
+  chai version             print the version
+  chai help                print this help
 
 The background service starts at boot, keeps the loopback proxy on the
 configured port and, on macOS, the scoped DNS relay for browser access.
 
 Flags:
   --relay <ip>    use a specific relay address
-  --write <path>  save the verified list from `chipai relay scan`
+  --write <path>  save the verified list from `chai relay scan`
   --port <n>      DNS port for the service or web mode (default 53)
   --force         accept foreign resolver files and clean foreign hosts/DNS entries
   --yes           do not ask for confirmation
@@ -288,8 +288,8 @@ Flags:
   --verbose       print route details
   --check         only check for updates
 
-Config: ~/.config/chipai/config.conf
-Service config: /usr/local/etc/chipai/config.conf (macOS), /etc/chipai/config.conf (Linux)",
+Config: ~/.config/chai/config.conf
+Service config: /usr/local/etc/chai/config.conf (macOS), /etc/chai/config.conf (Linux)",
         env!("CARGO_PKG_VERSION")
     );
 }

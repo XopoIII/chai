@@ -61,7 +61,7 @@ pub(crate) fn sync_to(style: &Style, config: &Config, dir: &Path) -> Option<(cha
     }
 }
 
-/// Handles `chipai relay list|update|scan|check`.
+/// Handles `chai relay list|update|scan|check`.
 pub(crate) fn run(style: &Style, action: Option<&str>, args: &Args) -> ExitCode {
     let config = Config::load();
     match action.unwrap_or("list") {
@@ -84,7 +84,7 @@ pub(crate) fn run(style: &Style, action: Option<&str>, args: &Args) -> ExitCode 
 fn edit(style: &Style, config: &Config, args: &Args, add: bool) -> ExitCode {
     let Some(value) = args.relay_value.as_deref() else {
         style.err("relay", "a public IPv4 address is required");
-        style.hint("chipai relay add 45.91.138.24");
+        style.hint("chai relay add 45.91.138.24");
         return ExitCode::from(2);
     };
     let Some(address) = parse_relay(value) else {
@@ -125,7 +125,7 @@ fn edit(style: &Style, config: &Config, args: &Args, add: bool) -> ExitCode {
             match crate::config::set_relays(&user, &relays) {
                 Ok(()) => {
                     style.ok("relay", &format!("{address} · {}", user.display()));
-                    style.hint("run `chipai install` to copy the config into the service");
+                    style.hint("run `chai install` to copy the config into the service");
                 }
                 Err(error) => {
                     style.err("relay", &error.to_string());
@@ -135,7 +135,7 @@ fn edit(style: &Style, config: &Config, args: &Args, add: bool) -> ExitCode {
         }
     }
     if crate::service::is_installed() {
-        style.hint("apply it now: `chipai service restart`");
+        style.hint("apply it now: `chai service restart`");
     }
     ExitCode::SUCCESS
 }
@@ -303,7 +303,7 @@ fn store_in(dir: &Path, addresses: &[String]) -> Result<(), String> {
         std::fs::create_dir_all(parent)
             .map_err(|error| format!("cannot create {}: {error}", parent.display()))?;
     }
-    let mut text = String::from("# chipai relay list\n");
+    let mut text = String::from("# chai relay list\n");
     for address in addresses.iter().take(MAX_RELAYS) {
         text.push_str(address);
         text.push('\n');

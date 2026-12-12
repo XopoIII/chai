@@ -96,7 +96,7 @@ pub(crate) fn detect_agy() -> Result<Agy, String> {
     })
 }
 
-/// Every `agy` binary chipai can find, the one in effect first.
+/// Every `agy` binary chai can find, the one in effect first.
 ///
 /// Two installations are common after a manual update, a second package
 /// manager or a leftover `~/.local/bin` copy: the first one in `PATH` wins and

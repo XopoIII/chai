@@ -1,4 +1,4 @@
-//! `chipai update`: check GitHub releases and replace the binary.
+//! `chai update`: check GitHub releases and replace the binary.
 
 mod archive;
 
@@ -12,8 +12,8 @@ use crate::service;
 use crate::sha256;
 use crate::ui::Style;
 
-const API: &str = "https://api.github.com/repos/XopoIII/chipai/releases/latest";
-const DOWNLOADS: &str = "https://github.com/XopoIII/chipai/releases/latest/download";
+const API: &str = "https://api.github.com/repos/XopoIII/chai/releases/latest";
+const DOWNLOADS: &str = "https://github.com/XopoIII/chai/releases/latest/download";
 
 /// How long a checked tag stays usable without touching the network.
 const CACHE_TTL_SECS: u64 = 6 * 60 * 60;
@@ -116,7 +116,7 @@ pub(crate) fn refresh_if_due() -> Option<String> {
 /// right user and does it once, after the new binary is on disk.
 #[cfg(windows)]
 fn refresh_wsl(style: &Style) {
-    if std::env::var_os("CHIPAI_ELEVATED").is_some() || !crate::wsl::available() {
+    if std::env::var_os("CHAI_ELEVATED").is_some() || !crate::wsl::available() {
         return;
     }
     let binary = destination();
@@ -145,7 +145,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
         return rollback(style);
     }
     if !args.check && managed_by_brew() {
-        style.info("update", "installed by Homebrew; run `brew upgrade chipai`");
+        style.info("update", "installed by Homebrew; run `brew upgrade chai`");
         return ExitCode::SUCCESS;
     }
     let current = env!("CARGO_PKG_VERSION");
@@ -167,7 +167,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
         {
             style.warn(
                 "service",
-                &format!("the installed service runs v{installed}; run `chipai install`"),
+                &format!("the installed service runs v{installed}; run `chai install`"),
             );
         }
         return ExitCode::SUCCESS;
@@ -175,7 +175,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     style.info("version", &format!("v{current} → v{latest}"));
 
     if args.check {
-        style.hint("run `chipai update` to install it");
+        style.hint("run `chai update` to install it");
         return ExitCode::SUCCESS;
     }
     if args.yes {
@@ -208,8 +208,8 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
             refresh_wsl(style);
             style.blank();
             style.done(
-                &format!("chipai v{latest} is installed"),
-                Some("run `chipai` to open the menu"),
+                &format!("chai v{latest} is installed"),
+                Some("run `chai` to open the menu"),
             );
             ExitCode::SUCCESS
         }
@@ -241,10 +241,9 @@ fn keep_previous(target: &Path) -> Result<(), String> {
     if !target.exists() {
         return Ok(());
     }
-    let name = target.file_name().map_or_else(
-        || "chipai".into(),
-        |name| name.to_string_lossy().into_owned(),
-    );
+    let name = target
+        .file_name()
+        .map_or_else(|| "chai".into(), |name| name.to_string_lossy().into_owned());
     let previous = target.with_file_name(format!("{name}.previous"));
     std::fs::copy(target, &previous)
         .map(|_| ())
@@ -255,7 +254,7 @@ fn keep_previous(target: &Path) -> Result<(), String> {
 fn rollback(style: &Style) -> ExitCode {
     let Some(previous) = previous_binary() else {
         style.err("rollback", "no binary from a previous update was kept");
-        style.hint("the next `chipai update` keeps one before replacing the binary");
+        style.hint("the next `chai update` keeps one before replacing the binary");
         return ExitCode::from(1);
     };
     let target = destination();
@@ -282,7 +281,7 @@ fn rollback(style: &Style) -> ExitCode {
 
 fn apply(style: &Style, version: &str, target: &Path) -> Result<(), String> {
     let asset = asset_name()?;
-    let directory = std::env::temp_dir().join(format!("chipai-update-{}", std::process::id()));
+    let directory = std::env::temp_dir().join(format!("chai-update-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&directory);
     std::fs::create_dir_all(&directory)
         .map_err(|error| format!("cannot create {}: {error}", directory.display()))?;
@@ -299,7 +298,7 @@ fn apply(style: &Style, version: &str, target: &Path) -> Result<(), String> {
     style.ok("extract", asset);
 
     let binary = find_binary(&directory, asset)
-        .ok_or_else(|| "the archive does not contain the chipai binary".to_owned())?;
+        .ok_or_else(|| "the archive does not contain the chai binary".to_owned())?;
     keep_previous(target)?;
     crate::replace::replace(&binary, target)?;
     style.ok("binary", &target.display().to_string());
@@ -349,11 +348,7 @@ fn verify(directory: &Path, asset: &str, archive: &Path) -> Result<(), String> {
 }
 
 fn find_binary(directory: &Path, asset: &str) -> Option<PathBuf> {
-    let name = if cfg!(windows) {
-        "chipai.exe"
-    } else {
-        "chipai"
-    };
+    let name = if cfg!(windows) { "chai.exe" } else { "chai" };
     let nested = directory.join(asset.trim_end_matches(".tar.gz").trim_end_matches(".zip"));
     [nested.join(name), directory.join(name)]
         .into_iter()
@@ -437,23 +432,23 @@ fn latest_tag() -> Result<String, String> {
 fn asset_name() -> Result<&'static str, String> {
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     {
-        Ok("chipai-darwin-arm64.tar.gz")
+        Ok("chai-darwin-arm64.tar.gz")
     }
     #[cfg(all(target_os = "macos", not(target_arch = "aarch64")))]
     {
-        Ok("chipai-darwin-x86_64.tar.gz")
+        Ok("chai-darwin-x86_64.tar.gz")
     }
     #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
     {
-        Ok("chipai-linux-arm64.tar.gz")
+        Ok("chai-linux-arm64.tar.gz")
     }
     #[cfg(all(target_os = "linux", not(target_arch = "aarch64")))]
     {
-        Ok("chipai-linux-x86_64.tar.gz")
+        Ok("chai-linux-x86_64.tar.gz")
     }
     #[cfg(all(windows, target_arch = "x86_64"))]
     {
-        Ok("chipai-windows-x86_64.zip")
+        Ok("chai-windows-x86_64.zip")
     }
     #[cfg(not(any(
         target_os = "macos",
@@ -462,7 +457,7 @@ fn asset_name() -> Result<&'static str, String> {
     )))]
     {
         Err(
-            "no release asset for this platform; see https://github.com/XopoIII/chipai/releases"
+            "no release asset for this platform; see https://github.com/XopoIII/chai/releases"
                 .to_owned(),
         )
     }
@@ -478,12 +473,12 @@ mod tests {
 
     #[test]
     fn the_binary_about_to_be_replaced_is_kept_next_to_it() {
-        let dir = std::env::temp_dir().join(format!("chipai-previous-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("chai-previous-{}", std::process::id()));
         assert!(std::fs::create_dir_all(&dir).is_ok());
-        let target = dir.join("chipai-test");
+        let target = dir.join("chai-test");
         assert!(std::fs::write(&target, b"old").is_ok());
         assert!(keep_previous(&target).is_ok());
-        let previous = dir.join("chipai-test.previous");
+        let previous = dir.join("chai-test.previous");
         assert_eq!(std::fs::read(&previous).ok(), Some(b"old".to_vec()));
         let _ = std::fs::remove_file(&target);
         let _ = std::fs::remove_file(&previous);

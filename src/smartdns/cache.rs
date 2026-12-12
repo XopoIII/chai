@@ -59,7 +59,7 @@ pub(super) fn save(cache: &BTreeMap<String, Entry>) {
     if std::fs::create_dir_all(parent).is_err() {
         return;
     }
-    let mut text = String::from("# chipai smart dns cache\n");
+    let mut text = String::from("# chai smart dns cache\n");
     for (group, entry) in cache {
         let list = entry
             .addresses

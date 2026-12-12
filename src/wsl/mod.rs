@@ -34,7 +34,7 @@ fn install_config() -> Config {
         .map_or_else(Config::load, |text| Config::parse(&text))
 }
 
-/// The install script with the `chipai` wrapper filled in for this host.
+/// The install script with the `chai` wrapper filled in for this host.
 fn install_script(config: &Config) -> String {
     let exe = host_binary()
         .as_deref()
@@ -45,8 +45,8 @@ fn install_script(config: &Config) -> String {
         .as_deref()
         .unwrap_or("https://daily-cloudcode-pa.googleapis.com");
     INSTALL_SCRIPT
-        .replace("{{CHIPAI_COMMAND}}", &posix)
-        .replace("{{CHIPAI_FISH_COMMAND}}", &fish)
+        .replace("{{CHAI_COMMAND}}", &posix)
+        .replace("{{CHAI_FISH_COMMAND}}", &fish)
         .replace("{{PORT}}", &config.proxy_port.to_string())
         .replace("{{CLOUD_POSIX}}", &posix_quote(endpoint))
         .replace("{{CLOUD_FISH}}", &fish_quote(endpoint))
@@ -61,35 +61,35 @@ fn host_binary() -> Option<PathBuf> {
     std::env::current_exe().ok()
 }
 
-/// `chipai` inside WSL: a native install wins, then `chipai.exe` from the Windows
+/// `chai` inside WSL: a native install wins, then `chai.exe` from the Windows
 /// PATH, then the absolute path, which works even when WSL drops that PATH.
 fn shims(exe: Option<&str>) -> (String, String) {
     let mut posix = String::from(
-        "if ! command -v chipai >/dev/null 2>&1 && command -v chipai.exe >/dev/null 2>&1; then\n  \
-         chipai() { chipai.exe \"$@\"; }\nfi\n",
+        "if ! command -v chai >/dev/null 2>&1 && command -v chai.exe >/dev/null 2>&1; then\n  \
+         chai() { chai.exe \"$@\"; }\nfi\n",
     );
     let mut fish = String::from(
-        "if not command -q chipai; and command -q chipai.exe\n    function chipai\n        \
-         chipai.exe $argv\n    end\nend\n",
+        "if not command -q chai; and command -q chai.exe\n    function chai\n        \
+         chai.exe $argv\n    end\nend\n",
     );
     if let Some(exe) = exe {
         let posix_path = posix_quote(exe);
         let fish_path = fish_quote(exe);
         let _ = write!(
             posix,
-            "if ! command -v chipai >/dev/null 2>&1 && [ -x '{posix_path}' ]; then\n  \
-             chipai() {{ '{posix_path}' \"$@\"; }}\nfi\n"
+            "if ! command -v chai >/dev/null 2>&1 && [ -x '{posix_path}' ]; then\n  \
+             chai() {{ '{posix_path}' \"$@\"; }}\nfi\n"
         );
         let _ = write!(
             fish,
-            "if not command -q chipai; and test -x '{fish_path}'\n    function chipai\n        \
+            "if not command -q chai; and test -x '{fish_path}'\n    function chai\n        \
              '{fish_path}' $argv\n    end\nend\n"
         );
     }
     (posix, fish)
 }
 
-/// `C:\Users\me\chipai.exe` becomes `/mnt/c/Users/me/chipai.exe`; drives only.
+/// `C:\Users\me\chai.exe` becomes `/mnt/c/Users/me/chai.exe`; drives only.
 fn to_wsl_path(path: &str) -> Option<String> {
     let path = path.replace('\\', "/");
     let path = path.strip_prefix("//?/").unwrap_or(&path);
@@ -121,7 +121,7 @@ pub(crate) fn remove(style: &Style) -> Result<(), String> {
 /// proxy port. Only touches the rule when the current process may do so.
 #[cfg(windows)]
 fn firewall(style: &Style, add: bool) {
-    const RULE: &str = "name=chipai proxy (WSL)";
+    const RULE: &str = "name=chai proxy (WSL)";
     let present = rule_exists(RULE);
     let elevated = crate::service::is_root();
     if !add {
@@ -220,7 +220,7 @@ fn report(style: &Style, distro: &str, done: &str, stdout: &[u8]) {
     let text = String::from_utf8_lossy(stdout);
     let probe = text
         .lines()
-        .find_map(|line| line.trim().strip_prefix("chipai-wsl "));
+        .find_map(|line| line.trim().strip_prefix("chai-wsl "));
     let generic = || style.ok("wsl", &format!("{distro}: {done}"));
     match probe {
         Some(rest) => match rest.strip_prefix("ok ") {
@@ -246,7 +246,7 @@ fn run(_style: &Style, _script: &str, _done: &str) -> Result<(), String> {
 
 /// Distributions whose proxy block predates the mirrored-network detection.
 ///
-/// Read-only: `chipai doctor` uses it to point at a one-time `chipai wsl install`.
+/// Read-only: `chai doctor` uses it to point at a one-time `chai wsl install`.
 #[cfg(windows)]
 pub(crate) fn stale_blocks() -> Vec<String> {
     let Ok(distros) = distros() else {
@@ -332,15 +332,15 @@ mod tests {
     #[test]
     fn converts_windows_paths_for_wsl() {
         assert_eq!(
-            to_wsl_path(r"C:\Users\me\chipai.exe").as_deref(),
-            Some("/mnt/c/Users/me/chipai.exe")
+            to_wsl_path(r"C:\Users\me\chai.exe").as_deref(),
+            Some("/mnt/c/Users/me/chai.exe")
         );
         assert_eq!(
-            to_wsl_path(r"\\?\C:\ProgramData\chipai\chipai.exe").as_deref(),
-            Some("/mnt/c/ProgramData/chipai/chipai.exe")
+            to_wsl_path(r"\\?\C:\ProgramData\chai\chai.exe").as_deref(),
+            Some("/mnt/c/ProgramData/chai/chai.exe")
         );
-        assert_eq!(to_wsl_path(r"\\server\share\chipai.exe"), None);
-        assert_eq!(to_wsl_path("/usr/local/bin/chipai"), None);
+        assert_eq!(to_wsl_path(r"\\server\share\chai.exe"), None);
+        assert_eq!(to_wsl_path("/usr/local/bin/chai"), None);
     }
 
     #[test]
@@ -359,7 +359,7 @@ mod tests {
             ..Config::default()
         };
         let script = install_script(&config);
-        assert!(script.contains("chipai_port='9000'"));
+        assert!(script.contains("chai_port='9000'"));
         assert!(script.contains("https://example.test"));
         assert!(script.contains("wslinfo --networking-mode"));
         assert!(!script.contains("{{"));
@@ -368,16 +368,16 @@ mod tests {
     #[test]
     fn leaves_the_shell_direct_when_no_proxy_answers() {
         let script = install_script(&Config::default());
-        assert!(script.contains("chipai-wsl down"));
+        assert!(script.contains("chai-wsl down"));
         assert!(script.contains("unset CLOUD_CODE_URL"));
     }
 
     #[test]
     fn replaces_the_block_instead_of_skipping_it() {
         let script = install_script(&Config::default());
-        assert!(!script.contains("grep -q '^# >>> chipai >>>$'"));
+        assert!(!script.contains("grep -q '^# >>> chai >>>$'"));
         assert!(script.contains("write_blocks"));
-        assert!(script.contains("# <<< chipai command <<<"));
+        assert!(script.contains("# <<< chai command <<<"));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 //! Relay candidates for the CLI path, ordered like the browser plan.
 //!
-//! An HTTPS client reaches chipai through the loopback proxy, and the proxy
+//! An HTTPS client reaches chai through the loopback proxy, and the proxy
 //! pins one ordered list per host. The list starts with the Smart DNS provider
 //! relay verified for that name, then the configured addresses by measured
 //! latency: a provider address that dies leaves the configured relay in place,

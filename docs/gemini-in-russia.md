@@ -13,12 +13,12 @@ The CLI and the editor read a proxy variable from the shell. Browsers mostly ign
 it, and some of them run their own encrypted DNS, which resolves a name before any
 system rule is consulted.
 
-`chipai web` covers the browser without a proxy variable:
+`chai web` covers the browser without a proxy variable:
 
 ```sh
-chipai web              # rules for this session, restored on Ctrl-C
-chipai web --persist    # keep them; needs the installed service
-chipai web --dry-run    # print the plan, change nothing
+chai web              # rules for this session, restored on Ctrl-C
+chai web --persist    # keep them; needs the installed service
+chai web --dry-run    # print the plan, change nothing
 ```
 
 It starts a local DNS relay on `127.0.0.1:53` that answers only the names in the
@@ -34,12 +34,12 @@ In this order:
 1. Turn off the browser's own secure DNS: Chrome and Edge call it "Use secure DNS",
    Firefox has "DNS over HTTPS". A DoH resolver answers from its own location and
    ignores the local rule.
-2. Check that the rules are the ones chipai wrote: `chipai status` has a `browser` row,
-   and `chipai doctor` reports a local DNS address that does not answer.
+2. Check that the rules are the ones chai wrote: `chai status` has a `browser` row,
+   and `chai doctor` reports a local DNS address that does not answer.
 3. Confirm the sign-in domain is routed with the rest. Google ties a browser session
    to the region it sees on `accounts.google.com`, so leaving it direct can keep the
    "not supported in your country" answer while the chat itself is proxied.
-4. Probe the exact endpoint instead of guessing: `chipai probe https://gemini.google.com/`
+4. Probe the exact endpoint instead of guessing: `chai probe https://gemini.google.com/`
    prints the path (`relay` or `direct`) and the status.
 
 ## What each surface needs
@@ -62,7 +62,7 @@ the key carries the decision. A new key from an eligible account is the only fix
   address is the thing to look at.
 - Reinstalling the browser or clearing cookies: the page state is separate from the
   network path.
-- A VPN for everything: it works, and it also moves every other connection. chipai
+- A VPN for everything: it works, and it also moves every other connection. chai
   exists for the case where that is too much.
 
 For the mechanism behind the local relay, see [browser access](browser-web.md). For

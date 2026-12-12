@@ -11,7 +11,7 @@ read your traffic and whether your certificates still belong to the site.
 
 ## SNI passthrough
 
-chipai opens a TCP connection to a relay address and sends the TLS handshake for the real
+chai opens a TCP connection to a relay address and sends the TLS handshake for the real
 hostname. The relay forwards the bytes without decrypting them. The certificate still belongs
 to the target site, and the relay cannot read or change the traffic.
 
@@ -37,11 +37,11 @@ also why it breaks elsewhere:
 - every credential and every body passes through the proxy in clear;
 - a proxy that can rewrite headers can also inject or remove content.
 
-## Why chipai refuses it
+## Why chai refuses it
 
 The project's rule is that TLS stays end to end and certificates are never replaced. A relay
 that can read everything is a much larger trust decision than a relay that forwards bytes, and
-it is not needed to choose a working exit country. The same rule is why chipai does not patch
+it is not needed to choose a working exit country. The same rule is why chai does not patch
 `loadCodeAssist` responses on the wire and does not touch accounts or payments.
 
 ## What this does not solve

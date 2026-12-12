@@ -21,14 +21,14 @@ itself keeps working, which is why the failure looks like a Copilot bug and is n
 ## Confirm the layer
 
 ```sh
-chipai probe https://api.githubcopilot.com     # the proxied status
-chipai doctor                                  # relay, uplink, DNS, service
+chai probe https://api.githubcopilot.com     # the proxied status
+chai doctor                                  # relay, uplink, DNS, service
 ```
 
 A page that works on `github.com` and a `403` from the Copilot API is the exact shape of a
 location block: one host is served and the other is not.
 
-## What chipai does
+## What chai does
 
 - Routes the Copilot API only: `api.github.com`, `api.githubcopilot.com`,
   `api.individual.githubcopilot.com` and `copilot-proxy.githubusercontent.com`.
@@ -46,8 +46,8 @@ location block: one host is served and the other is not.
 ## Install
 
 ```sh
-curl -fsSL https://github.com/XopoIII/chipai/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/XopoIII/chai/releases/latest/download/install.sh | sh
 ```
 
-`chipai install` writes the service and the DNS rules, then makes one live request and names
+`chai install` writes the service and the DNS rules, then makes one live request and names
 the layer that refused. See [the comparison](comparison.md) and [relays](relays.md).

@@ -16,44 +16,44 @@ OUT="${1:-lab-matrix.txt}"
 
 # Prefer the build in this checkout: an installed binary can be older than the
 # tree, and the pass has to describe what will ship.
-CHIPAI="${CHIPAI:-}"
-if [ -z "$CHIPAI" ]; then
-    if [ -x target/release/chipai ]; then
-        CHIPAI=target/release/chipai
-    elif [ -x target/debug/chipai ]; then
-        CHIPAI=target/debug/chipai
+CHAI="${CHAI:-}"
+if [ -z "$CHAI" ]; then
+    if [ -x target/release/chai ]; then
+        CHAI=target/release/chai
+    elif [ -x target/debug/chai ]; then
+        CHAI=target/debug/chai
     else
-        CHIPAI=chipai
+        CHAI=chai
     fi
 fi
-if ! command -v "$CHIPAI" >/dev/null 2>&1; then
-    echo "lab-matrix: $CHIPAI is not executable; build it or set CHIPAI=path/to/chipai" >&2
+if ! command -v "$CHAI" >/dev/null 2>&1; then
+    echo "lab-matrix: $CHAI is not executable; build it or set CHAI=path/to/chai" >&2
     exit 2
 fi
 
 {
-    echo "# chipai lab matrix"
+    echo "# chai lab matrix"
     echo "date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
     echo "host: $(uname -a)"
-    echo "binary: $CHIPAI"
+    echo "binary: $CHAI"
     echo
     echo "## version"
-    "$CHIPAI" --version
+    "$CHAI" --version
     echo
     echo "## status"
-    "$CHIPAI" status --json
+    "$CHAI" status --json
     echo
     echo "## doctor"
-    "$CHIPAI" doctor --json
+    "$CHAI" doctor --json
     echo
     echo "## live check"
-    "$CHIPAI" check --json
+    "$CHAI" check --json
     echo
     echo "## relays"
-    "$CHIPAI" relay list
+    "$CHAI" relay list
     echo
     echo "## browser dry run"
-    "$CHIPAI" web --dry-run
+    "$CHAI" web --dry-run
 } > "$OUT" 2>&1
 
 echo "lab-matrix: wrote $OUT"

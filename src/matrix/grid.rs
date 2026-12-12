@@ -85,11 +85,7 @@ pub(super) fn save(rows: &[Row]) -> Option<PathBuf> {
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |duration| duration.as_secs());
-    let _ = writeln!(
-        text,
-        "# chipai {} matrix {stamp}",
-        env!("CARGO_PKG_VERSION")
-    );
+    let _ = writeln!(text, "# chai {} matrix {stamp}", env!("CARGO_PKG_VERSION"));
     let _ = writeln!(text, "domain\trelay\tprotocol\tverdict\tcode\tmilliseconds");
     for row in rows {
         for (variant, check) in &row.cells {

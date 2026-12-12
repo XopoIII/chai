@@ -1,6 +1,6 @@
 //! Reading and writing the doctor report.
 //!
-//! The rows are the machine-readable half of `chipai doctor`: a stable code per
+//! The rows are the machine-readable half of `chai doctor`: a stable code per
 //! row, the zone it belongs to and one advice line. Replaying a report uses the
 //! same renderer as a live run, so a support file looks exactly like a screen.
 
@@ -9,7 +9,7 @@ use std::process::ExitCode;
 use crate::diagnosis::{self, Row};
 use crate::ui::Style;
 
-/// Replays a report written by `chipai doctor --json` somewhere else.
+/// Replays a report written by `chai doctor --json` somewhere else.
 ///
 /// Nothing is probed: the rows carry what was measured, so a support report can
 /// be read here without reproducing the network it came from.
@@ -57,7 +57,7 @@ pub(super) fn render(style: &Style, json: bool, rows: &[Row]) {
 pub(super) fn close(style: &Style, rows: &[Row], failed: bool) {
     if !failed {
         style.blank();
-        style.hint("everything is ready: run `chipai` with no arguments");
+        style.hint("everything is ready: run `chai` with no arguments");
         return;
     }
     let zones = diagnosis::failing_zones(rows);

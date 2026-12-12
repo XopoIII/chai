@@ -1,8 +1,20 @@
 # Changelog
 
-All notable changes to chipai are recorded here. The format follows
+All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
+
+## 0.24.0 — 2026-12-12
+
+### Changed
+
+- **The project name is `chai` again.** The command, the binary, the repository, the site,
+  the Homebrew tap and formula, the config and system paths, the environment variables, the
+  shell markers, the service unit, the WSL block, the support file and the release archives
+  all return to `chai`. The `chipai` releases 0.22.0-0.23.1 stay in the history.
+- The crate on crates.io keeps the name `chipai`, because `chai` is taken by an unrelated
+  project there. The package and the binary may differ, so `cargo install chipai` installs
+  the `chai` command.
 
 ## 0.23.1 — 2026-12-11
 
@@ -50,7 +62,7 @@ All notable changes to chipai are recorded here. The format follows
 
 ### Added
 
-- `chipai web --group <name>` writes the rules for one browser surface instead of all of them
+- `chai web --group <name>` writes the rules for one browser surface instead of all of them
   (`gemini`, `antigravity`, `accounts`, `chatgpt`, `claude`, `copilot`, `grok`). The plan is
   still measured for every group; only what gets written is narrowed. `--group` is ignored
   by the "the service already provides browser access" shortcut on purpose, so a narrower
@@ -60,7 +72,7 @@ All notable changes to chipai are recorded here. The format follows
   repeatedly and every miss is a blocking round trip inside the relay loop. A response with
   no records (NODATA, NXDOMAIN, SERVFAIL) is never cached, and a cached answer is served
   with the id of the query that asked for it.
-- `chipai doctor` names a substituting resolver: a public name answered with a private,
+- `chai doctor` names a substituting resolver: a public name answered with a private,
   loopback, link-local, shared or sinkhole address (`10.10.34.x`, `0.0.0.0`, `100.64.0.0/10`)
   is a filter or a stub resolver, not a network. The fake-IP row stays separate, and both
   carry the code a script branches on (`dns_substituted`, `fake_ip_tun`).
@@ -75,18 +87,18 @@ All notable changes to chipai are recorded here. The format follows
   the three providers that publish an endpoint are covered; `smart_dns_doh = no` turns the
   fallback off, and the answer goes through the same reference comparison and TLS probe as
   every other answer.
-- Every `chipai doctor` row now carries a stable `code`, the `zone` it belongs to (`network`,
+- Every `chai doctor` row now carries a stable `code`, the `zone` it belongs to (`network`,
   `environment`, `service`, `client`, `account`, `setup`) and, for a failed row, one `advice`
   line. Codes survive a rewritten sentence and an address inside a name, so a script can
   branch on `relay_probe` instead of parsing `relay 45.91.138.24`.
-- `chipai doctor --from <file>` replays a `doctor --json` report without probing anything: the
+- `chai doctor --from <file>` replays a `doctor --json` report without probing anything: the
   rows are read from the file and rendered the same way, with the same exit code. A support
   report from another machine can be read here.
 - Relays known to answer `400 User location is not supported` never win a candidate slot on
   latency alone. The built-in list is extended by `deny =` lines in the published catalog, an
-  address named with `relay =` is always tried, and `chipai doctor` reports a pinned address
+  address named with `relay =` is always tried, and `chai doctor` reports a pinned address
   that is on the list.
-- `chipai doctor` warns when a public name resolves into `198.18.0.0/15` or `240.0.0.0/4`: a TUN
+- `chai doctor` warns when a public name resolves into `198.18.0.0/15` or `240.0.0.0/4`: a TUN
   client (Clash, mihomo, sing-box) owns DNS at that point, and every relay probe fails with a
   TLS error that names nothing. A busy port 53 now reports its owner in the same row.
 - The language-server patch discovers `~/.antigravity-server-insiders/bin/<version>` next to
@@ -100,22 +112,22 @@ All notable changes to chipai are recorded here. The format follows
 
 ### Added
 
-- `chipai probe <url>` checks one address through the same path as the CLIs and prints the
+- `chai probe <url>` checks one address through the same path as the CLIs and prints the
   HTTP status, time and size. `--no-proxy` forces the direct path, and `--json` prints the
   same facts for scripts. Any HTTP status counts as an answer, so a 4xx is the server's
-  decision and not a broken relay. `http://` URLs are probed directly because chipai tunnels
+  decision and not a broken relay. `http://` URLs are probed directly because chai tunnels
   HTTPS only; the URL in the output has its userinfo and query removed.
 
 ### Changed
 
 - The documentation now states what a relay does and does not fix: a provider's content
-  filter, WAF or account check answers inside TLS, after chipai has opened the path. The
+  filter, WAF or account check answers inside TLS, after chai has opened the path. The
   troubleshooting page covers `content-blocked` and `sensitive_words_detected` and how to
   tell them apart from a broken relay.
 - The whole interface now follows the documentation palette: an amber wordmark with its live
   state, one aligned label column, dim section rules, rounded panels and a closing card that
-  names the next action. `chipai install`, `chipai update`, `chipai status`, `chipai doctor`,
-  `chipai web` and `chipai relay` report each step as it finishes instead of printing it later.
+  names the next action. `chai install`, `chai update`, `chai status`, `chai doctor`,
+  `chai web` and `chai relay` report each step as it finishes instead of printing it later.
 - A long value wraps under its own column instead of starting at the left edge, and the layout
   follows the terminal width up to 100 columns. The wordmark switches the console to UTF-8 on
   Windows and puts the previous code page back on exit.
@@ -125,7 +137,7 @@ All notable changes to chipai are recorded here. The format follows
   cannot drift apart. It is navigated with the arrow keys, Enter runs the selected item, a
   digit runs that item directly, and `q` or Escape closes it; a terminal that cannot enter raw
   mode, and `--plain`, keep the numbered prompt.
-- `CHIPAI_THEME=light` darkens the accent for a light terminal background, `FORCE_COLOR=1`
+- `CHAI_THEME=light` darkens the accent for a light terminal background, `FORCE_COLOR=1`
   renders the full layout when the output is captured by an IDE or a log pane that is not a
   terminal. `NO_COLOR`, `--plain` and `--json` keep their previous plain output, and no
   dependency was added.
@@ -146,7 +158,7 @@ All notable changes to chipai are recorded here. The format follows
 - Windows auto-update no longer leaves the service stopped. Ending the
   scheduled task from the service's own process killed it before the follow-up
   run, so a long-running client kept dialing a dead proxy until the next boot.
-  A separate `chipai restart` task now performs the stop and start.
+  A separate `chai restart` task now performs the stop and start.
 - The Windows task is registered without the 72-hour default execution limit
   and restarts after a crash instead of waiting for the next boot.
 
@@ -156,15 +168,15 @@ All notable changes to chipai are recorded here. The format follows
 
 - A language-server backup wrote the hex of the whole binary into `sha256=`, which made every
   `.meta` file as large as the backup (about 450 MB for WSL). The record now holds a real
-  SHA-256; existing oversized records are rebuilt from their tail on the next `chipai patch
+  SHA-256; existing oversized records are rebuilt from their tail on the next `chai patch
   status`, `restore` or `uninstall`.
-- `chipai patch apply` printed nothing between two 200 MB copies, so a slow WSL write looked
+- `chai patch apply` printed nothing between two 200 MB copies, so a slow WSL write looked
   like a hang. It now names each copy with its size before it is checked and shows a spinner
   while it is patched.
 
 ### Changed
 
-- Before a stock copy is rewritten, chipai stops the process that holds it: `agy` for the CLI
+- Before a stock copy is rewritten, chai stops the process that holds it: `agy` for the CLI
   and `language_server` for the app (the Windows process or the one in each WSL
   distribution). The app starts a patched server again; no old build is left in memory.
 
@@ -172,12 +184,12 @@ All notable changes to chipai are recorded here. The format follows
 
 ### Added
 
-- `chipai patch` now covers both account gates. `agy` keeps its verified machine-code
+- `chai patch` now covers both account gates. `agy` keeps its verified machine-code
   signature; the Antigravity language server is patched by renaming the `ineligible` literal
   to `inexigible` (same length, exact inverse). Every copy is found and patched: the Windows
-  app, each WSL distribution, the macOS bundle and a Linux install. `chipai install`,
-  `chipai update` and `chipai doctor --fix` apply it without asking; `chipai patch restore`
-  reverts every copy, and `chipai uninstall` restores them.
+  app, each WSL distribution, the macOS bundle and a Linux install. `chai install`,
+  `chai update` and `chai doctor --fix` apply it without asking; `chai patch restore`
+  reverts every copy, and `chai uninstall` restores them.
 - The WSL copy keeps its executable bit after a Windows write: the app checks `test -x`
   before it re-downloads the server, and a write through `\\wsl.localhost` drops that bit.
 
@@ -195,27 +207,27 @@ All notable changes to chipai are recorded here. The format follows
 ### Added
 
 - A relay that the API rejects by region (`400 User location is not supported`) is set aside
-  for thirty minutes, and `chipai check` immediately retries once with the next address. New
-  commands: `chipai relay clear [ip]`, `chipai relay add <ip>`, `chipai relay remove <ip>`.
-- `chipai check` and `--json` name the failure class (`region`, `quota`, `auth`, `timeout`,
+  for thirty minutes, and `chai check` immediately retries once with the next address. New
+  commands: `chai relay clear [ip]`, `chai relay add <ip>`, `chai relay remove <ip>`.
+- `chai check` and `--json` name the failure class (`region`, `quota`, `auth`, `timeout`,
   `unpatched`, `http`) and the relay that carried the request.
-- `chipai status --json` prints the same rows as one object for scripts and remote checks.
-- `chipai install` finishes with one real request through the proxy, so a completed install
+- `chai status --json` prints the same rows as one object for scripts and remote checks.
+- `chai install` finishes with one real request through the proxy, so a completed install
   means the model answered; `--no-verify` skips it.
-- `chipai web --persist` writes the browser rules and exits, relying on the service for DNS.
-- The last configuration that produced a successful `chipai check` is kept, and
-  `chipai doctor --fix` restores it when the current file has no relay path at all.
-- `chipai doctor --fix` also clears the set-aside list, comments out foreign hosts pins and
-  removes foreign DNS rules; the hosts file is journaled and `chipai revert` restores it.
-- `chipai support --report` writes `chipai-support.json`; the text report now includes the relay
+- `chai web --persist` writes the browser rules and exits, relying on the service for DNS.
+- The last configuration that produced a successful `chai check` is kept, and
+  `chai doctor --fix` restores it when the current file has no relay path at all.
+- `chai doctor --fix` also clears the set-aside list, comments out foreign hosts pins and
+  removes foreign DNS rules; the hosts file is journaled and `chai revert` restores it.
+- `chai support --report` writes `chai-support.json`; the text report now includes the relay
   counters and the set-aside list.
 - Relay counters order the candidates: an address that failed goes after one that answered,
   and one success cancels one earlier failure.
-- `chipai doctor` reports the patch state, a second `agy` installation and when the model last answered.
+- `chai doctor` reports the patch state, a second `agy` installation and when the model last answered.
 - `providers_list` points at a versioned list of extra Smart DNS providers, so a provider that
   moves can be followed without a new release; the header names the format and a future one is
   rejected instead of misread.
-- `catalog` carries relays and providers in one versioned file (`# chipai catalog v1`), and the
+- `catalog` carries relays and providers in one versioned file (`# chai catalog v1`), and the
   repository publishes `catalog.txt` built from both sources.
 - Grok joins the routed browser surfaces: `grok.com`, `cdn.grok.com`, `assets.grok.com`,
   `accounts.x.ai`, `api.x.ai`, `grok.x.ai`, `console.x.ai` and `docs.x.ai`. Directly a
@@ -226,7 +238,7 @@ All notable changes to chipai are recorded here. The format follows
 - Copilot routes `api.githubcopilot.com` as well as
   `api.individual.githubcopilot.com`: the chat endpoint answers `403 forbidden: access
   denied` directly and a normal `400` through a relay.
-- `chipai update` keeps the binary it replaces, and `chipai update --rollback` puts it back and
+- `chai update` keeps the binary it replaces, and `chai update --rollback` puts it back and
   restarts the service, so a release that does not start is one command away from undone.
 - Every document is published in English and Russian: `docs/` and `docs/ru/`.
 
@@ -235,11 +247,11 @@ All notable changes to chipai are recorded here. The format follows
 - Smart DNS providers are asked only for Gemini, Antigravity, Accounts, ChatGPT and Claude.
   Asked for GitHub or xAI they answer with the real, region-blocked address, so Copilot and
   Grok use the configured relays only.
-- `chipai doctor` no longer reports the Smart DNS row as healthy when no provider answered; it
+- `chai doctor` no longer reports the Smart DNS row as healthy when no provider answered; it
   names the count, and the installer prints it too.
 - The unsupported-patch message explains the consequence and the next step instead of failing
   silently.
-- `chipai check` prints the relay behind a success as well as a failure.
+- `chai check` prints the relay behind a success as well as a failure.
 
 ### Fixed
 

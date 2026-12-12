@@ -19,11 +19,11 @@ not proof that a model answered.
 ## Ask for a real request
 
 ```sh
-chipai check        # runs `agy models` through the proxy and records the result
-chipai status       # model  answered 5 min ago - 12 models
+chai check        # runs `agy models` through the proxy and records the result
+chai status       # model  answered 5 min ago - 12 models
 ```
 
-`chipai check` is the only check backed by a real request. It also prints the relay that carried
+`chai check` is the only check backed by a real request. It also prints the relay that carried
 it, and `--json` adds the failure class next to the relay:
 
 | `class` | What it means |
@@ -41,29 +41,29 @@ address is not" from "this build cannot ask at all".
 ## Three paths from the same message
 
 **The relay.** A `region` or `timeout` class, or a relay that answers TLS and then never
-answers the API. `chipai relay check <ip>` probes the address against every surface, and
-`chipai relay list` shows which addresses are set aside. A relay that was set aside after a
+answers the API. `chai relay check <ip>` probes the address against every surface, and
+`chai relay list` shows which addresses are set aside. A relay that was set aside after a
 region rejection is not used again for 30 minutes.
 
 **The account.** The client-side gate shows up as "not eligible" before any model list is
-requested. `chipai patch status` prints one row per copy: `stock` means that copy still carries
+requested. `chai patch status` prints one row per copy: `stock` means that copy still carries
 the gate. Note that a server-side block is different: the patch removes a local check, not a
 decision made on Google's side.
 
-**The build.** Two `agy` installations are a classic. `chipai doctor` lists them as `agy
+**The build.** Two `agy` installations are a classic. `chai doctor` lists them as `agy
 installs`; the first one in `PATH` is the one that runs. The other is invisible until a check
-runs it. `chipai status --verbose` shows the full path of the build in effect.
+runs it. `chai status --verbose` shows the full path of the build in effect.
 
 ## What not to do
 
-- Reinstalling chipai: the message comes from the request, not from the installation.
+- Reinstalling chai: the message comes from the request, not from the installation.
 - Restarting the browser: `agy` does not use it.
 - Waiting for the list to refill: it refills when a request succeeds, not with time.
 
 ## When the row stays empty
 
-If `chipai check` succeeds and `chipai status` still has no `model` row, the state directory is
-not writable or the service runs under another account. `chipai doctor` prints the config and
+If `chai check` succeeds and `chai status` still has no `model` row, the state directory is
+not writable or the service runs under another account. `chai doctor` prints the config and
 state paths it uses, which is enough to see which of the two it is.
 
 The failure classes, the set-aside list and the relay counters are described in

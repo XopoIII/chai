@@ -30,12 +30,12 @@ fn exact(name: &str) -> Option<(&'static str, Zone, &'static str)> {
         "set aside" => (
             "relay_set_aside",
             Zone::Network,
-            "`chipai relay clear` tries the addresses again",
+            "`chai relay clear` tries the addresses again",
         ),
         "local dns" => (
             "dns_rules",
             Zone::Environment,
-            "run `chipai web` again and free port 53 if another process owns it",
+            "run `chai web` again and free port 53 if another process owns it",
         ),
         "fake-ip tun" => (
             "fake_ip_tun",
@@ -46,7 +46,7 @@ fn exact(name: &str) -> Option<(&'static str, Zone, &'static str)> {
             "dns_substituted",
             Zone::Environment,
             "another resolver or a DNS filter is substituting answers; turn it off or point \
-             chipai at a resolver that does not",
+             chai at a resolver that does not",
         ),
         "proxy env" => (
             "proxy_env",
@@ -56,39 +56,39 @@ fn exact(name: &str) -> Option<(&'static str, Zone, &'static str)> {
         "resolver rules" => (
             "resolver_rules",
             Zone::Environment,
-            "another tool owns these rules; `chipai install` offers to clean them",
+            "another tool owns these rules; `chai install` offers to clean them",
         ),
         "hosts" => (
             "hosts_pins",
             Zone::Environment,
-            "`chipai doctor --fix` comments the pins out after a yes",
+            "`chai doctor --fix` comments the pins out after a yes",
         ),
         "other tools" => (
             "foreign_tools",
             Zone::Environment,
-            "check what the other tool left behind; `chipai doctor --fix` cleans chipai's part",
+            "check what the other tool left behind; `chai doctor --fix` cleans chai's part",
         ),
         "journal" => (
             "unfinished_change",
             Zone::Setup,
-            "`chipai revert` restores the files the unfinished change touched",
+            "`chai revert` restores the files the unfinished change touched",
         ),
         "service" => (
             "service",
             Zone::Service,
-            "`chipai service restart`, or `chipai install` when the unit is missing",
+            "`chai service restart`, or `chai install` when the unit is missing",
         ),
         "proxy" => (
             "proxy",
             Zone::Service,
-            "the loopback port is taken; change `proxy_port` and run `chipai install`",
+            "the loopback port is taken; change `proxy_port` and run `chai install`",
         ),
         "curl" => (
             "setup",
             Zone::Setup,
             "install curl: relay and model checks need it",
         ),
-        "config" => ("setup", Zone::Setup, "`chipai install` writes it"),
+        "config" => ("setup", Zone::Setup, "`chai install` writes it"),
         "CLOUD_CODE_URL" => (
             "setup",
             Zone::Setup,
@@ -97,17 +97,17 @@ fn exact(name: &str) -> Option<(&'static str, Zone, &'static str)> {
         "agy" | "agy installs" => (
             "client_build",
             Zone::Client,
-            "install the CLI, or fix `PATH` so chipai finds the build you run",
+            "install the CLI, or fix `PATH` so chai finds the build you run",
         ),
         "patch" | "ide patch" => (
             "client_patch",
             Zone::Client,
-            "`chipai patch apply` patches every copy it finds",
+            "`chai patch apply` patches every copy it finds",
         ),
         "model" => (
             "model_access",
             Zone::Account,
-            "`chipai check` makes one real request and names the class",
+            "`chai check` makes one real request and names the class",
         ),
         _ => return None,
     };
@@ -122,12 +122,12 @@ fn prefix(name: &str) -> (&'static str, Zone, &'static str) {
         _ if name.starts_with("relay ") => (
             "relay_probe",
             Zone::Network,
-            "`chipai relay update` refreshes the list; `chipai relay add` pins an address",
+            "`chai relay update` refreshes the list; `chai relay add` pins an address",
         ),
         _ if name.starts_with("browser") => (
             "browser",
             Zone::Environment,
-            "`chipai web` writes the rules the browser needs",
+            "`chai web` writes the rules the browser needs",
         ),
         _ => ("other", Zone::Unknown, ""),
     }

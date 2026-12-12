@@ -277,13 +277,13 @@ fn allowed_peer(address: IpAddr) -> bool {
 }
 
 fn debug_enabled() -> bool {
-    std::env::var("CHIPAI_DEBUG").is_ok_and(|value| value == "1")
+    std::env::var("CHAI_DEBUG").is_ok_and(|value| value == "1")
 }
 
-/// Prints a connection trace when `CHIPAI_DEBUG=1` is set.
+/// Prints a connection trace when `CHAI_DEBUG=1` is set.
 pub(crate) fn debug(message: &str) {
     if debug_enabled() {
-        eprintln!("[chipai-proxy] {message}");
+        eprintln!("[chai-proxy] {message}");
     }
 }
 

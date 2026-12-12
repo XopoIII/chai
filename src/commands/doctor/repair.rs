@@ -1,6 +1,6 @@
-//! Repair actions behind `chipai doctor --fix`.
+//! Repair actions behind `chai doctor --fix`.
 //!
-//! Only what chipai itself installed is touched: a stopped service, a stale WSL
+//! Only what chai itself installed is touched: a stopped service, a stale WSL
 //! block, the set-aside list, the last good config and the patches. Anything
 //! that belongs to another tool stays a hint.
 
@@ -64,7 +64,7 @@ pub(super) fn repair_patches(style: &Style) -> bool {
 
 /// Repairs the states a user cannot fix by editing a file.
 ///
-/// Only actions that restore what chipai itself installed: restart a stopped
+/// Only actions that restore what chai itself installed: restart a stopped
 /// service, rebuild the WSL block, and clear the set-aside relay list. Anything
 /// that touches other tools or deletes user data stays a hint.
 pub(super) fn repair(style: &Style, config: &Config) {
@@ -89,12 +89,12 @@ pub(super) fn repair(style: &Style, config: &Config) {
             }
             Err(error) => style.warn(
                 "service",
-                &format!("{error}; run `chipai service restart` with administrator rights"),
+                &format!("{error}; run `chai service restart` with administrator rights"),
             ),
         }
     }
     if status.installed && !status.active && crate::commands::update::previous_binary().is_some() {
-        style.hint("if the service stopped after an update: `chipai update --rollback`");
+        style.hint("if the service stopped after an update: `chai update --rollback`");
     }
 
     #[cfg(windows)]
@@ -127,7 +127,7 @@ pub(super) fn repair(style: &Style, config: &Config) {
                     &format!("restored the last working config to {}", path.display()),
                 );
                 style.hint(
-                    "the service reads its own copy; run `chipai install` or copy the file there",
+                    "the service reads its own copy; run `chai install` or copy the file there",
                 );
                 fixed = true;
             }
@@ -148,6 +148,6 @@ pub(super) fn repair(style: &Style, config: &Config) {
         style.info("repair", "nothing to repair");
     }
     if journal::is_dirty() {
-        style.hint("an unfinished change is journaled; run `chipai revert` to undo it");
+        style.hint("an unfinished change is journaled; run `chai revert` to undo it");
     }
 }

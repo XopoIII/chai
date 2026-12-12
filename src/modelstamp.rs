@@ -1,7 +1,7 @@
 //! When the model last answered a real request.
 //!
 //! A listening proxy and a routed domain prove nothing about the account: the
-//! API can still reject the region or the quota. `chipai check` runs `agy models`
+//! API can still reject the region or the quota. `chai check` runs `agy models`
 //! through the proxy, and a successful run is recorded here, so the status
 //! screen shows an age instead of claiming that everything works because a
 //! port answers.
@@ -58,7 +58,7 @@ mod tests {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |duration| duration.subsec_nanos());
-        std::env::temp_dir().join(format!("chipai-model-{unique}-{nanos}"))
+        std::env::temp_dir().join(format!("chai-model-{unique}-{nanos}"))
     }
 
     #[test]

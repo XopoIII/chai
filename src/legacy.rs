@@ -1,6 +1,6 @@
 //! Read-only detection of other tools that touch the same names.
 //!
-//! chipai never removes them: it only reports them so the user can decide.
+//! chai never removes them: it only reports them so the user can decide.
 
 #[cfg(target_os = "macos")]
 use std::path::Path;
@@ -59,7 +59,7 @@ fn collect_labels(directory: &Path, labels: &mut Vec<String>) {
     };
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
-        if name.starts_with("dev.chipai.") {
+        if name.starts_with("dev.chai.") {
             continue;
         }
         let is_plist = entry

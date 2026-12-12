@@ -46,7 +46,7 @@ mod tests {
 
     #[test]
     fn replaces_the_target_and_keeps_no_temporary_file() {
-        let directory = std::env::temp_dir().join(format!("chipai-replace-{}", std::process::id()));
+        let directory = std::env::temp_dir().join(format!("chai-replace-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&directory);
         std::fs::create_dir_all(&directory).unwrap();
         let source = directory.join("source");

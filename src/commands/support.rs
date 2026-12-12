@@ -1,4 +1,4 @@
-//! `chipai support`: collect a diagnostics file without secrets.
+//! `chai support`: collect a diagnostics file without secrets.
 
 use std::fmt::Write as _;
 use std::path::PathBuf;
@@ -9,7 +9,7 @@ use crate::ui::Style;
 
 const LOG_TAIL: usize = 60;
 
-/// Writes `chipai-support.txt` and prints its path.
+/// Writes `chai-support.txt` and prints its path.
 pub(crate) fn run(style: &Style, args: &crate::cli::Args) -> ExitCode {
     if args.report {
         return report(style);
@@ -18,14 +18,14 @@ pub(crate) fn run(style: &Style, args: &crate::cli::Args) -> ExitCode {
     let mut report = String::new();
     let _ = writeln!(
         report,
-        "chipai {} · {} · {}\n",
+        "chai {} · {} · {}\n",
         env!("CARGO_PKG_VERSION"),
         std::env::consts::OS,
         std::env::consts::ARCH
     );
 
     for section in ["status", "doctor"] {
-        let _ = writeln!(report, "== chipai {section} ==");
+        let _ = writeln!(report, "== chai {section} ==");
         match capture(&[section, "--plain"]) {
             Ok(text) => {
                 let _ = writeln!(report, "{text}");
@@ -150,7 +150,7 @@ fn report(style: &Style) -> ExitCode {
         concat!(
             "{{\n",
             "  \"schema\": 1,\n",
-            "  \"chipai\": \"{}\",\n",
+            "  \"chai\": \"{}\",\n",
             "  \"os\": \"{}\",\n",
             "  \"arch\": \"{}\",\n",
             "  \"service\": {{\"installed\":{},\"active\":{}}},\n",
@@ -212,7 +212,7 @@ fn describe(key: &str) -> String {
 fn destination() -> PathBuf {
     std::env::current_dir()
         .unwrap_or_else(|_| PathBuf::from("."))
-        .join("chipai-support.txt")
+        .join("chai-support.txt")
 }
 
 fn capture(args: &[&str]) -> Result<String, String> {

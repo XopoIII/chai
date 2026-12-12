@@ -12,7 +12,7 @@ order: 14
 ## Команда
 
 ```sh
-chipai relay check 45.91.138.24
+chai relay check 45.91.138.24
 ```
 
 Она проверяет адрес по всем маршрутизируемым сайтам (Gemini, Antigravity, Accounts, ChatGPT,
@@ -21,7 +21,7 @@ Claude, Copilot, Grok) и печатает HTTP-код для каждого. К
 | Код | Значение |
 | --- | --- |
 | `200` | релей обслуживает это имя |
-| `403` для `claude.ai` | проверка Cloudflare для адреса релея; chipai всё равно его маршрутизирует |
+| `403` для `claude.ai` | проверка Cloudflare для адреса релея; chai всё равно его маршрутизирует |
 | `404` для `api.individual.githubcopilot.com` | нормально для корня API; релей достижим |
 | `000`, таймаут, `Could not connect` | релей не обслуживает имя, заблокирован или мёртв |
 
@@ -40,9 +40,9 @@ curl -sS -m 10 --resolve chatgpt.com:443:<IP> -o /dev/null -w '%{http_code}\n' h
 Вторая команда делает настоящее рукопожатие с настоящим именем по этому адресу. `000`,
 таймаут или `Could not connect` — отказ; HTTP-код после них доказывает, что путь работает.
 
-Оговорка для Windows: при установленном chipai правила NRPT отвечают на Google-имена локально,
-поэтому `nslookup gemini.google.com 1.1.1.1` вернёт релей chipai, а не Google. Для этих имён
-используйте `chipai web --dry-run` или `chipai relay scan`.
+Оговорка для Windows: при установленном chai правила NRPT отвечают на Google-имена локально,
+поэтому `nslookup gemini.google.com 1.1.1.1` вернёт релей chai, а не Google. Для этих имён
+используйте `chai web --dry-run` или `chai relay scan`.
 
 ## Прежде чем добавлять адрес
 
@@ -53,12 +53,12 @@ curl -sS -m 10 --resolve chatgpt.com:443:<IP> -o /dev/null -w '%{http_code}\n' h
 - Добавляйте один проверенный адрес, а не десять непроверенных:
 
 ```sh
-chipai relay add 45.91.138.24
-chipai service restart
+chai relay add 45.91.138.24
+chai service restart
 ```
 
-`chipai relay list` показывает настроенные, кешированные и отложенные адреса вместе со
-счётчиками. Адрес, отложенный после отказа по региону, помечен и истекает сам; `chipai relay
+`chai relay list` показывает настроенные, кешированные и отложенные адреса вместе со
+счётчиками. Адрес, отложенный после отказа по региону, помечен и истекает сам; `chai relay
 clear` забывает отметки.
 
 ## Чего не делать

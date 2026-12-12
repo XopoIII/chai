@@ -17,9 +17,9 @@ strip() {
   file="$1"
   [ -f "$file" ] || return 0
   awk '
-    $0 == "# >>> chipai >>>" || $0 == "# >>> chipai command >>>" { skip = 1 }
+    $0 == "# >>> chai >>>" || $0 == "# >>> chai command >>>" { skip = 1 }
     skip == 1 {
-      if ($0 == "# <<< chipai <<<" || $0 == "# <<< chipai command <<<") skip = 0
+      if ($0 == "# <<< chai <<<" || $0 == "# <<< chai command <<<") skip = 0
       next
     }
     { line[++count] = $0 }
@@ -44,35 +44,35 @@ write_blocks() {
   cat "$command" >> "$file"
 }
 
-cat > "$work/proxy" <<'CHIPAI_BLOCK'
-# >>> chipai >>>
-# chipai: Windows service proxy; mirrored WSL reaches the host on loopback
-chipai_port='{{PORT}}'
-chipai_gateway="$(ip route show default 2>/dev/null | awk '{print $3}')"
-chipai_mode="$(wslinfo --networking-mode 2>/dev/null || true)"
-if [ "$chipai_mode" = mirrored ]; then
-  chipai_host=127.0.0.1
+cat > "$work/proxy" <<'CHAI_BLOCK'
+# >>> chai >>>
+# chai: Windows service proxy; mirrored WSL reaches the host on loopback
+chai_port='{{PORT}}'
+chai_gateway="$(ip route show default 2>/dev/null | awk '{print $3}')"
+chai_mode="$(wslinfo --networking-mode 2>/dev/null || true)"
+if [ "$chai_mode" = mirrored ]; then
+  chai_host=127.0.0.1
 else
-  chipai_host="$chipai_gateway"
+  chai_host="$chai_gateway"
 fi
-chipai_up() {
+chai_up() {
   command -v timeout >/dev/null 2>&1 || return 0
   command -v bash >/dev/null 2>&1 || return 0
   timeout 1 bash -c "exec 3<>/dev/tcp/$1/$2" >/dev/null 2>&1
 }
-if [ -z "$chipai_host" ] || ! chipai_up "$chipai_host" "$chipai_port"; then
-  chipai_host=
-  for chipai_try in 127.0.0.1 "$chipai_gateway"; do
-    [ -n "$chipai_try" ] || continue
-    if chipai_up "$chipai_try" "$chipai_port"; then
-      chipai_host="$chipai_try"
+if [ -z "$chai_host" ] || ! chai_up "$chai_host" "$chai_port"; then
+  chai_host=
+  for chai_try in 127.0.0.1 "$chai_gateway"; do
+    [ -n "$chai_try" ] || continue
+    if chai_up "$chai_try" "$chai_port"; then
+      chai_host="$chai_try"
       break
     fi
   done
 fi
-if [ -n "$chipai_host" ]; then
+if [ -n "$chai_host" ]; then
   export CLOUD_CODE_URL='{{CLOUD_POSIX}}'
-  export HTTPS_PROXY="http://$chipai_host:$chipai_port"
+  export HTTPS_PROXY="http://$chai_host:$chai_port"
   export HTTP_PROXY="$HTTPS_PROXY"
   export https_proxy="$HTTPS_PROXY"
   export http_proxy="$HTTP_PROXY"
@@ -81,39 +81,39 @@ if [ -n "$chipai_host" ]; then
 else
   unset CLOUD_CODE_URL HTTPS_PROXY HTTP_PROXY https_proxy http_proxy NO_PROXY no_proxy
 fi
-unset chipai_port chipai_gateway chipai_host chipai_try chipai_mode
-unset -f chipai_up 2>/dev/null || :
-# <<< chipai <<<
-CHIPAI_BLOCK
+unset chai_port chai_gateway chai_host chai_try chai_mode
+unset -f chai_up 2>/dev/null || :
+# <<< chai <<<
+CHAI_BLOCK
 
-cat > "$work/fish" <<'CHIPAI_FISH'
-# >>> chipai >>>
-# chipai: Windows service proxy; mirrored WSL reaches the host on loopback
-set -l chipai_port '{{PORT}}'
-set -l chipai_gateway (ip route show default 2>/dev/null | awk '{print $3}')
-set -l chipai_mode (wslinfo --networking-mode 2>/dev/null)
-if test "$chipai_mode" = mirrored
-    set chipai_host 127.0.0.1
+cat > "$work/fish" <<'CHAI_FISH'
+# >>> chai >>>
+# chai: Windows service proxy; mirrored WSL reaches the host on loopback
+set -l chai_port '{{PORT}}'
+set -l chai_gateway (ip route show default 2>/dev/null | awk '{print $3}')
+set -l chai_mode (wslinfo --networking-mode 2>/dev/null)
+if test "$chai_mode" = mirrored
+    set chai_host 127.0.0.1
 else
-    set chipai_host $chipai_gateway
+    set chai_host $chai_gateway
 end
-function _chipai_proxy_up
+function _chai_proxy_up
     command -q timeout; or return 0
     command -q bash; or return 0
     timeout 1 bash -c "exec 3<>/dev/tcp/$argv[1]/$argv[2]" 2>/dev/null
 end
-if test -z "$chipai_host"; or not _chipai_proxy_up "$chipai_host" "$chipai_port"
-    set chipai_host
-    for chipai_try in 127.0.0.1 $chipai_gateway
-        if test -n "$chipai_try"; and _chipai_proxy_up "$chipai_try" "$chipai_port"
-            set chipai_host $chipai_try
+if test -z "$chai_host"; or not _chai_proxy_up "$chai_host" "$chai_port"
+    set chai_host
+    for chai_try in 127.0.0.1 $chai_gateway
+        if test -n "$chai_try"; and _chai_proxy_up "$chai_try" "$chai_port"
+            set chai_host $chai_try
             break
         end
     end
 end
-if test -n "$chipai_host"
+if test -n "$chai_host"
     set -gx CLOUD_CODE_URL '{{CLOUD_FISH}}'
-    set -gx HTTPS_PROXY "http://$chipai_host:$chipai_port"
+    set -gx HTTPS_PROXY "http://$chai_host:$chai_port"
     set -gx HTTP_PROXY "$HTTPS_PROXY"
     set -gx https_proxy "$HTTPS_PROXY"
     set -gx http_proxy "$HTTP_PROXY"
@@ -128,21 +128,21 @@ else
     set -e NO_PROXY
     set -e no_proxy
 end
-functions -e _chipai_proxy_up
-# <<< chipai <<<
-CHIPAI_FISH
+functions -e _chai_proxy_up
+# <<< chai <<<
+CHAI_FISH
 
-cat > "$work/command" <<'CHIPAI_COMMAND'
-# >>> chipai command >>>
-# chipai: run the Windows binary from WSL; a native chipai wins
-{{CHIPAI_COMMAND}}# <<< chipai command <<<
-CHIPAI_COMMAND
+cat > "$work/command" <<'CHAI_COMMAND'
+# >>> chai command >>>
+# chai: run the Windows binary from WSL; a native chai wins
+{{CHAI_COMMAND}}# <<< chai command <<<
+CHAI_COMMAND
 
-cat > "$work/fish_command" <<'CHIPAI_FISH_COMMAND'
-# >>> chipai command >>>
-# chipai: run the Windows binary from WSL; a native chipai wins
-{{CHIPAI_FISH_COMMAND}}# <<< chipai command <<<
-CHIPAI_FISH_COMMAND
+cat > "$work/fish_command" <<'CHAI_FISH_COMMAND'
+# >>> chai command >>>
+# chai: run the Windows binary from WSL; a native chai wins
+{{CHAI_FISH_COMMAND}}# <<< chai command <<<
+CHAI_FISH_COMMAND
 
 for file in "$HOME/.bashrc" "$HOME/.zshrc" "$HOME/.profile"; do
   write_blocks "$file" "$work/proxy" "$work/command"
@@ -165,17 +165,17 @@ check() {
     first="$gateway"
   fi
   if ! command -v timeout >/dev/null 2>&1 || ! command -v bash >/dev/null 2>&1; then
-    echo "chipai-wsl unknown"
+    echo "chai-wsl unknown"
     return 0
   fi
   for host in "$first" 127.0.0.1 "$gateway"; do
     [ -n "$host" ] || continue
     if timeout 1 bash -c "exec 3<>/dev/tcp/$host/$port" >/dev/null 2>&1; then
-      echo "chipai-wsl ok $host:$port"
+      echo "chai-wsl ok $host:$port"
       return 0
     fi
   done
-  echo "chipai-wsl down"
+  echo "chai-wsl down"
 }
 check
 "##;
@@ -184,15 +184,15 @@ check
 pub(super) const REMOVE_SCRIPT: &str = r#"set -eu
 for file in "$HOME/.bashrc" "$HOME/.zshrc" "$HOME/.profile" "$HOME/.config/fish/config.fish"; do
   [ -f "$file" ] || continue
-  sed -i '/^# >>> chipai >>>$/,/^# <<< chipai <<<$/d' "$file"
-  sed -i '/^# >>> chipai command >>>$/,/^# <<< chipai command <<<$/d' "$file"
+  sed -i '/^# >>> chai >>>$/,/^# <<< chai <<<$/d' "$file"
+  sed -i '/^# >>> chai command >>>$/,/^# <<< chai command <<<$/d' "$file"
 done
 "#;
 
 #[cfg(windows)]
 pub(super) const STALE_SCRIPT: &str = r#"for file in "$HOME/.bashrc" "$HOME/.zshrc" "$HOME/.profile" "$HOME/.config/fish/config.fish"; do
   [ -f "$file" ] || continue
-  grep -q '^# >>> chipai >>>$' "$file" || continue
+  grep -q '^# >>> chai >>>$' "$file" || continue
   grep -q 'wslinfo --networking-mode' "$file" && continue
   exit 0
 done

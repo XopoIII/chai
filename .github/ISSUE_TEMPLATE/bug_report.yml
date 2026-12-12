@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        `chipai support` writes `chipai-support.txt` with the facts a maintainer needs and no
+        `chai support` writes `chai-support.txt` with the facts a maintainer needs and no
         secrets: it never reads tokens or passwords. Paste it below, or attach the file.
   - type: textarea
     id: what
@@ -20,8 +20,8 @@ body:
     attributes:
       label: Steps to reproduce
       placeholder: |
-        1. chipai install
-        2. chipai check
+        1. chai install
+        2. chai check
         3. ...
     validations:
       required: true
@@ -29,7 +29,7 @@ body:
     id: support
     attributes:
       label: Diagnostics
-      description: Output of `chipai support`, or `chipai support --report` for JSON.
+      description: Output of `chai support`, or `chai support --report` for JSON.
       render: text
     validations:
       required: true
@@ -37,7 +37,7 @@ body:
     id: version
     attributes:
       label: Version
-      description: Output of `chipai --version`.
+      description: Output of `chai --version`.
     validations:
       required: true
   - type: input

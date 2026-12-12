@@ -1,19 +1,19 @@
 [package]
 name = "chipai"
-version = "0.23.1"
+version = "0.24.0"
 edition = "2024"
 rust-version = "1.100"
-description = "Proxy and scoped DNS for AI CLIs and sites blocked by region: Antigravity (agy), Gemini, ChatGPT, Claude, Copilot, Grok"
+description = "chai: proxy and scoped DNS for AI CLIs and sites blocked by region (Antigravity, Gemini, ChatGPT, Claude, Copilot, Grok)"
 license = "MIT"
-authors = ["chipai contributors"]
-repository = "https://github.com/XopoIII/chipai"
+authors = ["chai contributors"]
+repository = "https://github.com/XopoIII/chai"
 readme = "README.md"
 keywords = ["antigravity", "cli", "proxy", "dns", "region-lock"]
 categories = ["command-line-utilities", "development-tools"]
 exclude = ["/site", "/docs", "/scripts", "/.github"]
 
 [[bin]]
-name = "chipai"
+name = "chai"
 path = "src/main.rs"
 
 [profile.release]

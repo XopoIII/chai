@@ -1,6 +1,6 @@
-//! chipai — one command that runs Antigravity CLI and AI websites.
+//! chai — one command that runs Antigravity CLI and AI websites.
 //!
-//! Without arguments it opens a menu. `chipai install` puts a background service
+//! Without arguments it opens a menu. `chai install` puts a background service
 //! in place that keeps the loopback proxy and the scoped DNS relay alive after
 //! the terminal closes; every file it writes is journaled and removable.
 
@@ -63,7 +63,7 @@ use std::process::ExitCode;
 fn main() -> ExitCode {
     let code = run();
     // Only Windows changes anything here (the UTF-8 code page), and leaving it
-    // behind would surprise the shell that started chipai.
+    // behind would surprise the shell that started chai.
     term::restore();
     code
 }
@@ -100,7 +100,7 @@ fn run() -> ExitCode {
             commands::service::run(&style, args.service_action.as_deref(), &args)
         }
         cli::Command::Version => {
-            println!("chipai {}", env!("CARGO_PKG_VERSION"));
+            println!("chai {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
         cli::Command::Help => {

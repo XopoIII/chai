@@ -1,4 +1,4 @@
-//! `chipai service`: control the background relay and run it.
+//! `chai service`: control the background relay and run it.
 
 use std::process::ExitCode;
 
@@ -20,7 +20,7 @@ pub(crate) fn run(style: &Style, action: Option<&str>, args: &Args) -> ExitCode 
             if code == ExitCode::SUCCESS {
                 style.warn(
                     "shell",
-                    "new terminals still export the chipai proxy; start it again or run `chipai uninstall`",
+                    "new terminals still export the chai proxy; start it again or run `chai uninstall`",
                 );
             }
             code
@@ -108,7 +108,7 @@ fn report(style: &Style, verb: &str, result: Result<(), String>) -> ExitCode {
         Err(error) => {
             style.err("service", &error);
             if !service::is_installed() {
-                style.hint("install it first: sudo chipai install");
+                style.hint("install it first: sudo chai install");
             }
             ExitCode::from(1)
         }

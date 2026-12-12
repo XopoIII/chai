@@ -22,19 +22,19 @@ fourth is the plan; neither depends on the address the request leaves from.
 ## Confirm the layer
 
 ```sh
-chipai probe https://chatgpt.com     # the status the proxied path receives
-chipai doctor                        # relay, uplink, DNS, service, conflicts
+chai probe https://chatgpt.com     # the status the proxied path receives
+chai doctor                        # relay, uplink, DNS, service, conflicts
 ```
 
-The sign-in flow uses its own host, so a page that loads is not proof: `chipai web --group
+The sign-in flow uses its own host, so a page that loads is not proof: `chai web --group
 chatgpt --dry-run` lists every name the group routes before anything is written.
 
-## What chipai does
+## What chai does
 
 - Routes `chatgpt.com`, `chat.openai.com`, `openai.com`, `auth.openai.com` and
   `api.openai.com` through a verified relay with scoped DNS, so the page, the sign-in and
   the API leave from the same country.
-- `chipai exec <cmd>` starts an OpenAI-backed CLI on the same path, with the proxy set for
+- `chai exec <cmd>` starts an OpenAI-backed CLI on the same path, with the proxy set for
   that command only.
 - Leaves TLS end to end: the client completes the handshake with the real hostname, and no
   certificate is installed.
@@ -48,8 +48,8 @@ chatgpt --dry-run` lists every name the group routes before anything is written.
 ## Install
 
 ```sh
-curl -fsSL https://github.com/XopoIII/chipai/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/XopoIII/chai/releases/latest/download/install.sh | sh
 ```
 
-`chipai install` writes the service and the DNS rules, then makes one live request and names
+`chai install` writes the service and the DNS rules, then makes one live request and names
 the layer that refused. See [the comparison](comparison.md) and [browser access](browser-web.md).

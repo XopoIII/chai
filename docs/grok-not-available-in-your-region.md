@@ -18,18 +18,18 @@ a client that authenticates fine can still get a 403 on the first message.
 ## Confirm the layer
 
 ```sh
-chipai probe https://grok.com     # the status the proxied path receives
-chipai doctor                     # relay, uplink, DNS, service, conflicts
+chai probe https://grok.com     # the status the proxied path receives
+chai doctor                     # relay, uplink, DNS, service, conflicts
 ```
 
-A `403` with the region sentence is the server's answer, not a dead relay. `chipai doctor`
+A `403` with the region sentence is the server's answer, not a dead relay. `chai doctor`
 shows a relay that never answered separately, so the two are not confused.
 
-## What chipai does
+## What chai does
 
 - Routes `grok.com`, `grok.x.ai`, `api.x.ai`, `console.x.ai`, `accounts.x.ai`,
   `docs.x.ai` and the CDN hosts through a verified relay with scoped DNS.
-- `chipai exec <cmd>` starts an xAI-backed CLI on the same path, with the proxy set for
+- `chai exec <cmd>` starts an xAI-backed CLI on the same path, with the proxy set for
   that command only.
 - Leaves TLS end to end: the client completes the handshake with the real hostname, and no
   certificate is installed.
@@ -43,8 +43,8 @@ shows a relay that never answered separately, so the two are not confused.
 ## Install
 
 ```sh
-curl -fsSL https://github.com/XopoIII/chipai/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/XopoIII/chai/releases/latest/download/install.sh | sh
 ```
 
-`chipai install` writes the service and the DNS rules, then makes one live request and names
+`chai install` writes the service and the DNS rules, then makes one live request and names
 the layer that refused. See [the comparison](comparison.md) and [browser access](browser-web.md).

@@ -57,7 +57,7 @@ impl Planning {
     }
 }
 
-/// The resolver that was active before chipai, used to forward every other name.
+/// The resolver that was active before chai, used to forward every other name.
 pub(crate) fn upstream_resolver() -> Option<std::net::SocketAddr> {
     use std::net::{IpAddr, Ipv4Addr, SocketAddr};
     if let Ok(text) = std::fs::read_to_string("/etc/resolv.conf") {
@@ -341,7 +341,7 @@ mod tests {
 
     #[test]
     fn the_hold_mark_is_read_from_any_data_directory() {
-        let dir = std::env::temp_dir().join(format!("chipai-hold-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("chai-hold-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         assert!(held_for(&dir).is_none());
         std::fs::write(hold_path(&dir), "0").unwrap();

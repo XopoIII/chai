@@ -3,7 +3,7 @@
 //! A probe sees one moment. A relay that failed twice this morning is a worse
 //! candidate than one that answered every time, even when both answer now, so
 //! the counters persist next to the other state and only reorder the addresses
-//! the user already has. An untested relay keeps its place: chipai never demotes
+//! the user already has. An untested relay keeps its place: chai never demotes
 //! an address it has not tried.
 
 use std::collections::BTreeMap;
@@ -134,7 +134,7 @@ fn save(path: &Path, entries: &BTreeMap<String, Entry>) {
     if std::fs::create_dir_all(parent).is_err() {
         return;
     }
-    let mut text = String::from("# chipai relay counters\n");
+    let mut text = String::from("# chai relay counters\n");
     for (relay, entry) in entries {
         let _ = writeln!(
             text,
@@ -172,7 +172,7 @@ mod tests {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |duration| duration.subsec_nanos());
-        std::env::temp_dir().join(format!("chipai-stats-{unique}-{nanos}"))
+        std::env::temp_dir().join(format!("chai-stats-{unique}-{nanos}"))
     }
 
     #[test]

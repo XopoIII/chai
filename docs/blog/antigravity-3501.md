@@ -34,10 +34,10 @@ Before assuming a thread is about you, line up these five:
 ## How to collect your own five
 
 ```sh
-chipai status           # service, proxy, browser rules, agy, model, relay
-chipai check --json     # real request, failure class, relay that carried it
-chipai doctor           # installs, foreign tools, uplink
-chipai support          # a bundle with the status, doctor output and the log tail
+chai status           # service, proxy, browser rules, agy, model, relay
+chai check --json     # real request, failure class, relay that carried it
+chai doctor           # installs, foreign tools, uplink
+chai support          # a bundle with the status, doctor output and the log tail
 ```
 
 With those four, the comparison takes a minute: either your version, platform and failure class
@@ -53,7 +53,7 @@ match the thread, or they do not. If they do not, the thread is background, not 
 
 ## If nothing matches
 
-Write the case down with the five facts and the `chipai support` bundle. A report that names the
+Write the case down with the five facts and the `chai support` bundle. A report that names the
 version, the failure class and the relay is useful to everyone; a report that repeats an issue
 number is useful to nobody. And if you maintain a tool, publish the case on your own
 documentation instead of adding a "me too" to somebody else's tracker: the next reader will

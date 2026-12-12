@@ -305,7 +305,7 @@ fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 }
 
 fn write_atomically(path: &Path, data: &[u8]) -> Result<(), String> {
-    let temporary = path.with_extension("chipai-ide-new");
+    let temporary = path.with_extension("chai-ide-new");
     std::fs::write(&temporary, data)
         .map_err(|error| format!("cannot write {}: {error}", temporary.display()))?;
     #[cfg(unix)]
@@ -421,7 +421,7 @@ mod tests {
 
     #[test]
     fn an_unrelated_binary_is_unsupported() {
-        let dir = std::env::temp_dir().join(format!("chipai-ide-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("chai-ide-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("temp dir");
         let path = dir.join("language_server");
         std::fs::write(&path, b"no gate here").expect("fixture");
@@ -431,7 +431,7 @@ mod tests {
 
     #[test]
     fn a_patched_fixture_is_recognised_and_reversed() {
-        let dir = std::env::temp_dir().join(format!("chipai-ide2-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("chai-ide2-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("temp dir");
         let path = dir.join("language_server");
         std::fs::write(&path, b"--ineligibleTiers--").expect("fixture");

@@ -2,7 +2,7 @@
 //!
 //! The code is the contract. A human sentence may be rewritten between releases
 //! and an address appears in a name, so neither is safe to branch on. `code` and
-//! `zone` are stable, which is what makes `chipai doctor --from report.json` able
+//! `zone` are stable, which is what makes `chai doctor --from report.json` able
 //! to replay somebody else's report on this machine without touching the network.
 
 use std::fmt::Write as _;
@@ -16,7 +16,7 @@ use codes::classify;
 /// Which part of the machine a row describes.
 ///
 /// The zone decides who can fix it, the same way the error index sorts client
-/// messages: a network row is chipai's, an account row is not.
+/// messages: a network row is chai's, an account row is not.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Zone {
     Network,
@@ -160,7 +160,7 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Row>, String> {
     let bytes = text.as_bytes();
     let mut index = text
         .find("\"checks\":")
-        .ok_or_else(|| "the file has no `checks` array; run `chipai doctor --json`".to_owned())?
+        .ok_or_else(|| "the file has no `checks` array; run `chai doctor --json`".to_owned())?
         + "\"checks\":".len();
     index = skip_space(bytes, index);
     if bytes.get(index) != Some(&b'[') {
@@ -241,7 +241,7 @@ fn string_end(bytes: &[u8], start: usize) -> Result<usize, String> {
 /// One row from one object.
 fn parse_row(object: &str) -> Result<Row, String> {
     let name = string_field(object, "name").ok_or_else(|| {
-        "a row has no `name`; the report is not from `chipai doctor --json`".to_owned()
+        "a row has no `name`; the report is not from `chai doctor --json`".to_owned()
     })?;
     let ok = bool_field(object, "ok").unwrap_or(true);
     let code = adopt_code(&name, string_field(object, "code"));
