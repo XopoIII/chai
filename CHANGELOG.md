@@ -4,6 +4,15 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## 0.24.1 — 2026-12-13
+
+### Fixed
+
+- `chai patch` on x86_64 picks the login gate when Antigravity CLI also carries a
+  consumer-plan gate, and `chai patch status` recognizes a patched login gate.
+- The macOS service update waits up to 15 seconds for launchd to unregister the old job.
+- The snapshot test uses a unique temporary file name.
+
 ## 0.24.0 — 2026-12-12
 
 ### Changed

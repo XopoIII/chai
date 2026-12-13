@@ -1,6 +1,6 @@
 [package]
 name = "chipai"
-version = "0.24.0"
+version = "0.24.1"
 edition = "2024"
 rust-version = "1.100"
 description = "chai: proxy and scoped DNS for AI CLIs and sites blocked by region (Antigravity, Gemini, ChatGPT, Claude, Copilot, Grok)"
