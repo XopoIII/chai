@@ -88,6 +88,23 @@ if (howto.length > 0) {
   });
 }
 
+// A two-level trail is enough for a search result and stays true for every page: the
+// section pages are generated, so the only parent that always exists is the home page.
+const crumbs = id
+  ? {
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        {
+          '@type': 'ListItem',
+          position: 1,
+          name: 'chai',
+          item: `${siteUrl}${basePath}/`,
+        },
+        { '@type': 'ListItem', position: 2, name: title, item: url },
+      ],
+    }
+  : null;
+
 const graph = isHome
   ? [
       application,
@@ -99,6 +116,7 @@ const graph = isHome
       ? [article]
       : [];
 
+if (crumbs) graph.push(crumbs);
 graph.push(...extras);
 
 const json = JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(
@@ -122,6 +140,8 @@ const twitterTags = [
     <meta name={name} content={content} />
   ))
 }
+
+<meta property="og:locale:alternate" content={lang === 'ru' ? 'en' : 'ru'} />
 
 {
   graph.length > 0 && (
