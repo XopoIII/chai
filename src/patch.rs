@@ -1,9 +1,10 @@
 //! Bookkeeping and the optional eligibility patch for the `agy` binary.
 //!
 //! The patch flips the single client-side eligibility flag that the CLI reads
-//! after sign-in. It is applied only when exactly one known byte signature
-//! matches, the original is backed up first, and the result is re-signed ad
-//! hoc. `chai patch restore` puts the original bytes back.
+//! after sign-in. It is applied only when a known byte signature matches (the
+//! login gate wins when a second, unpatched gate shares its prefix), the
+//! original is backed up first, and the result is re-signed ad hoc.
+//! `chai patch restore` puts the original bytes back.
 
 use std::path::{Path, PathBuf};
 
@@ -167,7 +168,7 @@ pub(crate) struct Applied {
     pub(crate) backup: PathBuf,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Gate {
     /// arm64: the flag load `LDRB W2,[X0,#8]` becomes `MOV W2,#1`.
     Arm64(usize),
@@ -250,15 +251,23 @@ fn known_gate(data: &[u8]) -> Option<Gate> {
         }
     }
     let backend = [0x48, 0x85, 0xC0, 0x0F, 0x85];
+    // CLI 1.5.28 added a consumer-plan gate ahead of the login gate. Both share
+    // this error/nil/flag prefix; only the login gate moves the auth result to
+    // RAX before calling the ineligibility helper, so prefer that candidate and
+    // keep the first match only when no such candidate exists.
+    let mut fallback = None;
     for position in find_all(data, &backend) {
         let start = position + 18;
         if data.get(start..start + 4) == Some(&[0x80, 0x79, 0x08, 0x00])
             && data.get(start + 4..start + 6) == Some(&[0x0F, 0x85])
         {
-            return Some(Gate::X64Backend(start));
+            if data.get(start + 10..start + 13) == Some(&[0x48, 0x89, 0xC8]) {
+                return Some(Gate::X64Backend(start));
+            }
+            fallback.get_or_insert(Gate::X64Backend(start));
         }
     }
-    None
+    fallback
 }
 
 fn patched_gate(data: &[u8]) -> bool {
@@ -273,7 +282,14 @@ fn patched_gate(data: &[u8]) -> bool {
         }
     }
     for position in find_all(data, &[0x90, 0x90, 0x90, 0x90, 0x0F, 0x85]) {
-        if position >= 9 && data[position - 9..position - 4] == [0x48, 0x85, 0xC0, 0x0F, 0x84] {
+        if position < 9 {
+            continue;
+        }
+        let prefix = &data[position - 9..position - 4];
+        let login = data.get(position + 10..position + 13) == Some(&[0x48, 0x89, 0xC8]);
+        if prefix == &[0x48, 0x85, 0xC0, 0x0F, 0x84][..]
+            || (prefix == &[0x48, 0x85, 0xC9, 0x0F, 0x84][..] && login)
+        {
             return true;
         }
     }
@@ -290,10 +306,12 @@ pub(crate) fn state() -> Result<State, String> {
 pub(crate) fn state_at(path: &Path) -> Result<State, String> {
     let data =
         std::fs::read(path).map_err(|error| format!("cannot read {}: {error}", path.display()))?;
-    Ok(if known_gate(&data).is_some() {
-        State::Stock
-    } else if patched_gate(&data) {
+    // A patched login gate wins over a stock gate that is still present: newer
+    // CLIs carry a second (plan) gate that chai does not patch.
+    Ok(if patched_gate(&data) {
         State::Patched
+    } else if known_gate(&data).is_some() {
+        State::Stock
     } else {
         State::Unsupported
     })
@@ -309,11 +327,10 @@ pub(crate) fn apply() -> Result<Applied, String> {
 pub(crate) fn apply_at(agy: &crate::provider::Agy) -> Result<Applied, String> {
     let data = std::fs::read(&agy.path)
         .map_err(|error| format!("cannot read {}: {error}", agy.path.display()))?;
-    let gate = known_gate(&data);
-    if gate.is_none() && patched_gate(&data) {
+    if patched_gate(&data) {
         return Err(format!("{} is already patched", agy.path.display()));
     }
-    let Some(gate) = gate else {
+    let Some(gate) = known_gate(&data) else {
         return Err(format!(
             "no verified byte signature for agy v{} at {}: the eligibility gate stays \
              in place, so the CLI keeps refusing. Run `chai update` — a new \
@@ -379,4 +396,58 @@ fn write_atomically(path: &Path, data: &[u8]) -> Result<(), String> {
     }
     std::fs::rename(&temporary, path)
         .map_err(|error| format!("cannot replace {}: {error}", path.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The login gate of Antigravity CLI 1.5.30 on Apple Silicon: CBNZ X1 (error),
+    /// CBZ X0 (nil result), LDRB W2,[X0,#8], TBZ W2,#0 (eligible), BL.
+    const ARM64_LOGIN: [u8; 20] = [
+        0x41, 0x18, 0x00, 0xB5, 0xA0, 0x0B, 0x00, 0xB4, 0x02, 0x20, 0x40, 0x39, 0x62, 0x0B, 0x00,
+        0x37, 0x38, 0xCC, 0xFE, 0x97,
+    ];
+
+    #[test]
+    fn the_arm64_login_gate_is_found() {
+        let mut data = vec![0u8; 8];
+        data.extend_from_slice(&ARM64_LOGIN);
+        assert_eq!(known_gate(&data), Some(Gate::Arm64(16)));
+    }
+
+    /// The shared error/nil/flag prefix of the x64 backend gates, followed by
+    /// `tail` where the two gates differ.
+    fn x64_backend(tail: &[u8]) -> Vec<u8> {
+        let mut data = vec![
+            0x48, 0x85, 0xC0, 0x0F, 0x85, 0x00, 0x00, 0x00, 0x00, 0x48, 0x85, 0xC9, 0x0F, 0x84,
+            0x00, 0x00, 0x00, 0x00, 0x80, 0x79, 0x08, 0x00, 0x0F, 0x85, 0x00, 0x00, 0x00, 0x00,
+        ];
+        data.extend_from_slice(tail);
+        data
+    }
+
+    #[test]
+    fn the_x64_login_gate_wins_over_the_plan_gate() {
+        let mut data = x64_backend(&[0x48, 0x8B, 0x94, 0x24]);
+        let start = data.len();
+        data.extend_from_slice(&x64_backend(&[0x48, 0x89, 0xC8, 0xE8]));
+        assert_eq!(known_gate(&data), Some(Gate::X64Backend(start + 18)));
+    }
+
+    #[test]
+    fn a_plan_only_backend_gate_is_the_fallback() {
+        assert_eq!(
+            known_gate(&x64_backend(&[0x48, 0x8B, 0x94, 0x24])),
+            Some(Gate::X64Backend(18))
+        );
+    }
+
+    #[test]
+    fn a_patched_x64_login_gate_is_recognized() {
+        let mut data = x64_backend(&[]);
+        data[18..22].copy_from_slice(&[0x90, 0x90, 0x90, 0x90]);
+        data.extend_from_slice(&[0x48, 0x89, 0xC8]);
+        assert!(patched_gate(&data));
+    }
 }
