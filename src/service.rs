@@ -307,8 +307,11 @@ pub(crate) fn cleanup_old_binary() {
 }
 
 /// Waits until the service manager reports the service as stopped.
+///
+/// launchd unregisters a job asynchronously and can take several seconds on a
+/// loaded machine, so the window is 15 seconds rather than a brief check.
 pub(crate) fn wait_until_inactive() {
-    for _ in 0..10 {
+    for _ in 0..50 {
         if !is_active() {
             return;
         }
