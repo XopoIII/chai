@@ -91,13 +91,18 @@ fn now() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
 
     fn temporary() -> PathBuf {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
         let unique = std::process::id() as u64;
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |duration| duration.subsec_nanos());
-        std::env::temp_dir().join(format!("chai-last-good-{unique}-{nanos}.conf"))
+        // Two tests can reach this line in the same clock tick, so a counter
+        // keeps their files apart.
+        let sequence = NEXT.fetch_add(1, Ordering::Relaxed);
+        std::env::temp_dir().join(format!("chai-last-good-{unique}-{nanos}-{sequence}.conf"))
     }
 
     #[test]
