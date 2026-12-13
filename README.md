@@ -1,5 +1,7 @@
 # chai
 
+![chai install --dry-run: the network measurement before anything changes](docs/images/install-dry-run.png)
+
 English · [Russian](README.ru.md)
 
 [![Docs](https://img.shields.io/badge/docs-xopoiii.github.io-a45a1a?style=flat-square)](https://xopoiii.github.io/chai/)
@@ -175,8 +177,6 @@ Every screen shares one palette and one layout: a wordmark with its live state o
 line, dim section rules, one aligned label column and a closing card that says what changed
 and what to do next. The menu is navigated with the arrow keys, and each entry names what the
 action does; typing its number still works.
-
-![chai install --dry-run: the network measurement before anything changes](docs/images/install-dry-run.png)
 
 `chai install --dry-run` runs the whole measurement and prints this panel before anything
 changes. The relay address is masked in the image; a real run prints the address it measured.
