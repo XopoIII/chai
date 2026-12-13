@@ -28,7 +28,7 @@ export default defineConfig({
         Head: './src/components/Head.astro',
       },
       description:
-        'Proxy and scoped DNS for Antigravity CLI (agy), Gemini, ChatGPT, Claude, Copilot and Grok in a region-locked network. One command, no VPN, TLS untouched.',
+        'Proxy, scoped DNS and an account-gate patch for the Antigravity CLI and app plus AI sites in a region-locked network: Gemini, ChatGPT, Claude, Copilot and Grok. One command, no VPN, TLS untouched.',
       favicon: '/favicon.svg',
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/XopoIII/chai' }],
       lastUpdated: false,

@@ -4,9 +4,10 @@
 
 [English](README.md) · Русский
 
-**Одна команда для AI CLI и AI-сайтов, которые блокирует регион.** Antigravity CLI (`agy`),
-Gemini, AI Studio, Flow, ChatGPT, Claude, Copilot и Grok идут через один проверенный relay.
-Без VPN, без платных тарифов; TLS остаётся сквозным, сертификаты не подменяются.
+**Одна команда для AI CLI, приложения Antigravity и AI-сайтов, которые блокирует регион.**
+Antigravity CLI (`agy`), приложение Antigravity, Gemini, AI Studio, Flow, ChatGPT, Claude,
+Copilot и Grok идут через один проверенный relay. Без VPN, без платных тарифов; TLS
+остаётся сквозным, сертификаты не подменяются.
 
 ```sh
 curl -fsSL https://github.com/XopoIII/chai/releases/latest/download/install.sh | sh
@@ -17,7 +18,7 @@ curl -fsSL https://github.com/XopoIII/chai/releases/latest/download/install.sh |
 доказывает путь. `chai check` повторяет этот вердикт в любой момент:
 
 ```text
-  chai 0.24.1
+  chai 0.24.2
   ✓ models  34 available
   ✓ live    the proxied path works end to end
   · relay   45.91.138.24
@@ -358,8 +359,8 @@ Antigravity; общий и публичный список relay;
 блок в shell, бинарник и конфигурацию. `chai` и `chai run` ничего не меняют, а
 `chai uninstall` удаляет каждый записанный файл.
 
-**Какие сервисы покрыты?** Antigravity CLI, Gemini, AI Studio, Flow, ChatGPT, Claude,
-Copilot и Grok. Другие CLI наследуют тот же прокси через `chai exec`; всё остальное идёт
+**Какие сервисы покрыты?** Antigravity CLI и приложение, Gemini, AI Studio, Flow,
+ChatGPT, Claude, Copilot и Grok. Другие CLI наследуют тот же прокси через `chai exec`; всё остальное идёт
 напрямую.
 
 **Почему список моделей пуст?** У трёх разных причин один симптом: мёртвый relay, аккаунт,

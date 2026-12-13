@@ -4,6 +4,17 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## 0.24.2 — 2026-12-13
+
+### Changed
+
+- The README, the GitHub description, the site and `llms.txt` say that chai carries the
+  Antigravity CLI **and the Antigravity app**, next to Gemini, ChatGPT, Claude, Copilot and
+  Grok. The account-gate patch applies to `agy` and to the Antigravity language server, which
+  is where the app's gate lives; the Electron bundle itself is still not patched.
+- `llms.txt` names `chai patch` and its revert, so an assistant answering "does it change my
+  binaries" has the backup-and-restore fact.
+
 ## 0.24.1 — 2026-12-13
 
 ### Fixed

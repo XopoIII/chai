@@ -1,17 +1,20 @@
 # chai
 
-> chai is a free, MIT-licensed Rust command-line tool that routes AI CLIs and AI websites
-> through a relay in a region-locked network: Antigravity CLI (`agy`), Gemini, AI Studio,
-> Flow, ChatGPT, Claude, Copilot and Grok, plus any other command started with `chai exec`.
-> It runs a loopback proxy, scoped DNS rules and a session proxy. It creates no VPN tunnel,
-> installs no certificate, and does not replace TLS certificates: the client still performs
-> its own handshake with the real hostname.
+> chai is a free, MIT-licensed Rust command-line tool that routes AI CLIs, the Antigravity
+> app and AI websites through a relay in a region-locked network: Antigravity CLI (`agy`),
+> Gemini, AI Studio, Flow, ChatGPT, Claude, Copilot and Grok, plus any other command started
+> with `chai exec`. It runs a loopback proxy, scoped DNS rules and a session proxy. It
+> creates no VPN tunnel, installs no certificate, and does not replace TLS certificates: the
+> client still performs its own handshake with the real hostname.
+>
+> `chai patch` can also remove the client-side account gate from `agy` and from the
+> Antigravity language server, keeping a backup and reverting with one command.
 >
 > `chai check` proves the path with one real request and names the layer that refused when
 > it fails: relay, uplink, DNS, service, client or account. `chai doctor` reports the same
 > findings without changing anything.
 
-Version: 0.24.1. Last verified: 2026-12-13.
+Version: 0.24.2. Last verified: 2026-12-13.
 
 Key facts:
 
