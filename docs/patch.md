@@ -73,6 +73,9 @@ uninstall` restores everything it patched before it removes the files.
 - The patch removes a client-side check. Google still decides what to serve: Claude and
   GPT-OSS answer from a blocked region, Gemini needs the relay path (`chai web`), and an
   account blocked server-side stays blocked.
+- Antigravity CLI 1.5.28+ carries a second gate, `checkConsumerPlanEligibility`, next to the
+  sign-in gate. It checks the account's consumer plan, not its location, so chai leaves it in
+  place: the patch removes only the refusal that names a country.
 - Antigravity's terms do not allow modifying the client. The change is local, reversible
   and made by the person who runs the command; `--no-patch` skips it during install.
 - Each app update is a new binary: patch it again.
