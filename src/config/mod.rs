@@ -33,6 +33,9 @@ pub(crate) struct Config {
     pub(crate) smart_dns_providers: Vec<String>,
     /// Fall back to a provider's `DoH` endpoint when plain DNS is filtered.
     pub(crate) smart_dns_doh: bool,
+    /// Secret a WSL distribution presents when it reaches the proxy over the
+    /// host interface. Loopback peers never need it.
+    pub(crate) wsl_token: Option<String>,
 }
 
 impl Default for Config {
@@ -56,6 +59,7 @@ impl Default for Config {
             smart_dns: true,
             smart_dns_providers: Vec::new(),
             smart_dns_doh: true,
+            wsl_token: None,
         }
     }
 }
@@ -278,6 +282,9 @@ impl Config {
                         config.proxy_port = port;
                     }
                 }
+                "wsl_token" if value.len() >= crate::auth::MIN_LEN => {
+                    config.wsl_token = Some(value);
+                }
                 _ => {}
             }
         }
@@ -328,7 +335,7 @@ impl Config {
             return;
         }
         let _ = std::fs::create_dir_all(config_dir());
-        let _ = std::fs::write(&path, TEMPLATE);
+        let _ = write_template(&path);
     }
 }
 
@@ -339,7 +346,9 @@ pub(crate) fn system_config_path() -> PathBuf {
 
 mod write;
 
-pub(crate) use write::{set_auto_update, set_relays, write_template};
+#[cfg(windows)]
+pub(crate) use write::set_wsl_token;
+pub(crate) use write::{restrict, set_auto_update, set_relays, write_template};
 
 const TEMPLATE: &str = "# chai configuration\n\
 #\n\
@@ -381,110 +390,4 @@ smart_dns = yes\n\
 # catalog = https://raw.githubusercontent.com/XopoIII/chai/main/catalog.txt\n";
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn temporary() -> PathBuf {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |duration| duration.subsec_nanos());
-        std::env::temp_dir().join(format!("chai-config-{}-{nanos}.conf", std::process::id()))
-    }
-
-    #[test]
-    fn a_relay_line_is_replaced_and_removed() {
-        let path = temporary();
-        std::fs::write(&path, "relay = 1.1.1.1\nhosts = a.example\n").unwrap();
-        set_relays(&path, &["2.2.2.2".to_owned(), "3.3.3.3".to_owned()]).unwrap();
-        let text = std::fs::read_to_string(&path).unwrap();
-        assert!(text.contains("relay = 2.2.2.2, 3.3.3.3"));
-        assert!(text.contains("hosts = a.example"));
-        assert!(!text.contains("1.1.1.1"));
-        set_relays(&path, &[]).unwrap();
-        let text = std::fs::read_to_string(&path).unwrap();
-        assert!(!text.contains("relay ="));
-        assert!(text.contains("hosts = a.example"));
-        let _ = std::fs::remove_file(&path);
-    }
-
-    #[test]
-    fn parses_relays_hosts_and_timeout() {
-        let config =
-            Config::parse("relay = 1.1.1.1, 2.2.2.2\nhosts = A.com, b.com\ntimeout = 30\n");
-        assert_eq!(config.relays, vec!["1.1.1.1", "2.2.2.2"]);
-        assert_eq!(config.hosts, vec!["a.com", "b.com"]);
-        assert_eq!(config.timeout, 30);
-    }
-
-    #[test]
-    fn keeps_defaults_when_empty() {
-        let config = Config::parse("# empty\n");
-        assert_eq!(config.relays.len(), 0);
-        assert_eq!(
-            config.hosts,
-            vec![
-                "daily-cloudcode-pa.googleapis.com".to_owned(),
-                "aicode.googleapis.com".to_owned(),
-                "generativelanguage.googleapis.com".to_owned(),
-            ]
-        );
-    }
-
-    #[test]
-    fn direct_first_is_opt_in() {
-        assert!(!Config::default().direct_first);
-        assert!(Config::parse("direct_first = yes\n").direct_first);
-        assert!(!Config::parse("route_all = yes\n").direct_first);
-        assert!(Config::parse("route_all = no\n").direct_first);
-    }
-
-    #[test]
-    fn clamps_timeout() {
-        let low = Config::parse("timeout = 1\n");
-        assert_eq!(low.timeout, 3);
-        let high = Config::parse("timeout = 9999\n");
-        assert_eq!(high.timeout, 120);
-    }
-
-    #[test]
-    fn parses_and_writes_the_auto_update_flag() {
-        assert!(!Config::default().auto_update);
-        assert!(Config::parse("auto_update = yes\n").auto_update);
-        assert!(!Config::parse("auto_update = no\n").auto_update);
-        let path = std::env::temp_dir().join("chai-config-test.conf");
-        let _ = std::fs::remove_file(&path);
-        set_auto_update(&path, true).unwrap();
-        let first = std::fs::read_to_string(&path).unwrap();
-        assert!(first.contains("auto_update = yes"));
-        set_auto_update(&path, false).unwrap();
-        let second = std::fs::read_to_string(&path).unwrap();
-        assert!(second.contains("auto_update = no"));
-        assert_eq!(
-            second
-                .lines()
-                .filter(|line| line.trim_start().starts_with("auto_update"))
-                .count(),
-            1
-        );
-        let _ = std::fs::remove_file(&path);
-    }
-
-    #[test]
-    fn compares_settings_by_value() {
-        let base = Config::default();
-        let mut other = Config::default();
-        assert!(base.same_settings(&other));
-        other.hosts.reverse();
-        assert!(base.same_settings(&other));
-        other.proxy_port = 9000;
-        assert!(!base.same_settings(&other));
-    }
-
-    #[test]
-    fn reads_the_proxy_port_and_rejects_privileged_ones() {
-        assert_eq!(Config::parse("proxy_port = 9100\n").proxy_port, 9100);
-        assert_eq!(Config::parse("proxy_port = 80\n").proxy_port, 8899);
-        assert_eq!(Config::parse("proxy_port = nope\n").proxy_port, 8899);
-        assert_eq!(Config::default().proxy_port, 8899);
-    }
-}
+mod tests;

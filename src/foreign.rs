@@ -123,11 +123,42 @@ fn comment(text: &str, watched: &BTreeSet<String>) -> (String, usize) {
     (out, changed)
 }
 
+/// Reports a hosts file chai cannot read as UTF-8.
+///
+/// A Russian Windows install often carries Windows-1251 comments in `hosts`.
+/// Rewriting such a file from a lossy read empties everything chai did not
+/// write, so the row asks for a conversion instead.
+pub(crate) fn hosts_encoding_check() -> Option<Check> {
+    let path = hosts_path();
+    let bytes = std::fs::read(&path).ok()?;
+    if std::str::from_utf8(&bytes).is_ok() {
+        return None;
+    }
+    Some(Check {
+        name: "hosts encoding".to_owned(),
+        ok: false,
+        detail: format!(
+            "{} is not UTF-8 (Windows-1251 is common); convert it before chai \
+             comments out a pin, or the file will be left alone",
+            path.display()
+        ),
+    })
+}
+
 /// Comments out the pinned lines, keeping a copy for `chai revert`.
 pub(crate) fn clean_hosts(config: &Config) -> Result<usize, String> {
     let path = hosts_path();
-    let text = std::fs::read_to_string(&path)
-        .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+    let text = std::fs::read_to_string(&path).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::InvalidData {
+            format!(
+                "{} is not UTF-8; convert it first — chai never rewrites a file \
+                 it cannot read back exactly",
+                path.display()
+            )
+        } else {
+            format!("cannot read {}: {error}", path.display())
+        }
+    })?;
     let (rewritten, changed) = comment(&text, &watched(config));
     if changed == 0 {
         return Ok(0);

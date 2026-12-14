@@ -51,6 +51,18 @@ and chai reports it instead of writing a guess into a 200 MB binary.
 Every copy is patched, not only the one in `PATH`: the Windows app starts the Windows
 server, and a WSL workspace starts the Linux one inside the distribution.
 
+## The macOS bundle signature
+
+An `.app` is sealed by `Contents/_CodeSignature/CodeResources`, which records a hash of every
+resource inside it — including `Contents/Resources/bin/language_server`. Rewriting that file
+therefore breaks the seal even when macOS reports the binary itself as signed, and Gatekeeper
+answers with "the application is damaged" instead of the usual warning.
+
+chai signs the patched binary ad hoc and then re-signs the enclosing bundle, which rewrites
+the seal over the new bytes. If the bundle cannot be signed, the original binary is put back:
+it still carries the signature Google shipped, so the untouched seal is valid again.
+`chai doctor` verifies the seal and names the bundle when it does not hold.
+
 ## After an Antigravity update
 
 The app replaces its language server, and the next start downloads the build that matches

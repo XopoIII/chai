@@ -291,6 +291,8 @@ pub(crate) fn copy_user_config(home: &Path) -> Result<(), String> {
 /// Ensures the service has a system config after an update.
 pub(crate) fn ensure_system_config(style: &Style) {
     if crate::config::system_config_path().exists() {
+        #[cfg(windows)]
+        ensure_token_row(style);
         return;
     }
     match copy_user_config(&user_home()) {
@@ -300,6 +302,34 @@ pub(crate) fn ensure_system_config(style: &Style) {
         ),
         Err(error) => style.warn("config", &error),
     }
+    #[cfg(windows)]
+    ensure_token_row(style);
+}
+
+/// Adds the WSL proxy token to the system config when it is missing.
+///
+/// The service runs as SYSTEM, so the token has to live in the config both the
+/// daemon and `chai wsl install` read. A config without one is not an error: the
+/// proxy simply refuses every non-loopback peer until the next `chai install`.
+#[cfg(windows)]
+fn ensure_token_row(style: &Style) {
+    let target = crate::config::system_config_path();
+    match ensure_token(&target) {
+        Ok(true) => style.ok("token", "WSL requests are authenticated"),
+        Ok(false) => {}
+        Err(error) => style.warn("token", &error),
+    }
+}
+
+/// Writes a token when the config has none; `true` when it wrote one.
+#[cfg(windows)]
+pub(crate) fn ensure_token(path: &Path) -> Result<bool, String> {
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    if Config::parse(&text).wsl_token.is_some() {
+        return Ok(false);
+    }
+    crate::config::set_wsl_token(path, &crate::auth::generate())?;
+    Ok(true)
 }
 
 fn remove_system_files(style: &Style) {

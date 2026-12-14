@@ -22,6 +22,13 @@ pub(crate) fn available() -> bool {
 /// Writes the proxy block into every installed distribution.
 pub(crate) fn install(style: &Style) -> Result<(), String> {
     let config = install_config();
+    if config.wsl_token.is_none() {
+        style.warn(
+            "wsl",
+            "no proxy token in the system config; run `chai install` so WSL can \
+             authenticate to the proxy",
+        );
+    }
     firewall(style, true);
     let script = install_script(&config);
     run(style, &script, "proxy block written")
@@ -48,6 +55,7 @@ fn install_script(config: &Config) -> String {
         .replace("{{CHAI_COMMAND}}", &posix)
         .replace("{{CHAI_FISH_COMMAND}}", &fish)
         .replace("{{PORT}}", &config.proxy_port.to_string())
+        .replace("{{TOKEN}}", config.wsl_token.as_deref().unwrap_or(""))
         .replace("{{CLOUD_POSIX}}", &posix_quote(endpoint))
         .replace("{{CLOUD_FISH}}", &fish_quote(endpoint))
 }
@@ -132,7 +140,7 @@ fn firewall(style: &Style, add: bool) {
             style.warn("firewall", "run as administrator to remove the WSL rule");
             return;
         }
-        let _ = std::process::Command::new("netsh")
+        let _ = crate::provider::system_command("netsh")
             .args(["advfirewall", "firewall", "delete", "rule", RULE])
             .output();
         return;
@@ -149,10 +157,10 @@ fn firewall(style: &Style, add: bool) {
         return;
     }
     let port = install_config().proxy_port;
-    let _ = std::process::Command::new("netsh")
+    let _ = crate::provider::system_command("netsh")
         .args(["advfirewall", "firewall", "delete", "rule", RULE])
         .output();
-    let output = std::process::Command::new("netsh")
+    let output = crate::provider::system_command("netsh")
         .args([
             "advfirewall",
             "firewall",
@@ -180,7 +188,7 @@ fn firewall(style: &Style, add: bool) {
 
 #[cfg(windows)]
 fn rule_exists(rule: &str) -> bool {
-    std::process::Command::new("netsh")
+    crate::provider::system_command("netsh")
         .args(["advfirewall", "firewall", "show", "rule", rule])
         .output()
         .is_ok_and(|output| output.status.success())
@@ -199,7 +207,7 @@ fn run(style: &Style, script: &str, done: &str) -> Result<(), String> {
     let encoded = base64(script.as_bytes());
     let command = format!("echo {encoded} | base64 -d | sh");
     for distro in distros {
-        let output = std::process::Command::new("wsl.exe")
+        let output = crate::provider::system_command("wsl.exe")
             .args(["-d", &distro, "-e", "sh", "-c", &command])
             .output()
             .map_err(|error| format!("cannot run wsl.exe: {error}"))?;
@@ -255,7 +263,7 @@ pub(crate) fn stale_blocks() -> Vec<String> {
     distros
         .into_iter()
         .filter(|distro| {
-            std::process::Command::new("wsl.exe")
+            crate::provider::system_command("wsl.exe")
                 .args(["-d", distro, "-e", "sh", "-c", scripts::STALE_SCRIPT])
                 .output()
                 .is_ok_and(|output| output.status.success())
@@ -265,7 +273,7 @@ pub(crate) fn stale_blocks() -> Vec<String> {
 
 #[cfg(windows)]
 pub(crate) fn distros() -> Result<Vec<String>, String> {
-    let output = std::process::Command::new("wsl.exe")
+    let output = crate::provider::system_command("wsl.exe")
         .args(["-l", "-q"])
         .output()
         .map_err(|error| format!("cannot run wsl.exe: {error}"))?;
@@ -370,6 +378,22 @@ mod tests {
         let script = install_script(&Config::default());
         assert!(script.contains("chai-wsl down"));
         assert!(script.contains("unset CLOUD_CODE_URL"));
+    }
+
+    #[test]
+    fn the_block_carries_the_token_when_the_config_has_one() {
+        let token = "0123456789abcdef0123456789abcdef";
+        let config = Config {
+            wsl_token: Some(token.to_owned()),
+            ..Config::default()
+        };
+        let script = install_script(&config);
+        assert!(script.contains(&format!("chai_token='{token}'")));
+        assert!(script.contains("http://chai:$chai_token@$chai_host:$chai_port"));
+        assert!(!script.contains("{{TOKEN}}"));
+
+        let bare = install_script(&Config::default());
+        assert!(bare.contains("chai_token=''"));
     }
 
     #[test]

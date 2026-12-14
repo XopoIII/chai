@@ -61,14 +61,22 @@ pub(crate) fn doctor_check(config: &Config, timeout: u64) -> Option<crate::check
         // Reporting "ok" when no provider answered is how a broken setup looks
         // healthy in a support bundle: the relay path may still work, but the
         // browser path cannot.
-        None if answered == 0 => Some(crate::checks::Check {
-            name: "smart dns".to_owned(),
-            ok: false,
-            detail: format!(
-                "no provider answered from this network (0/{total}); \
-                 only the relay path is left"
-            ),
-        }),
+        None if answered == 0 => {
+            let doh = config.smart_dns_doh && crate::provider::has_cmd("curl");
+            Some(crate::checks::Check {
+                name: "smart dns".to_owned(),
+                ok: false,
+                detail: format!(
+                    "no provider answered over udp/53 (0/{total}){}; only the relay \
+                     path is left",
+                    if doh {
+                        ", and the DoH fallback found no relay that passed the TLS check"
+                    } else {
+                        ""
+                    }
+                ),
+            })
+        }
         None => Some(crate::checks::Check {
             name: "smart dns".to_owned(),
             ok: false,

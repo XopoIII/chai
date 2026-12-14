@@ -117,6 +117,14 @@ pub(super) fn repair(style: &Style, config: &Config) {
         fixed = true;
     }
 
+    // A readable config is chai's own file: tighten it without asking, because
+    // the alternative is leaving a token visible to every local user.
+    if crate::environment::config_permissions_open() {
+        crate::config::restrict(&crate::config::config_path());
+        style.ok("config", "permissions tightened to 0600");
+        fixed = true;
+    }
+
     // A config with no relay and no Smart DNS has no working path at all; that
     // is the one state where the last good configuration is strictly better.
     if config.relays.is_empty() && !config.smart_dns {

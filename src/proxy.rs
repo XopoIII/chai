@@ -6,12 +6,19 @@
 
 use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::thread;
 use std::time::Duration;
 
 use crate::tunnel;
+
+/// Ceiling on tunnels alive at once.
+///
+/// One thread per connection is the whole design, so the ceiling is what keeps
+/// a reconnect storm from exhausting the process. A refused connection is
+/// cheaper for the client than a daemon that cannot spawn another thread.
+const MAX_CONNECTIONS: usize = 256;
 
 /// Mapping from lower-case host name to ordered relay addresses.
 pub(crate) type Pins = BTreeMap<String, Vec<String>>;
@@ -76,15 +83,16 @@ pub(crate) struct Proxy {
 impl Proxy {
     /// Binds a free loopback port and starts accepting connections.
     pub(crate) fn start(pins: Pins) -> std::io::Result<Self> {
-        Self::start_on(0, pins)
+        Self::start_on(0, pins, None)
     }
 
     /// Binds the proxy port and starts accepting connections.
     ///
     /// On Windows the proxy also listens on all interfaces so WSL2 can reach
     /// it through the host address; `allowed_peer` rejects anything that is
-    /// not loopback or on the WSL private range.
-    pub(crate) fn start_on(port: u16, pins: Pins) -> std::io::Result<Self> {
+    /// not loopback or on the WSL private range, and `token` is demanded from
+    /// every peer that is not loopback.
+    pub(crate) fn start_on(port: u16, pins: Pins, token: Option<String>) -> std::io::Result<Self> {
         let listener = TcpListener::bind((bind_address(), port))?;
         let port = listener.local_addr()?.port();
         listener.set_nonblocking(true)?;
@@ -97,13 +105,17 @@ impl Proxy {
         let health = Arc::new(Health::default());
 
         let stop = Arc::clone(&running);
-        let accepted = Arc::clone(&connections);
-        let shared = Arc::clone(&routes);
-        let planned = Arc::clone(&plan_routes);
+        let shared = Shared {
+            routes: Arc::clone(&routes),
+            plan_routes: Arc::clone(&plan_routes),
+            accepted: Arc::clone(&connections),
+            health: Arc::clone(&health),
+            token: Arc::new(token),
+            active: Arc::new(AtomicUsize::new(0)),
+        };
         let living = Arc::clone(&alive);
-        let seen = Arc::clone(&health);
         thread::spawn(move || {
-            serve(listener, stop, accepted, shared, planned, seen);
+            serve(listener, stop, shared);
             living.store(false, Ordering::Relaxed);
         });
 
@@ -181,14 +193,17 @@ impl Proxy {
     }
 }
 
-fn serve(
-    listener: TcpListener,
-    stop: Arc<AtomicBool>,
-    accepted: Arc<AtomicU64>,
+/// Everything the accept loop hands to one connection.
+struct Shared {
     routes: Arc<RwLock<Pins>>,
     plan_routes: Arc<RwLock<Pins>>,
+    accepted: Arc<AtomicU64>,
     health: Arc<Health>,
-) {
+    token: Arc<Option<String>>,
+    active: Arc<AtomicUsize>,
+}
+
+fn serve(listener: TcpListener, stop: Arc<AtomicBool>, shared: Shared) {
     let mut failures = 0;
     while stop.load(Ordering::Relaxed) {
         match listener.accept() {
@@ -197,10 +212,24 @@ fn serve(
                 if !allowed_peer(peer.ip()) {
                     continue;
                 }
+                // A peer that arrived over an interface must prove it belongs
+                // here. With no token configured the only safe answer is no:
+                // an open CONNECT relay is worse than a WSL distribution that
+                // needs `chai install` again.
+                if !peer.ip().is_loopback() && shared.token.is_none() {
+                    debug("refused an interface connection: no proxy token is configured");
+                    refuse(stream);
+                    continue;
+                }
+                if shared.active.load(Ordering::Relaxed) >= MAX_CONNECTIONS {
+                    debug("connection refused: every tunnel slot is busy");
+                    reject(stream);
+                    continue;
+                }
                 // On macOS an accepted socket inherits non-blocking mode from the
                 // listener; a blocking socket is needed for symmetric copying.
                 let _ = stream.set_nonblocking(false);
-                spawn_connection(stream, &routes, &plan_routes, &accepted, &health);
+                spawn_connection(stream, peer.ip(), &shared);
             }
             Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
                 thread::sleep(Duration::from_millis(20));
@@ -220,22 +249,58 @@ fn serve(
     }
 }
 
-fn spawn_connection(
-    stream: TcpStream,
-    routes: &Arc<RwLock<Pins>>,
-    plan_routes: &Arc<RwLock<Pins>>,
-    accepted: &Arc<AtomicU64>,
-    health: &Arc<Health>,
-) {
-    let routes = Arc::clone(routes);
-    let plan_routes = Arc::clone(plan_routes);
-    let accepted = Arc::clone(accepted);
-    let health = Arc::clone(health);
-    thread::spawn(move || {
-        accepted.fetch_add(1, Ordering::Relaxed);
-        let snapshot = snapshot(&routes, &plan_routes);
-        let _ = tunnel::handle(stream, &snapshot, &health);
-    });
+/// Answers a connection from outside with the authentication challenge.
+fn refuse(mut stream: TcpStream) {
+    use std::io::Write as _;
+    let _ = stream.write_all(
+        b"HTTP/1.1 407 Proxy Authentication Required\r\n\
+          Proxy-Authenticate: Basic realm=\"chai\"\r\nContent-Length: 0\r\n\
+          Connection: close\r\n\r\n",
+    );
+    let _ = stream.shutdown(std::net::Shutdown::Both);
+}
+
+/// Answers a connection that arrived when every slot was busy.
+fn reject(mut stream: TcpStream) {
+    use std::io::Write as _;
+    let body = "chai: too many tunnels; retry in a moment\n";
+    let head = format!(
+        "HTTP/1.1 503 Service Unavailable\r\nRetry-After: 1\r\nContent-Type: text/plain\r\n\
+         Content-Length: {}\r\nConnection: close\r\n\r\n",
+        body.len()
+    );
+    let _ = stream.write_all(head.as_bytes());
+    let _ = stream.write_all(body.as_bytes());
+    let _ = stream.shutdown(std::net::Shutdown::Both);
+}
+
+fn spawn_connection(stream: TcpStream, peer: IpAddr, shared: &Shared) {
+    // Loopback is the same user on the same machine, so the token is only
+    // demanded of a peer that reached the port over an interface: the WSL
+    // subnet on Windows, which is also a common LAN range.
+    let required = if peer.is_loopback() {
+        None
+    } else {
+        shared.token.as_ref().clone()
+    };
+    let routes = Arc::clone(&shared.routes);
+    let plan_routes = Arc::clone(&shared.plan_routes);
+    let accepted = Arc::clone(&shared.accepted);
+    let health = Arc::clone(&shared.health);
+    let active = Arc::clone(&shared.active);
+    active.fetch_add(1, Ordering::Relaxed);
+    let spawned = thread::Builder::new()
+        .name("chai-tunnel".to_owned())
+        .spawn(move || {
+            accepted.fetch_add(1, Ordering::Relaxed);
+            let snapshot = snapshot(&routes, &plan_routes);
+            let _ = tunnel::handle(stream, &snapshot, &health, required.as_deref());
+            active.fetch_sub(1, Ordering::Relaxed);
+        });
+    if spawned.is_err() {
+        debug("could not start a tunnel thread; the connection was dropped");
+        shared.active.fetch_sub(1, Ordering::Relaxed);
+    }
 }
 
 /// The routes one connection sees: API pins first, verified browser hosts on top.

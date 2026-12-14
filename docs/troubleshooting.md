@@ -96,6 +96,11 @@ If the block is current but the proxy is down, `chai service start` brings it ba
 block deliberately leaves the shell direct while nothing answers, so a new terminal is
 enough once the service is up.
 
+A shell that gets `407 Proxy Authentication Required` reached the service but not with the
+token: the block was written before 0.25.0, or the system config lost `wsl_token`. Run
+`chai install` once (it writes the token) and then `chai wsl install`; the proxy refuses
+every interface connection that cannot prove it belongs to this machine.
+
 ## `chai status` says the model never answered
 
 Rows that are green only prove that the service and the relay are alive. The
@@ -205,6 +210,19 @@ from.
   the account, or using an account created in a supported country, is the fix.
 - `chai` routes `cloudcode-pa.googleapis.com`, so the request itself succeeds; that is why
   the error changed from a TLS timeout to this clear answer.
+
+## macOS says the Antigravity app is damaged
+
+The language server lives inside the bundle, and an `.app` is sealed by
+`Contents/_CodeSignature/CodeResources`, which records hashes of everything inside. Rewriting
+that server without re-signing the bundle makes macOS report the app as damaged rather than
+untrusted.
+
+`chai patch apply` signs the patched binary and then the bundle, and `chai doctor` shows a
+`signature` row per bundle. If the row is red, `chai patch restore --yes` puts the original
+server back (the copy still carries Google's signature) and the app starts again. If macOS
+still refuses, remove the app from quarantine once: open **System Settings → Privacy &
+Security** and allow the app, or reinstall Antigravity and patch again.
 
 ## `agy` fails with the service installed
 

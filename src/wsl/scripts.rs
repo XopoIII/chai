@@ -48,6 +48,7 @@ cat > "$work/proxy" <<'CHAI_BLOCK'
 # >>> chai >>>
 # chai: Windows service proxy; mirrored WSL reaches the host on loopback
 chai_port='{{PORT}}'
+chai_token='{{TOKEN}}'
 chai_gateway="$(ip route show default 2>/dev/null | awk '{print $3}')"
 chai_mode="$(wslinfo --networking-mode 2>/dev/null || true)"
 if [ "$chai_mode" = mirrored ]; then
@@ -71,8 +72,13 @@ if [ -z "$chai_host" ] || ! chai_up "$chai_host" "$chai_port"; then
   done
 fi
 if [ -n "$chai_host" ]; then
+  if [ -n "$chai_token" ]; then
+    chai_url="http://chai:$chai_token@$chai_host:$chai_port"
+  else
+    chai_url="http://$chai_host:$chai_port"
+  fi
   export CLOUD_CODE_URL='{{CLOUD_POSIX}}'
-  export HTTPS_PROXY="http://$chai_host:$chai_port"
+  export HTTPS_PROXY="$chai_url"
   export HTTP_PROXY="$HTTPS_PROXY"
   export https_proxy="$HTTPS_PROXY"
   export http_proxy="$HTTP_PROXY"
@@ -81,7 +87,7 @@ if [ -n "$chai_host" ]; then
 else
   unset CLOUD_CODE_URL HTTPS_PROXY HTTP_PROXY https_proxy http_proxy NO_PROXY no_proxy
 fi
-unset chai_port chai_gateway chai_host chai_try chai_mode
+unset chai_port chai_gateway chai_host chai_try chai_mode chai_token chai_url
 unset -f chai_up 2>/dev/null || :
 # <<< chai <<<
 CHAI_BLOCK
@@ -90,6 +96,7 @@ cat > "$work/fish" <<'CHAI_FISH'
 # >>> chai >>>
 # chai: Windows service proxy; mirrored WSL reaches the host on loopback
 set -l chai_port '{{PORT}}'
+set -l chai_token '{{TOKEN}}'
 set -l chai_gateway (ip route show default 2>/dev/null | awk '{print $3}')
 set -l chai_mode (wslinfo --networking-mode 2>/dev/null)
 if test "$chai_mode" = mirrored
@@ -112,8 +119,13 @@ if test -z "$chai_host"; or not _chai_proxy_up "$chai_host" "$chai_port"
     end
 end
 if test -n "$chai_host"
+    if test -n "$chai_token"
+        set -l chai_url "http://chai:$chai_token@$chai_host:$chai_port"
+    else
+        set -l chai_url "http://$chai_host:$chai_port"
+    end
     set -gx CLOUD_CODE_URL '{{CLOUD_FISH}}'
-    set -gx HTTPS_PROXY "http://$chai_host:$chai_port"
+    set -gx HTTPS_PROXY "$chai_url"
     set -gx HTTP_PROXY "$HTTPS_PROXY"
     set -gx https_proxy "$HTTPS_PROXY"
     set -gx http_proxy "$HTTP_PROXY"
@@ -128,6 +140,7 @@ else
     set -e NO_PROXY
     set -e no_proxy
 end
+set -e chai_url
 functions -e _chai_proxy_up
 # <<< chai <<<
 CHAI_FISH
@@ -193,7 +206,7 @@ done
 pub(super) const STALE_SCRIPT: &str = r#"for file in "$HOME/.bashrc" "$HOME/.zshrc" "$HOME/.profile" "$HOME/.config/fish/config.fish"; do
   [ -f "$file" ] || continue
   grep -q '^# >>> chai >>>$' "$file" || continue
-  grep -q 'wslinfo --networking-mode' "$file" && continue
+  grep -q 'chai_token=' "$file" && continue
   exit 0
 done
 exit 1

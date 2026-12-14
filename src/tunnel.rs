@@ -45,6 +45,10 @@ const MAX_HEAD: usize = 32_768;
 /// Upper bound on one dial, in seconds.
 const DIAL: u64 = 10;
 
+/// The answer for a peer that reached the port without the token.
+const PROXY_AUTH_REQUIRED: &[u8] = b"HTTP/1.1 407 Proxy Authentication Required\r\n\
+    Proxy-Authenticate: Basic realm=\"chai\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+
 /// Where one connection can go.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Target {
@@ -78,11 +82,24 @@ struct Head {
 }
 
 /// Serves one accepted connection until both directions close.
-pub(crate) fn handle(mut client: TcpStream, routes: &Pins, health: &Health) -> std::io::Result<()> {
+pub(crate) fn handle(
+    mut client: TcpStream,
+    routes: &Pins,
+    health: &Health,
+    token: Option<&str>,
+) -> std::io::Result<()> {
     client.set_read_timeout(Some(Duration::from_secs(20)))?;
     let Some(head) = read_head(&mut client)? else {
         return Ok(());
     };
+    // Only a peer that arrived over an interface carries a token; loopback is
+    // the same user and never asks for one.
+    if let Some(token) = token
+        && !crate::auth::authorized(&head.request, token)
+    {
+        let _ = client.write_all(PROXY_AUTH_REQUIRED);
+        return Ok(());
+    }
     let Some((host, port)) = connect_target(&head.request) else {
         let _ = client.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n");
         return Ok(());
@@ -90,7 +107,7 @@ pub(crate) fn handle(mut client: TcpStream, routes: &Pins, health: &Health) -> s
 
     let targets = targets(&host, routes, health);
     let Some((mut upstream, index)) = open_retry(&targets, &host, port, health) else {
-        let _ = client.write_all(b"HTTP/1.1 502 Bad Gateway\r\n\r\n");
+        let _ = client.write_all(gateway_timeout(&targets).as_bytes());
         return Ok(());
     };
     let _ = upstream.set_nonblocking(false);
@@ -116,6 +133,29 @@ pub(crate) fn handle(mut client: TcpStream, routes: &Pins, health: &Health) -> s
         return Ok(());
     }
     pump(client, upstream)
+}
+
+/// The 502 a client sees when no candidate answered, with the reason in it.
+///
+/// A bare `502 Bad Gateway` is what makes a support thread start from scratch:
+/// the client shows nothing, and the user cannot tell a dead uplink from a relay
+/// that was set aside. The body names the condition and the command that helps.
+fn gateway_timeout(targets: &[Target]) -> String {
+    let relays = targets
+        .iter()
+        .filter(|target| matches!(target, Target::Relay(_)))
+        .count();
+    let reason = if relays == 0 {
+        "no relay is configured for this host; `chai doctor` shows the routing table"
+    } else {
+        "every relay stayed silent; `chai check` shows which one answers"
+    };
+    let body = format!("chai: {reason}\n");
+    format!(
+        "HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain\r\nContent-Length: {}\r\n\
+         Connection: close\r\n\r\n{body}",
+        body.len()
+    )
 }
 
 /// Reads the CONNECT request; `None` means the client left without one.
@@ -348,150 +388,4 @@ fn split_host_port(target: &str) -> Option<(String, u16)> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn finds_header_boundary() {
-        let raw = b"CONNECT x:443 HTTP/1.1\r\nHost: x\r\n\r\nrest";
-        let end = find_headers_end(raw).unwrap();
-        assert_eq!(&raw[end..], b"rest");
-        assert_eq!(&raw[..end - 4], b"CONNECT x:443 HTTP/1.1\r\nHost: x");
-    }
-
-    #[test]
-    fn parses_host_and_port() {
-        assert_eq!(
-            split_host_port("example.com:443"),
-            Some(("example.com".to_owned(), 443))
-        );
-        assert_eq!(
-            split_host_port("[::1]:8443"),
-            Some(("::1".to_owned(), 8443))
-        );
-        assert_eq!(split_host_port("nope"), None);
-    }
-
-    #[test]
-    fn reads_the_connect_target() {
-        let head = "CONNECT daily-cloudcode-pa.googleapis.com:443 HTTP/1.1\r\nHost: x\r\n\r\n";
-        assert_eq!(
-            connect_target(head),
-            Some(("daily-cloudcode-pa.googleapis.com".to_owned(), 443))
-        );
-        assert_eq!(connect_target("GET / HTTP/1.1\r\n\r\n"), None);
-    }
-
-    #[test]
-    fn only_complete_tls_records_are_replayable() {
-        let mut hello = vec![0x16, 0x03, 0x01, 0x00, 0x05];
-        hello.extend_from_slice(&[1, 2, 3, 4, 5]);
-        assert!(is_complete_tls(&hello));
-        assert!(!is_complete_tls(&hello[..7]));
-        assert!(!is_complete_tls(b"GET / HTTP/1.1\r\n\r\n"));
-    }
-
-    #[test]
-    fn an_unknown_host_goes_direct() {
-        let targets = targets("example.com", &Pins::new(), &Health::default());
-        assert_eq!(targets, vec![Target::Direct]);
-    }
-
-    #[test]
-    fn failed_relays_are_tried_last() {
-        let health = Health::default();
-        health.failed("1.1.1.1");
-        let mut pins = Pins::new();
-        pins.insert(
-            "example.com".to_owned(),
-            vec!["1.1.1.1".to_owned(), "2.2.2.2".to_owned()],
-        );
-        let targets = targets("example.com", &pins, &health);
-        assert_eq!(
-            targets,
-            vec![
-                Target::Relay("2.2.2.2".to_owned()),
-                Target::Relay("1.1.1.1".to_owned())
-            ]
-        );
-    }
-
-    #[test]
-    fn the_connect_grace_runs_before_the_502() {
-        let health = Health::default();
-        let targets = vec![Target::Relay("127.0.0.1".to_owned())];
-        let started = std::time::Instant::now();
-        // Windows takes seconds to refuse a filtered low port, so the test
-        // checks the wait and the recorded failure, not the retry count.
-        assert!(open_retry(&targets, "example.com", 1, &health).is_none());
-        assert!(started.elapsed() >= CONNECT_GRACE);
-        assert!(health.epoch() >= 1, "the failed dial is recorded");
-    }
-
-    #[test]
-    fn a_silent_relay_is_skipped_for_the_next_one() {
-        use std::net::TcpListener;
-        use std::sync::Arc;
-
-        // Two relays on the same port: the IPv6 loopback accepts and stays
-        // silent, the other answers the hello. The tunnel must replay it.
-        let good = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = good.local_addr().unwrap().port();
-        let silent = TcpListener::bind(("::1", port)).unwrap();
-
-        let quiet = thread::spawn(move || {
-            if let Ok((mut stream, _)) = silent.accept() {
-                let mut chunk = [0u8; 256];
-                let _ = stream.read(&mut chunk);
-                thread::sleep(Duration::from_millis(500));
-            }
-        });
-        let answer = thread::spawn(move || {
-            if let Ok((mut stream, _)) = good.accept() {
-                let mut chunk = [0u8; 256];
-                let _ = stream.read(&mut chunk);
-                let _ = stream.write_all(b"ok");
-            }
-        });
-
-        let server = TcpListener::bind("127.0.0.1:0").unwrap();
-        let server_port = server.local_addr().unwrap().port();
-        let mut hello = vec![0x16, 0x03, 0x01, 0x00, 0x05];
-        hello.extend_from_slice(&[1, 2, 3, 4, 5]);
-        let client = thread::spawn(move || {
-            let mut stream = TcpStream::connect(("127.0.0.1", server_port)).unwrap();
-            stream
-                .set_read_timeout(Some(Duration::from_secs(3)))
-                .unwrap();
-            let mut request = format!("CONNECT example.com:{port} HTTP/1.1\r\n\r\n").into_bytes();
-            request.extend_from_slice(&hello);
-            stream.write_all(&request).unwrap();
-            let mut reply = Vec::new();
-            let mut chunk = [0u8; 256];
-            while let Ok(read) = stream.read(&mut chunk) {
-                if read == 0 {
-                    break;
-                }
-                reply.extend_from_slice(&chunk[..read]);
-            }
-            reply
-        });
-
-        let health = Arc::new(Health::default());
-        let mut pins = Pins::new();
-        pins.insert(
-            "example.com".to_owned(),
-            vec!["::1".to_owned(), "127.0.0.1".to_owned()],
-        );
-        let (accepted, _) = server.accept().unwrap();
-        handle(accepted, &pins, &health).unwrap();
-
-        let reply = client.join().unwrap();
-        let text = String::from_utf8_lossy(&reply);
-        assert!(text.starts_with("HTTP/1.1 200 Connection established"));
-        assert!(text.ends_with("ok"));
-        assert!(health.epoch() >= 1);
-        let _ = quiet.join();
-        let _ = answer.join();
-    }
-}
+mod tests;

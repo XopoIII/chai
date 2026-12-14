@@ -11,6 +11,14 @@ use std::path::{Path, PathBuf};
 use crate::config;
 use crate::sha256;
 
+/// The signer, by absolute path on macOS: an elevated run must not resolve it
+/// through `PATH`, where the current directory comes first on Windows and a
+/// writable directory can on Unix.
+#[cfg(target_os = "macos")]
+const CODESIGN: &str = "/usr/bin/codesign";
+#[cfg(not(target_os = "macos"))]
+const CODESIGN: &str = "codesign";
+
 /// Metadata stored next to a backup.
 #[derive(Debug, Clone)]
 pub(crate) struct Backup {
@@ -353,7 +361,9 @@ pub(crate) fn apply_at(agy: &crate::provider::Agy) -> Result<Applied, String> {
     patched[offset..offset + fix.len()].copy_from_slice(fix);
     write_atomically(&agy.path, &patched)?;
     if crate::provider::has_cmd("codesign") {
-        let signed = std::process::Command::new("codesign")
+        // The absolute path: an elevated run must not resolve `codesign` from
+        // the current directory.
+        let signed = std::process::Command::new(CODESIGN)
             .args(["--force", "--sign", "-"])
             .arg(&agy.path)
             .status();
@@ -373,13 +383,13 @@ pub(crate) fn apply_at(agy: &crate::provider::Agy) -> Result<Applied, String> {
 fn stop_agy() {
     #[cfg(windows)]
     {
-        let _ = std::process::Command::new("taskkill")
+        let _ = crate::provider::system_command("taskkill")
             .args(["/F", "/IM", "agy.exe"])
             .output();
     }
     #[cfg(not(windows))]
     {
-        let _ = std::process::Command::new("pkill")
+        let _ = crate::provider::system_command("pkill")
             .args(["-x", "agy"])
             .output();
     }

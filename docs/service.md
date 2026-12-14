@@ -149,6 +149,13 @@ else
 fi
 ```
 
+The proxy URL carries credentials: `chai install` writes a token into the system config,
+and the block embeds it as `http://chai:<token>@host:port`. A peer that reaches the port
+over an interface must present that token; loopback never needs it. The token is what
+keeps the WSL range from doubling as an open proxy for the rest of the subnet, so a
+distribution whose block predates it gets `407 Proxy Authentication Required` until
+`chai wsl install` runs again.
+
 It then probes the proxy port and tries the other candidate before exporting anything. If
 nothing answers, the block leaves the shell direct instead of breaking every program in the
 distribution. The port and `CLOUD_CODE_URL` come from the installed config, and the

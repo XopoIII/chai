@@ -4,6 +4,44 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## 0.25.0 — 2026-12-14
+
+### Security
+
+- **The Windows proxy is no longer an open relay.** The service listens on the WSL private
+  range, which is also a common LAN range: any device on the subnet could send traffic
+  through the user's relays. Loopback stays open, and every other peer now has to present
+  the token that `chai install` writes into the system config and `chai wsl install` embeds
+  in the proxy URL. With no token configured the proxy refuses every interface connection
+  instead of accepting it.
+- `config.conf` is written with `0600` rights, and `chai doctor` reports a file that is
+  readable by other local users; `chai doctor --fix` tightens it.
+- System utilities (`taskkill`, `netsh`, `wsl.exe`, `reg`, `powershell`, `codesign`) are
+  called by absolute path, so an elevated run cannot resolve them from the current
+  directory.
+- `chai` refuses to rewrite a `hosts` file it cannot read back as UTF-8 instead of
+  replacing it with a lossy copy; `chai doctor` names the encoding problem.
+
+### Fixed
+
+- The language server patch on macOS re-signs the enclosing `.app` bundle as well as the
+  binary. Rewriting `Contents/Resources/bin/language_server` invalidates `CodeResources`,
+  which Gatekeeper reports as a damaged application. `chai doctor` verifies the seal, and a
+  failed bundle signature puts the original binary back.
+- The 502 a client sees when no relay answers carries the reason and the command that
+  helps, instead of an empty `Bad Gateway`.
+- A connection storm can no longer abort the daemon: tunnels are capped at 256, thread
+  creation is handled instead of panicking, and one extra connection is answered with `503`
+  and `Retry-After` instead of opening a thread.
+- `chai doctor` no longer prints `unknown` for the Smart DNS row: it has a stable code, a
+  zone and an advice line, and the detail separates a filtered `udp/53` from the `DoH`
+  fallback.
+
+### Added
+
+- `chai doctor` rows for a config readable by other users, a `hosts` file that is not UTF-8,
+  the bundle signature, and `AG_LS_PROXY` pointing at another tool.
+
 ## 0.24.2 — 2026-12-13
 
 ### Changed

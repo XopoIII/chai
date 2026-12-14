@@ -170,6 +170,13 @@ pub(crate) fn install_system(
         Err(error) => style.warn("updates", &format!("cannot write the setting: {error}")),
     }
 
+    #[cfg(windows)]
+    match crate::commands::install::ensure_token(&target) {
+        Ok(true) => style.ok("token", "WSL requests are authenticated"),
+        Ok(false) => {}
+        Err(error) => style.warn("token", &error),
+    }
+
     let system = std::fs::read_to_string(&target)
         .map_or_else(|_| Config::load(), |text| Config::parse(&text));
     // A catalog names both lists at once; when it is set it wins, so install

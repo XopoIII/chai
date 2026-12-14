@@ -22,7 +22,9 @@ credentials, does not read conversation content and does not send telemetry.
 
 Relevant areas:
 
-- the CONNECT parser and tunneling logic in `src/proxy.rs`;
+- the CONNECT parser, the tunnel and the peer authentication in `src/proxy.rs` and
+  `src/tunnel.rs`;
+- the proxy token in `src/auth.rs` and the WSL block that carries it in `src/wsl/`;
 - relay validation in `src/egress.rs`;
 - journal writing and restoration in `src/journal.rs`;
 - environment handling for the child process in `src/commands/run.rs`.

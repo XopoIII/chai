@@ -175,6 +175,7 @@ fn tool_checks(config: &Config) -> Vec<Check> {
         });
     }
     checks.extend(ide_check());
+    checks.extend(signature_checks());
     let refused = crate::deny::configured(config);
     if !refused.is_empty() {
         checks.push(Check {
@@ -238,6 +239,45 @@ fn ide_check() -> Vec<Check> {
         ok: true,
         detail,
     }]
+}
+
+/// macOS only: the bundle seal around every language server chai can see.
+///
+/// Replacing a resource inside an `.app` invalidates `CodeResources`; when the
+/// re-sign did not happen, Gatekeeper reports the app as damaged. The row names
+/// the bundle so the repair command is obvious.
+#[cfg(target_os = "macos")]
+fn signature_checks() -> Vec<Check> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut checks = Vec::new();
+    for target in crate::lspatch::targets() {
+        let Some(bundle) = crate::lspatch::resign::bundle_root(&target.path) else {
+            continue;
+        };
+        if !seen.insert(bundle.clone()) {
+            continue;
+        }
+        let valid = crate::lspatch::resign::verified(&bundle);
+        checks.push(Check {
+            name: "signature".to_owned(),
+            ok: valid,
+            detail: format!(
+                "{} · {}",
+                bundle.display(),
+                if valid {
+                    "valid"
+                } else {
+                    "broken; `chai patch restore` puts the original back"
+                }
+            ),
+        });
+    }
+    checks
+}
+
+#[cfg(not(target_os = "macos"))]
+fn signature_checks() -> Vec<Check> {
+    Vec::new()
 }
 
 /// Doctor-only rows: other tools and an unfinished journal.

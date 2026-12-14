@@ -25,6 +25,7 @@ use crate::sha256;
 
 mod discover;
 mod meta;
+pub(crate) mod resign;
 pub(crate) use discover::targets;
 
 /// The literal the client gate reads. Renaming it keeps the length.
@@ -162,9 +163,7 @@ pub(crate) fn apply(target: &Target) -> Result<Applied, String> {
     let backup = remember(target, &data)?;
     let replaced = replace_all(&data);
     write_atomically(&target.path, &replaced)?;
-    if cfg!(target_os = "macos") {
-        resign(&target.path, &backup)?;
-    }
+    resign::after_patch(&target.path, &backup)?;
     Ok(Applied {
         path: target.path.clone(),
         version: target.version.clone(),
@@ -184,7 +183,9 @@ pub(crate) fn restore_in_place(path: &Path) -> Result<(), String> {
     if renamed == 0 {
         return Err(format!("{} is not patched", path.display()));
     }
-    write_atomically(path, &unreplace_all(&data))
+    write_atomically(path, &unreplace_all(&data))?;
+    resign::after_restore(path);
+    Ok(())
 }
 
 /// Copies the binary next to the backups and records where it came from.
@@ -339,20 +340,20 @@ fn wsl_parts(path: &Path) -> Option<(String, String)> {
 /// app cannot keep running the old binary.
 fn stop_holders(path: &Path) {
     if let Some((distro, inside)) = wsl_parts(path) {
-        let _ = std::process::Command::new("wsl.exe")
+        let _ = crate::provider::system_command("wsl.exe")
             .args(["-d", &distro, "-u", "root", "pkill", "-f", &inside])
             .output();
         return;
     }
     #[cfg(windows)]
     {
-        let _ = std::process::Command::new("taskkill")
+        let _ = crate::provider::system_command("taskkill")
             .args(["/F", "/IM", "language_server.exe"])
             .output();
     }
     #[cfg(unix)]
     {
-        let _ = std::process::Command::new("pkill")
+        let _ = crate::provider::system_command("pkill")
             .args(["-f", &path.to_string_lossy()])
             .output();
     }
@@ -365,7 +366,7 @@ fn make_executable(path: &Path) {
     let Some((distro, posix)) = wsl_parts(path) else {
         return;
     };
-    let _ = std::process::Command::new("wsl.exe")
+    let _ = crate::provider::system_command("wsl.exe")
         .args(["-d", &distro, "-u", "root", "chmod", "755", &posix])
         .status();
 }
@@ -377,24 +378,6 @@ fn make_executable(path: &Path) {
         use std::os::unix::fs::PermissionsExt;
         let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755));
     }
-}
-
-#[cfg(target_os = "macos")]
-fn resign(path: &Path, backup: &Path) -> Result<(), String> {
-    let signed = std::process::Command::new("codesign")
-        .args(["--force", "--sign", "-"])
-        .arg(path)
-        .status();
-    if signed.is_ok_and(|state| state.success()) {
-        return Ok(());
-    }
-    let _ = std::fs::copy(backup, path);
-    Err("codesign failed; the original binary was restored".to_owned())
-}
-
-#[cfg(not(target_os = "macos"))]
-fn resign(_path: &Path, _backup: &Path) -> Result<(), String> {
-    Ok(())
 }
 
 #[cfg(test)]

@@ -15,6 +15,10 @@ pub(super) fn classify(name: &str) -> (&'static str, Zone, &'static str) {
 }
 
 /// Rows whose name is a fixed label.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one table keeps every code, zone and advice line visible at once"
+)]
 fn exact(name: &str) -> Option<(&'static str, Zone, &'static str)> {
     let found = match name {
         "relay region" => (
@@ -52,6 +56,31 @@ fn exact(name: &str) -> Option<(&'static str, Zone, &'static str)> {
             "proxy_env",
             Zone::Environment,
             "the shell exports a proxy that is not running; start it or remove the variable",
+        ),
+        "config perms" => (
+            "config_perms",
+            Zone::Environment,
+            "`chai doctor --fix` tightens the config file to 0600",
+        ),
+        "other proxy" => (
+            "foreign_proxy",
+            Zone::Environment,
+            "another tool owns AG_LS_PROXY; remove its block or chai's, not both",
+        ),
+        "hosts encoding" => (
+            "hosts_encoding",
+            Zone::Environment,
+            "convert the hosts file to UTF-8; chai never rewrites a file it cannot read back",
+        ),
+        "smart dns" => (
+            "smart_dns",
+            Zone::Network,
+            "the relay path keeps working; browser pages need a provider that answers from this network",
+        ),
+        "signature" => (
+            "bundle_signature",
+            Zone::Setup,
+            "`chai patch restore` puts the original language server back",
         ),
         "resolver rules" => (
             "resolver_rules",

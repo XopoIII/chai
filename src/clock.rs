@@ -15,7 +15,7 @@ pub(crate) fn local_offset_seconds() -> i64 {
 /// Windows has no `date +%z`; PowerShell reports the same offset.
 #[cfg(windows)]
 pub(crate) fn local_offset_seconds() -> i64 {
-    let output = std::process::Command::new("powershell")
+    let output = crate::provider::system_command("powershell")
         .args([
             "-NoProfile",
             "-NonInteractive",

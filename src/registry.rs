@@ -76,7 +76,7 @@ fn applies(setting: &Setting) -> bool {
 }
 
 fn read(key: &str, name: &str) -> Option<(String, String)> {
-    let output = Command::new("reg")
+    let output = crate::provider::system_command("reg")
         .args(["query", key, "/v", name])
         .output()
         .ok()?;
@@ -95,14 +95,14 @@ fn read(key: &str, name: &str) -> Option<(String, String)> {
 }
 
 fn write_value(key: &str, name: &str, kind: &str, data: &str) -> bool {
-    Command::new("reg")
+    crate::provider::system_command("reg")
         .args(["add", key, "/v", name, "/t", kind, "/d", data, "/f"])
         .output()
         .is_ok_and(|output| output.status.success())
 }
 
 fn delete_value(key: &str, name: &str) {
-    let _ = Command::new("reg")
+    let _ = crate::provider::system_command("reg")
         .args(["delete", key, "/v", name, "/f"])
         .output();
 }

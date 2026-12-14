@@ -28,12 +28,7 @@ pub(crate) fn set_auto_update(path: &std::path::Path, enabled: bool) -> std::io:
     if !replaced {
         let _ = writeln!(out, "auto_update = {value}");
     }
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let temporary = path.with_extension("conf.tmp");
-    std::fs::write(&temporary, out)?;
-    std::fs::rename(&temporary, path)
+    write_text(path, &out)
 }
 
 /// Replaces the `relay` line in the configuration, keeping every other line.
@@ -70,6 +65,32 @@ pub(crate) fn write_template(path: &std::path::Path) -> std::io::Result<()> {
     write_text(path, TEMPLATE)
 }
 
+/// Sets the token the WSL block presents, keeping every other line.
+#[cfg(windows)]
+pub(crate) fn set_wsl_token(path: &std::path::Path, token: &str) -> Result<(), String> {
+    let text = std::fs::read_to_string(path).unwrap_or_else(|_| TEMPLATE.to_owned());
+    let mut out = String::new();
+    let mut written = false;
+    for line in text.lines() {
+        let key = line
+            .split_once('=')
+            .map(|(key, _)| key.trim().to_ascii_lowercase());
+        if key.as_deref() == Some("wsl_token") {
+            if !written {
+                let _ = writeln!(out, "wsl_token = {token}");
+                written = true;
+            }
+            continue;
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    if !written {
+        let _ = writeln!(out, "wsl_token = {token}");
+    }
+    write_text(path, &out).map_err(|error| format!("cannot write {}: {error}", path.display()))
+}
+
 /// Writes a file atomically, creating its directory.
 fn write_text(path: &std::path::Path, text: &str) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
@@ -77,5 +98,22 @@ fn write_text(path: &std::path::Path, text: &str) -> std::io::Result<()> {
     }
     let temporary = path.with_extension("conf.tmp");
     std::fs::write(&temporary, text)?;
+    restrict(&temporary);
     std::fs::rename(&temporary, path)
+}
+
+/// Makes a file readable only by its owner, where the platform has modes.
+///
+/// The configuration carries the relay list and, on Windows, the token a WSL
+/// distribution presents to the proxy. Neither belongs to another local user.
+pub(crate) fn restrict(path: &std::path::Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+    }
 }

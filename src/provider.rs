@@ -16,6 +16,31 @@ pub(crate) fn has_cmd(name: &str) -> bool {
     which(name).is_some()
 }
 
+/// A command for a tool the operating system ships.
+///
+/// On Windows an elevated process resolves a bare name through the application
+/// directory and the current directory first, so a stray `taskkill.exe` next to
+/// the binary would be the one that runs. The `System32` path removes that
+/// question; elsewhere the name is returned unchanged and `PATH` decides, which
+/// is what every Unix tool expects.
+pub(crate) fn system_command(name: &str) -> Command {
+    #[cfg(windows)]
+    {
+        let file = if name.to_ascii_lowercase().ends_with(".exe") {
+            name.to_owned()
+        } else {
+            format!("{name}.exe")
+        };
+        if let Some(root) = std::env::var_os("SystemRoot") {
+            let candidate = PathBuf::from(root).join("System32").join(file);
+            if candidate.is_file() {
+                return Command::new(candidate);
+            }
+        }
+    }
+    Command::new(name)
+}
+
 /// Finds an executable in `PATH`.
 pub(crate) fn which(name: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;

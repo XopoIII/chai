@@ -17,6 +17,15 @@ pub(crate) fn checks(config: &Config) -> Vec<Check> {
     if let Some(check) = proxy_env_check() {
         checks.push(check);
     }
+    if let Some(check) = config_perms_check() {
+        checks.push(check);
+    }
+    if let Some(check) = foreign_proxy_check(config) {
+        checks.push(check);
+    }
+    if let Some(check) = crate::foreign::hosts_encoding_check() {
+        checks.push(check);
+    }
     if let Some(check) = foreign_resolver_check() {
         checks.push(check);
     }
@@ -156,6 +165,67 @@ fn proxy_env_check() -> Option<Check> {
                 "{address} is exported but does not accept connections; start the service or remove it"
             )
         },
+    })
+}
+
+/// True when other local users can read the configuration.
+pub(crate) fn config_permissions_open() -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::metadata(crate::config::config_path())
+            .is_ok_and(|meta| meta.permissions().mode() & 0o077 != 0)
+    }
+    #[cfg(not(unix))]
+    {
+        false
+    }
+}
+
+/// Warns when the configuration is readable by another local user.
+fn config_perms_check() -> Option<Check> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if !config_permissions_open() {
+            return None;
+        }
+        let path = crate::config::config_path();
+        let mode = std::fs::metadata(&path).ok()?.permissions().mode() & 0o777;
+        Some(Check {
+            name: "config perms".to_owned(),
+            ok: false,
+            detail: format!(
+                "{} is {mode:04o}; the relay list and the WSL token are readable by \
+                 other users",
+                path.display()
+            ),
+        })
+    }
+    #[cfg(not(unix))]
+    {
+        None
+    }
+}
+
+/// Warns when another tool exports the language server proxy variable.
+///
+/// `AG_LS_PROXY` belongs to the Antigravity unlockers, not to chai. When it is
+/// set to another port the app talks past chai, and every row about the relay
+/// is describing a path the client does not use.
+fn foreign_proxy_check(config: &Config) -> Option<Check> {
+    let value = std::env::var("AG_LS_PROXY").ok()?;
+    let value = value.trim();
+    if value.is_empty() || value.contains(&format!("127.0.0.1:{}", config.proxy_port)) {
+        return None;
+    }
+    Some(Check {
+        name: "other proxy".to_owned(),
+        ok: false,
+        detail: format!(
+            "AG_LS_PROXY is {value}; another tool drives the Antigravity language server, \
+             so chai's proxy is not in that path"
+        ),
     })
 }
 
