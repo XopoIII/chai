@@ -4,6 +4,14 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## 0.25.1 — 2026-12-14
+
+### Fixed
+
+- The build on Linux and Windows no longer fails with `-D warnings`: the bundle
+  verification helper is compiled only on macOS, where it is used, and the Windows registry
+  module keeps no unused `Command` import. No behaviour changed from 0.25.0.
+
 ## 0.25.0 — 2026-12-14
 
 ### Security

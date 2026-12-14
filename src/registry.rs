@@ -5,7 +5,6 @@
 //! `chai uninstall` restores whatever was there before.
 
 use std::path::Path;
-use std::process::Command;
 
 use crate::config;
 use crate::ui::Style;

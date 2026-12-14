@@ -60,20 +60,13 @@ pub(crate) fn after_restore(binary: &Path) {
 }
 
 /// True when macOS accepts the signature of this bundle.
+#[cfg(target_os = "macos")]
 pub(crate) fn verified(path: &Path) -> bool {
-    #[cfg(target_os = "macos")]
-    {
-        std::process::Command::new(CODESIGN)
-            .args(["--verify", "--deep"])
-            .arg(path)
-            .output()
-            .is_ok_and(|output| output.status.success())
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = path;
-        true
-    }
+    std::process::Command::new(CODESIGN)
+        .args(["--verify", "--deep"])
+        .arg(path)
+        .output()
+        .is_ok_and(|output| output.status.success())
 }
 
 #[cfg(target_os = "macos")]
