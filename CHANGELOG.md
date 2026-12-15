@@ -4,6 +4,15 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## 0.26.7 - 2026-12-15
+
+### Fixed
+
+- The Copilot browser group no longer lists the bare `githubcopilot.com` apex. GitHub
+  serves only a `*.github.com` certificate for that name, so no SNI relay could pass TLS
+  validation and the plan reported it skipped on every run. Subdomains such as
+  `api.githubcopilot.com` and `api.individual.githubcopilot.com` stay routed.
+
 ## 0.26.6 - 2026-12-15
 
 ### Fixed

@@ -125,7 +125,8 @@ const COPILOT: &[&str] = &[
     "copilot.com",
     "sydney.bing.com",
     "edgeservices.bing.com",
-    "githubcopilot.com",
+    // The apex `githubcopilot.com` is omitted: GitHub serves a certificate
+    // for `*.github.com` only, so the name cannot pass TLS validation.
 ];
 
 /// xAI Grok. The site answers `403 This service is not available in your
@@ -255,6 +256,7 @@ mod tests {
             .find(|group| group.name == "Copilot")
             .expect("Copilot group");
         assert!(group.domains.contains(&"api.githubcopilot.com"));
+        assert!(!group.domains.contains(&"githubcopilot.com"));
         assert!(group.domains.contains(&"api.github.com"));
         assert!(!group.smart);
     }
