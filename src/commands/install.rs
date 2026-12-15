@@ -6,7 +6,7 @@ use std::process::Command;
 use std::process::ExitCode;
 
 use crate::cli::Args;
-use crate::commands::steps::{clis_detail, install_system, patch_ide_row, patch_row, show_rows};
+use crate::commands::steps::{clis_detail, install_system, repair_rows, show_rows};
 use crate::config::Config;
 use crate::prompt::{confirm, confirm_default};
 use crate::provider;
@@ -51,7 +51,7 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
         if args.yes {
             true
         } else {
-            confirm_default("Check for updates once a day and install them?", false)
+            confirm_default("Check for updates once a day and install them?", true)
         }
     });
     let home = user_home();
@@ -90,13 +90,12 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
 /// Reports the network checks and the last steps, once, after the service is up.
 fn finish(style: &Style, args: &Args, home: &Path, config: &Config) {
     #[cfg(windows)]
-    let _ = (home, config);
+    let _ = home;
+    let mut rows: Vec<(char, String, String)> = repair_rows(style, args, config);
+    style.blank();
     assess(style, args, config);
     style.blank();
     style.section("FINISHING");
-    let mut rows: Vec<(char, String, String)> = Vec::new();
-    rows.push(patch_row(style, args));
-    rows.push(patch_ide_row(style, args));
     if let Some(detail) = clis_detail() {
         rows.push(('o', "cli".to_owned(), detail));
     }
@@ -244,7 +243,10 @@ pub(crate) fn uninstall(style: &Style, args: &Args) -> ExitCode {
 
 /// Puts the original `agy` back so no patched binary is orphaned.
 fn restore_agy(style: &Style) {
-    if !matches!(crate::patch::state(), Ok(crate::patch::State::Patched)) {
+    if !matches!(
+        crate::patch::state(),
+        Ok(crate::patch::State::Patched | crate::patch::State::Partial)
+    ) {
         return;
     }
     let Some(backup) = crate::patch::backups().pop() else {

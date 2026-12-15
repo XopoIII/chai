@@ -1,6 +1,5 @@
 //! Shared session setup: relay selection, proxy startup and child environment.
 
-use std::collections::BTreeMap;
 use std::process::{Command as Process, ExitCode};
 
 use crate::cli::Args;
@@ -72,17 +71,16 @@ pub(crate) fn start_proxy(
         return Err(ExitCode::from(1));
     }
 
-    let mut pins = BTreeMap::new();
-    for name in &config.hosts {
-        pins.insert(name.to_ascii_lowercase(), ordered.clone());
-    }
+    let pin_names = route::pin_names(config);
+    let oauth_ordered = route::oauth_addresses(config, &ordered, config.timeout);
+    let pins = route::pins_with_oauth(config, &ordered, &oauth_ordered);
 
     match Proxy::start(pins) {
         Ok(started) => {
             if !quiet {
                 style.ok("proxy", &started.url());
                 if args.verbose {
-                    style.info("routes", &config.hosts.join(", "));
+                    style.info("routes", &pin_names.join(", "));
                 }
             }
             Ok(Some(started))

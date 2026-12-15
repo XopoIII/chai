@@ -1,6 +1,6 @@
 //! The long-running service: proxy, DNS relay and the routing plan.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::process::ExitCode;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -66,6 +66,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     let mut switched: Option<Instant> = None;
     let mut watch = Watch::default();
     let mut watched: Option<Instant> = None;
+    let mut last_update_check: Option<Instant> = None;
 
     loop {
         if signals::stopped() {
@@ -112,8 +113,9 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
             );
         }
 
-        if ticks.is_multiple_of(600) {
+        if last_update_check.is_none_or(|at| at.elapsed() >= Duration::from_secs(600)) {
             update_tick(style, &config, &mut announced);
+            last_update_check = Some(Instant::now());
         }
         ticks = ticks.wrapping_add(1);
         sleep(TICK);
@@ -283,10 +285,8 @@ fn healthy_pins(config: &Config, relays: &[String], allow_smart: bool) -> Option
     if ordered.is_empty() {
         return None;
     }
-    let mut pins = BTreeMap::new();
-    for name in &config.hosts {
-        pins.insert(name.to_ascii_lowercase(), ordered.clone());
-    }
+    let oauth_ordered = route::oauth_addresses(config, &ordered, config.timeout);
+    let pins = route::pins_with_oauth(config, &ordered, &oauth_ordered);
     Some((pins, ordered.join(", ")))
 }
 
@@ -332,7 +332,10 @@ fn update_tick(style: &Style, config: &Config, announced: &mut Option<String>) {
                 update::mark_checked();
                 style.info("update", "up to date");
             }
-            Err(error) => style.warn("update", &error),
+            Err(error) => {
+                style.warn("update", &error);
+                update::note_failure(&error);
+            }
         }
         return;
     }

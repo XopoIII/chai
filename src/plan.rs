@@ -146,7 +146,7 @@ pub(crate) fn plan(relays: &[String], config: &Config, adaptive: bool) -> Plan {
     let mut throttled: Vec<String> = Vec::new();
 
     for status in &mut statuses {
-        if status.smart {
+        if status.smart && !status.relays.is_empty() {
             for domain in status.domains {
                 rules.insert((*domain).to_owned(), status.relays.clone());
                 domains.insert((*domain).to_owned());
@@ -236,14 +236,30 @@ fn evaluate(
         .get(group.name)
         .filter(|addresses| group.smart && !addresses.is_empty());
     let mut healthy: Vec<(Ipv4Addr, u128)> = Vec::new();
+    let mut smart_ok = false;
     let mut last_error = String::from("no relay responded");
     if let Some(addresses) = smart_relays {
-        healthy.extend(
-            addresses
-                .iter()
-                .take(MAX_ADDRESSES)
-                .map(|address| (*address, 0)),
-        );
+        for address in addresses.iter().take(MAX_ADDRESSES) {
+            if group.probe_path == "/" {
+                healthy.push((*address, 0));
+                smart_ok = true;
+            } else {
+                let probe = egress::probe_path(
+                    &address.to_string(),
+                    group.anchor,
+                    group.probe_path,
+                    timeout,
+                );
+                if probe.ok {
+                    healthy.push((*address, probe.latency_ms));
+                    smart_ok = true;
+                } else {
+                    last_error = probe
+                        .error
+                        .unwrap_or_else(|| format!("HTTP {}", probe.code));
+                }
+            }
+        }
     }
     // The configured relays are the fallback for every group, including the
     // ones Smart DNS serves: a browser that gets the provider address and a
@@ -252,13 +268,13 @@ fn evaluate(
         if healthy.len() >= MAX_ADDRESSES {
             break;
         }
-        let mut probe = egress::probe(relay, group.anchor, timeout);
+        let mut probe = egress::probe_path(relay, group.anchor, group.probe_path, timeout);
         if !probe.ok {
             // Groups are probed in parallel, and one relay can refuse a name
             // that it serves a moment later. A single retry keeps a burst from
             // turning the whole surface off for five minutes.
             std::thread::sleep(RETRY_PAUSE);
-            probe = egress::probe(relay, group.anchor, timeout);
+            probe = egress::probe_path(relay, group.anchor, group.probe_path, timeout);
             if !probe.ok {
                 last_error = probe
                     .error
@@ -291,7 +307,7 @@ fn evaluate(
             .is_none()
             .then(|| format!("{}: {last_error}", group.anchor)),
         usable: 0,
-        smart: smart_relays.is_some(),
+        smart: smart_ok,
     }
 }
 

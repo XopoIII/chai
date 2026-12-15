@@ -6,7 +6,7 @@
 //! removes the addresses the user already has.
 
 use std::net::Ipv4Addr;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::ExitCode;
 
 use crate::cli::Args;
@@ -23,11 +23,16 @@ const MAX_RELAYS: usize = 8;
 const MAX_BYTES: usize = 65_536;
 
 /// Returns the configured relays followed by the cached list entries.
+///
+/// The installed service keeps its catalog in the system data directory, so a
+/// user-level command reads that cache too instead of looking empty.
 pub(crate) fn merged(config: &Config) -> Vec<String> {
     let mut all: Vec<String> = config.relays.clone();
-    for address in cached() {
-        if !all.iter().any(|known| known == &address) {
-            all.push(address);
+    for directory in [crate::config::data_dir(), crate::config::system_data_dir()] {
+        for address in cached_in(&directory) {
+            if !all.iter().any(|known| known == &address) {
+                all.push(address);
+            }
         }
     }
     all.truncate(MAX_RELAYS);
@@ -286,8 +291,8 @@ pub(crate) fn parse_relay(line: &str) -> Option<String> {
     Some(address.to_string())
 }
 
-fn cached() -> Vec<String> {
-    std::fs::read_to_string(cache_path()).map_or_else(
+fn cached_in(directory: &Path) -> Vec<String> {
+    std::fs::read_to_string(directory.join("relays.list")).map_or_else(
         |_| Vec::new(),
         |text| text.lines().filter_map(parse_relay).collect(),
     )
@@ -313,10 +318,6 @@ fn store_in(dir: &Path, addresses: &[String]) -> Result<(), String> {
         .map_err(|error| format!("cannot write {}: {error}", temporary.display()))?;
     std::fs::rename(&temporary, &path)
         .map_err(|error| format!("cannot replace {}: {error}", path.display()))
-}
-
-fn cache_path() -> PathBuf {
-    crate::config::data_dir().join("relays.list")
 }
 
 #[cfg(test)]

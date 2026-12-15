@@ -16,6 +16,10 @@ pub(crate) struct Group {
     /// asked for GitHub or xAI they answer with the real address, which is
     /// exactly the region-blocked one. Those groups use configured relays only.
     pub(crate) smart: bool,
+    /// Path used to verify the anchor. Normal groups use `/`; OAuth uses the
+    /// userinfo endpoint so a relay that cannot carry the sign-in flow is not
+    /// accepted for that group.
+    pub(crate) probe_path: &'static str,
 }
 
 /// Gemini, AI Studio and related Google surfaces.
@@ -29,6 +33,8 @@ const GEMINI: &[&str] = &[
     "ai.google.dev",
     "makersuite.google.com",
     "generativelanguage.googleapis.com",
+    "geminiweb-pa.clients6.google.com",
+    "proactivebackend-pa.clients6.google.com",
     "alkalicore-pa.clients6.google.com",
     "alkalimakersuite-pa.clients6.google.com",
     "webchannel-alkalimakersuite-pa.clients6.google.com",
@@ -57,7 +63,24 @@ const GEMINI: &[&str] = &[
 
 /// Antigravity CLI endpoints. Routing them through DNS as well means `agy`
 /// keeps working even in a shell that does not export the proxy variables.
-const ANTIGRAVITY: &[&str] = &["daily-cloudcode-pa.googleapis.com", "aicode.googleapis.com"];
+const ANTIGRAVITY: &[&str] = &[
+    "daily-cloudcode-pa.googleapis.com",
+    "cloudcode-pa.googleapis.com",
+    "antigravity-pa.googleapis.com",
+    "autopush-cloudcode-pa.googleapis.com",
+    "daily-cloudcode-pa.sandbox.googleapis.com",
+    "autopush-cloudcode-pa.sandbox.googleapis.com",
+    "aicode.googleapis.com",
+    "businessaicode.googleapis.com",
+    "agentaicode.googleapis.com",
+    "autopush-aicode.sandbox.googleapis.com",
+    "antigravity.google",
+    "antigravity.google.com",
+];
+
+/// Google OAuth and profile endpoints. They are prone to TLS drops from a
+/// blocked network and are needed on the first sign-in.
+const OAUTH: &[&str] = &["www.googleapis.com", "oauth2.googleapis.com"];
 
 /// `ChatGPT` web surfaces.
 const CHATGPT: &[&str] = &[
@@ -67,6 +90,9 @@ const CHATGPT: &[&str] = &[
     "auth.openai.com",
     "auth0.openai.com",
     "api.openai.com",
+    "oaistatic.com",
+    "oaiusercontent.com",
+    "sora.com",
 ];
 
 /// Claude web surfaces.
@@ -94,6 +120,12 @@ const COPILOT: &[&str] = &[
     "api.githubcopilot.com",
     "api.individual.githubcopilot.com",
     "copilot-proxy.githubusercontent.com",
+    "copilot.microsoft.com",
+    "copilot.cloud.microsoft",
+    "copilot.com",
+    "sydney.bing.com",
+    "edgeservices.bing.com",
+    "githubcopilot.com",
 ];
 
 /// xAI Grok. The site answers `403 This service is not available in your
@@ -102,6 +134,7 @@ const GROK: &[&str] = &[
     "grok.com",
     "cdn.grok.com",
     "assets.grok.com",
+    "x.ai",
     "accounts.x.ai",
     "api.x.ai",
     "grok.x.ai",
@@ -117,6 +150,7 @@ pub(crate) const GROUPS: &[Group] = &[
         domains: GEMINI,
         strict: true,
         smart: true,
+        probe_path: "/",
     },
     Group {
         name: "Antigravity",
@@ -124,6 +158,15 @@ pub(crate) const GROUPS: &[Group] = &[
         domains: ANTIGRAVITY,
         strict: false,
         smart: true,
+        probe_path: "/",
+    },
+    Group {
+        name: "OAuth",
+        anchor: "www.googleapis.com",
+        domains: OAUTH,
+        strict: false,
+        smart: true,
+        probe_path: "/oauth2/v2/userinfo",
     },
     Group {
         name: "Accounts",
@@ -131,6 +174,7 @@ pub(crate) const GROUPS: &[Group] = &[
         domains: ACCOUNTS,
         strict: false,
         smart: true,
+        probe_path: "/",
     },
     Group {
         name: "ChatGPT",
@@ -138,6 +182,7 @@ pub(crate) const GROUPS: &[Group] = &[
         domains: CHATGPT,
         strict: true,
         smart: true,
+        probe_path: "/",
     },
     Group {
         name: "Claude",
@@ -147,6 +192,7 @@ pub(crate) const GROUPS: &[Group] = &[
         // A browser solves it; a direct connection is a hard region block.
         strict: false,
         smart: true,
+        probe_path: "/",
     },
     Group {
         name: "Copilot",
@@ -156,6 +202,7 @@ pub(crate) const GROUPS: &[Group] = &[
         // session gets data. Reachability, not status, decides the route.
         strict: false,
         smart: false,
+        probe_path: "/",
     },
     Group {
         name: "Grok",
@@ -163,6 +210,7 @@ pub(crate) const GROUPS: &[Group] = &[
         domains: GROK,
         strict: true,
         smart: false,
+        probe_path: "/",
     },
 ];
 

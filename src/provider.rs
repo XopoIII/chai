@@ -111,6 +111,10 @@ pub(crate) fn detect_agy() -> Result<Agy, String> {
                 .find(|path| is_executable(path))
         })
         .ok_or_else(|| "agy not found in PATH".to_owned())?;
+    // Homebrew and other package managers put a symlink in PATH. Patching or
+    // backing up the link itself would replace it with a regular file and
+    // leave the real binary untouched, so follow the link to its target.
+    let path = resolve_link(&path);
 
     let metadata = std::fs::metadata(&path)
         .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
@@ -147,6 +151,7 @@ pub(crate) fn installed() -> Vec<Agy> {
         if !is_executable(&path) {
             continue;
         }
+        let path = resolve_link(&path);
         let key = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
         if !seen.insert(key) {
             continue;
@@ -159,6 +164,16 @@ pub(crate) fn installed() -> Vec<Agy> {
         });
     }
     found
+}
+
+/// Follows a symlink to the file it names, leaving ordinary paths alone.
+fn resolve_link(path: &Path) -> PathBuf {
+    match std::fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.file_type().is_symlink() => {
+            std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+        }
+        _ => path.to_path_buf(),
+    }
 }
 
 /// Asks one binary for `--version`; `unknown` when it does not answer.

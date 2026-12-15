@@ -56,6 +56,8 @@ pub(crate) fn binary_path() -> PathBuf {
     }
 }
 
+pub(crate) use crate::cli_copy::{clear_cli_source, record_cli_source, sync_user_binary};
+
 /// Path of the log file written by the service.
 pub(crate) fn log_path() -> PathBuf {
     #[cfg(target_os = "macos")]

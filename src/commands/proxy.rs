@@ -1,6 +1,5 @@
 //! `chai proxy`: run only the loopback proxy, for debugging.
 
-use std::collections::BTreeMap;
 use std::process::ExitCode;
 use std::thread::sleep;
 use std::time::Duration;
@@ -58,10 +57,8 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
         return ExitCode::from(1);
     }
 
-    let mut pins = BTreeMap::new();
-    for name in &config.hosts {
-        pins.insert(name.to_ascii_lowercase(), ordered.clone());
-    }
+    let oauth_ordered = route::oauth_addresses(&config, &ordered, config.timeout);
+    let pins = route::pins_with_oauth(&config, &ordered, &oauth_ordered);
 
     let started = match Proxy::start(pins) {
         Ok(started) => started,

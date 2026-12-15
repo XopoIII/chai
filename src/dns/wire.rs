@@ -1,9 +1,9 @@
 //! DNS wire format: parsing queries, building answers, and client lookups.
 
-use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::time::Duration;
 
-use super::{TYPE_A, TYPE_CNAME};
+use super::{TYPE_A, TYPE_AAAA, TYPE_CNAME};
 
 /// A parsed DNS question.
 #[derive(Debug, Clone)]
@@ -224,6 +224,67 @@ pub(crate) fn parse_answers(packet: &[u8]) -> Vec<Ipv4Addr> {
     addresses
 }
 
+/// Extracts AAAA records from a DNS response.
+pub(crate) fn parse_answers_v6(packet: &[u8]) -> Vec<Ipv6Addr> {
+    let mut addresses = Vec::new();
+    if packet.len() < 12 {
+        return addresses;
+    }
+    let questions = u16::from_be_bytes([packet[4], packet[5]]);
+    let answers = u16::from_be_bytes([packet[6], packet[7]]);
+    let mut offset = 12;
+    for _ in 0..questions {
+        let Some(next) = skip_name(packet, offset) else {
+            return addresses;
+        };
+        offset = next.saturating_add(4);
+    }
+    for _ in 0..answers {
+        let Some(next) = skip_name(packet, offset) else {
+            return addresses;
+        };
+        offset = next;
+        let Some(record_type) = packet.get(offset..offset + 2) else {
+            return addresses;
+        };
+        let record_type = u16::from_be_bytes([record_type[0], record_type[1]]);
+        let Some(rdlength) = packet.get(offset + 8..offset + 10) else {
+            return addresses;
+        };
+        let rdlength = usize::from(u16::from_be_bytes([rdlength[0], rdlength[1]]));
+        let data = offset + 10;
+        if record_type == TYPE_AAAA
+            && rdlength == 16
+            && let Some(bytes) = packet.get(data..data + 16)
+        {
+            let mut octets = [0u8; 16];
+            octets.copy_from_slice(bytes);
+            addresses.push(Ipv6Addr::from(octets));
+        }
+        offset = data.saturating_add(rdlength);
+    }
+    addresses
+}
+
+/// Sends an AAAA query to a local relay and returns any IPv6 answers.
+///
+/// Routed names answer NODATA here; a non-empty result means a real AAAA
+/// leaked around the relay.
+pub(crate) fn query_aaaa(port: u16, name: &str) -> Option<Vec<Ipv6Addr>> {
+    let socket = UdpSocket::bind(("127.0.0.1", 0)).ok()?;
+    socket.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
+    let id = 0x434c;
+    let request = build_query_type(id, name, TYPE_AAAA);
+    socket.send_to(&request, ("127.0.0.1", port)).ok()?;
+    let mut buffer = [0u8; 4096];
+    let length = socket.recv(&mut buffer).ok()?;
+    let response = &buffer[..length];
+    if response.len() < 2 || u16::from_be_bytes([response[0], response[1]]) != id {
+        return None;
+    }
+    Some(parse_answers_v6(response))
+}
+
 /// The smallest TTL in the answer section, or `None` when there is no answer.
 ///
 /// A cache uses this: a response with no records (NODATA, NXDOMAIN, SERVFAIL)
@@ -377,5 +438,25 @@ mod tests {
         let response = build_empty(&query, &question).unwrap();
         assert_eq!(response.len(), question.end);
         assert_eq!(parse_answers(&response), Vec::<Ipv4Addr>::new());
+        assert_eq!(parse_answers_v6(&response), Vec::<Ipv6Addr>::new());
+    }
+
+    #[test]
+    fn aaaa_answers_are_parsed_instead_of_silently_lost() {
+        let query = build_query_type(5, "gemini.google.com", TYPE_AAAA);
+        let question = parse_question(&query).unwrap();
+        let mut response = query.clone();
+        response[2..4].copy_from_slice(&0x8180u16.to_be_bytes());
+        response[6..8].copy_from_slice(&1u16.to_be_bytes());
+        response.extend_from_slice(&[0xc0, 0x0c]);
+        response.extend_from_slice(&TYPE_AAAA.to_be_bytes());
+        response.extend_from_slice(&1u16.to_be_bytes());
+        response.extend_from_slice(&60u32.to_be_bytes());
+        response.extend_from_slice(&16u16.to_be_bytes());
+        response.extend_from_slice(&[0x20, 0x01, 0x48, 0x60, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
+        assert_eq!(question.name, "gemini.google.com");
+        let parsed = parse_answers_v6(&response);
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].to_string(), "2001:4860::1");
     }
 }

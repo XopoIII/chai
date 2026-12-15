@@ -41,6 +41,21 @@ fn exact(name: &str) -> Option<(&'static str, Zone, &'static str)> {
             Zone::Environment,
             "run `chai web` again and free port 53 if another process owns it",
         ),
+        "dns path" => (
+            "dns_path",
+            Zone::Environment,
+            "run `chai web --persist`, turn off browser secure DNS and check for IPv6 leaks",
+        ),
+        "oauth" => (
+            "oauth_path",
+            Zone::Network,
+            "use another relay or check whether the network drops TLS to www.googleapis.com",
+        ),
+        "warp proxy" => (
+            "warp_proxy",
+            Zone::Network,
+            "start the local WARP MASQUE SOCKS5 client or remove `warp_proxy =`",
+        ),
         "fake-ip tun" => (
             "fake_ip_tun",
             Zone::Environment,
@@ -56,6 +71,16 @@ fn exact(name: &str) -> Option<(&'static str, Zone, &'static str)> {
             "proxy_env",
             Zone::Environment,
             "the shell exports a proxy that is not running; start it or remove the variable",
+        ),
+        "registry proxy" => (
+            "registry_proxy",
+            Zone::Environment,
+            "`chai doctor --fix` removes stale persistent proxy variables on Windows",
+        ),
+        "dns policy" => (
+            "gpo_dns",
+            Zone::Environment,
+            "Group Policy NRPT rules shadow chai's local rules; remove or exclude chai domains",
         ),
         "config perms" => (
             "config_perms",
@@ -137,6 +162,16 @@ fn exact(name: &str) -> Option<(&'static str, Zone, &'static str)> {
             "model_access",
             Zone::Account,
             "`chai check` makes one real request and names the class",
+        ),
+        "antigravity logs" => (
+            "client_logs",
+            Zone::Client,
+            "read the newest log verdict: fix the client gate, network or account layer it names",
+        ),
+        "updates" => (
+            "auto_update",
+            Zone::Setup,
+            "run `chai update`; set `auto_update = yes` in the system config or run `chai install`",
         ),
         _ => return None,
     };

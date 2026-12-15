@@ -36,6 +36,9 @@ pub(crate) struct Config {
     /// Secret a WSL distribution presents when it reaches the proxy over the
     /// host interface. Loopback peers never need it.
     pub(crate) wsl_token: Option<String>,
+    /// Optional loopback SOCKS5 listener of an external WARP MASQUE client
+    /// (for example `usque socks5`). Relay TCP connections go through it.
+    pub(crate) warp_proxy: Option<String>,
 }
 
 impl Default for Config {
@@ -60,6 +63,7 @@ impl Default for Config {
             smart_dns_providers: Vec::new(),
             smart_dns_doh: true,
             wsl_token: None,
+            warp_proxy: None,
         }
     }
 }
@@ -285,6 +289,9 @@ impl Config {
                 "wsl_token" if value.len() >= crate::auth::MIN_LEN => {
                     config.wsl_token = Some(value);
                 }
+                "warp_proxy" | "warp_socks5" if !value.is_empty() => {
+                    config.warp_proxy = Some(value.clone());
+                }
                 _ => {}
             }
         }
@@ -387,7 +394,11 @@ smart_dns = yes\n\
 # catalog - HTTPS URL or local file with one versioned catalog for both lists:\n\
 # a `# chai catalog v1` header, then `relay = <ip>` and `provider = <ip>` lines.\n\
 # When set, it replaces relay_list and providers_list at install time.\n\
-# catalog = https://raw.githubusercontent.com/XopoIII/chai/main/catalog.txt\n";
+# catalog = https://raw.githubusercontent.com/XopoIII/chai/main/catalog.txt\n\
+#\n\
+# warp_proxy - optional loopback SOCKS5 listener of an external WARP MASQUE\n\
+# client (for example `usque socks5`). Relay TCP connections go through it.\n\
+# warp_proxy = 127.0.0.1:1080\n";
 
 #[cfg(test)]
 mod tests;

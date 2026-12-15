@@ -10,8 +10,10 @@ use crate::provider;
 use crate::ui::Style;
 use crate::{egress, egress::RelayCheck};
 
+mod checks;
 mod repair;
 mod report;
+use checks::{dns_path_check, local_dns_check, oauth_check, updates_check, warp_check};
 use report::{close, render};
 
 /// Runs the diagnostics and never changes the system.
@@ -82,17 +84,32 @@ fn collect(style: &Style, config: &Config) -> Vec<Check> {
         checks.extend(relay_checks(style, config, &host));
     }
 
+    let service_status = crate::service::status();
     checks.push(Check {
         name: "service".to_owned(),
-        ok: true,
-        detail: match crate::service::status() {
+        ok: service_status.active,
+        detail: match service_status {
             status if status.active => "running · starts at boot".to_owned(),
-            status if status.installed => "installed but stopped".to_owned(),
+            status if status.installed => {
+                "installed but stopped; `chai doctor --fix` restarts it".to_owned()
+            }
             _ => "not installed; `chai install` makes it permanent".to_owned(),
         },
     });
 
     if let Some(check) = local_dns_check(config) {
+        checks.push(check);
+    }
+
+    if let Some(check) = dns_path_check(config) {
+        checks.push(check);
+    }
+
+    if let Some(check) = warp_check(config) {
+        checks.push(check);
+    }
+
+    if has_curl && let Some(check) = oauth_check(config) {
         checks.push(check);
     }
 
@@ -104,12 +121,17 @@ fn collect(style: &Style, config: &Config) -> Vec<Check> {
         checks.push(check);
     }
 
+    checks.push(crate::logs::doctor_check());
     checks.extend(environment_checks(config));
 
     checks
 }
 
 /// Rows about the local build: `agy`, installs, patches, the model, set-aside relays.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one list of local build checks reads better together"
+)]
 fn tool_checks(config: &Config) -> Vec<Check> {
     let mut checks = Vec::new();
     checks.push(match provider::detect_agy() {
@@ -154,8 +176,14 @@ fn tool_checks(config: &Config) -> Vec<Check> {
         checks.push(match crate::patch::state() {
             Ok(crate::patch::State::Stock) => Check {
                 name: "patch".to_owned(),
-                ok: true,
+                ok: false,
                 detail: "stock · `chai patch apply --yes` removes the location gate".to_owned(),
+            },
+            Ok(crate::patch::State::Partial) => Check {
+                name: "patch".to_owned(),
+                ok: false,
+                detail: "partially patched · `chai patch apply` patches the remaining gate"
+                    .to_owned(),
             },
             Ok(crate::patch::State::Patched) => Check {
                 name: "patch".to_owned(),
@@ -176,6 +204,7 @@ fn tool_checks(config: &Config) -> Vec<Check> {
     }
     checks.extend(ide_check());
     checks.extend(signature_checks());
+    checks.push(updates_check(config));
     let refused = crate::deny::configured(config);
     if !refused.is_empty() {
         checks.push(Check {
@@ -236,7 +265,7 @@ fn ide_check() -> Vec<Check> {
     );
     vec![Check {
         name: "ide patch".to_owned(),
-        ok: true,
+        ok: stock == 0 && unknown == 0,
         detail,
     }]
 }
@@ -315,41 +344,6 @@ fn environment_checks(config: &Config) -> Vec<Check> {
         }
     }
     checks
-}
-
-fn local_dns_check(config: &Config) -> Option<Check> {
-    if crate::web::applied_count() == 0 {
-        return None;
-    }
-    let first = config
-        .hosts
-        .first()
-        .cloned()
-        .unwrap_or_else(|| "daily-cloudcode-pa.googleapis.com".to_owned());
-    Some(match crate::dns::query(53, &first) {
-        Some(addresses) if !addresses.is_empty() => Check {
-            name: "local dns".to_owned(),
-            ok: true,
-            detail: format!(
-                "{first} -> {}",
-                addresses
-                    .iter()
-                    .map(ToString::to_string)
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ),
-        },
-        _ => Check {
-            name: "local dns".to_owned(),
-            ok: false,
-            detail: match crate::environment::port_owner(53) {
-                Some(owner) => format!(
-                    "rules exist but 127.0.0.1:53 does not answer; the port belongs to {owner}"
-                ),
-                None => "rules exist but 127.0.0.1:53 does not answer".to_owned(),
-            },
-        },
-    })
 }
 
 fn relay_checks(style: &Style, config: &Config, host: &str) -> Vec<Check> {

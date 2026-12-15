@@ -29,6 +29,12 @@ pub(crate) fn checks(config: &Config) -> Vec<Check> {
     if let Some(check) = foreign_resolver_check() {
         checks.push(check);
     }
+    if let Some(check) = crate::foreign::gpo_nrpt_check() {
+        checks.push(check);
+    }
+    if let Some(check) = registry_proxy_check(config) {
+        checks.push(check);
+    }
     checks.extend(resolver_checks());
     checks
 }
@@ -227,6 +233,162 @@ fn foreign_proxy_check(config: &Config) -> Option<Check> {
              so chai's proxy is not in that path"
         ),
     })
+}
+
+/// One proxy variable stored in the persistent Windows environment.
+#[cfg(windows)]
+#[derive(Debug, Clone)]
+struct RegistryProxy {
+    scope: &'static str,
+    name: String,
+    value: String,
+}
+
+#[cfg(windows)]
+const REGISTRY_PROXY_SCOPES: [(&str, &str); 2] = [
+    (r"HKCU\Environment", "HKCU:\\Environment"),
+    (
+        r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment",
+        "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment",
+    ),
+];
+
+/// Reads proxy variables from the persistent Windows environment.
+///
+/// GUI applications such as Antigravity inherit these values at launch, not
+/// the variables of the terminal that started `chai doctor`.
+#[cfg(windows)]
+fn registry_proxies() -> Vec<RegistryProxy> {
+    let names = ["AG_LS_PROXY", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"];
+    let mut found = Vec::new();
+    for (scope, _) in REGISTRY_PROXY_SCOPES {
+        let Ok(output) = crate::provider::system_command("reg")
+            .args(["query", scope])
+            .output()
+        else {
+            continue;
+        };
+        if !output.status.success() {
+            continue;
+        }
+        let text = String::from_utf8_lossy(&output.stdout);
+        for line in text.lines() {
+            let mut fields = line.split_whitespace();
+            let Some(name) = fields.next() else {
+                continue;
+            };
+            let Some(kind) = fields.next() else {
+                continue;
+            };
+            if !kind.starts_with("REG_") {
+                continue;
+            }
+            let upper = name.to_ascii_uppercase();
+            if !names.contains(&upper.as_str()) {
+                continue;
+            }
+            if let Some((_, rest)) = line.trim_start().split_once(kind) {
+                let value = rest.trim().to_owned();
+                if !value.is_empty() {
+                    found.push(RegistryProxy {
+                        scope,
+                        name: upper,
+                        value,
+                    });
+                }
+            }
+        }
+    }
+    found
+}
+
+/// True when a proxy URL points at loopback and nothing accepts connections.
+#[cfg(windows)]
+fn is_dead_loopback_proxy(value: &str) -> Option<u16> {
+    let lower = value.to_ascii_lowercase();
+    let after_scheme = lower
+        .split_once("://")
+        .map_or(lower.as_str(), |(_, rest)| rest);
+    let authority = after_scheme
+        .split(['/', '@'])
+        .next_back()
+        .unwrap_or(after_scheme);
+    let (host, port) = authority.rsplit_once(':')?;
+    if host != "127.0.0.1" && host != "localhost" {
+        return None;
+    }
+    let port: u16 = port.parse().ok()?;
+    let socket = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    let dead = std::net::TcpStream::connect_timeout(&socket, std::time::Duration::from_millis(300))
+        .is_err();
+    dead.then_some(port)
+}
+
+#[cfg(windows)]
+fn stale_registry_proxies(config: &Config) -> Vec<RegistryProxy> {
+    registry_proxies()
+        .into_iter()
+        .filter(|proxy| {
+            if proxy.name == "AG_LS_PROXY" {
+                return !proxy
+                    .value
+                    .contains(&format!("127.0.0.1:{}", config.proxy_port));
+            }
+            is_dead_loopback_proxy(&proxy.value).is_some()
+        })
+        .collect()
+}
+
+#[cfg(windows)]
+fn registry_proxy_check(config: &Config) -> Option<Check> {
+    let stale = stale_registry_proxies(config);
+    if stale.is_empty() {
+        return None;
+    }
+    let names: Vec<String> = stale
+        .iter()
+        .map(|proxy| format!("{}={}", proxy.name, proxy.value))
+        .collect();
+    Some(Check {
+        name: "registry proxy".to_owned(),
+        ok: false,
+        detail: format!(
+            "persistent environment sets {}; `chai doctor --fix` removes the stale value",
+            names.join(", ")
+        ),
+    })
+}
+
+#[cfg(not(windows))]
+fn registry_proxy_check(_config: &Config) -> Option<Check> {
+    None
+}
+
+/// Removes stale persistent proxy variables on Windows.
+#[cfg(windows)]
+pub(crate) fn clean_registry_proxies(config: &Config) -> Result<usize, String> {
+    use std::fmt::Write as _;
+    let stale = stale_registry_proxies(config);
+    if stale.is_empty() {
+        return Ok(0);
+    }
+    let mut script = String::from("$ErrorActionPreference='SilentlyContinue'; ");
+    for proxy in &stale {
+        let (_, path) = REGISTRY_PROXY_SCOPES
+            .iter()
+            .find(|(scope, _)| *scope == proxy.scope)
+            .copied()
+            .unwrap_or(("", ""));
+        if !path.is_empty() {
+            let _ = write!(
+                script,
+                "Remove-ItemProperty -Path '{path}' -Name '{}'; ",
+                proxy.name
+            );
+        }
+    }
+    crate::resolver::powershell(&script)?;
+    Ok(stale.len())
 }
 
 /// Lists resolver files that belong to another tool.

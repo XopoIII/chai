@@ -181,6 +181,11 @@ pub(crate) fn probe(address: &str, host: &str, timeout_secs: u64) -> RelayCheck 
     probe_variant(address, host, timeout_secs, Variant::Default)
 }
 
+/// Probes a relay on a specific path, for example the OAuth userinfo endpoint.
+pub(crate) fn probe_path(address: &str, host: &str, path: &str, timeout_secs: u64) -> RelayCheck {
+    probe_request(address, host, path, timeout_secs, Variant::Default)
+}
+
 /// Probes a relay while pinning the protocol version.
 pub(crate) fn probe_variant(
     address: &str,
@@ -188,8 +193,18 @@ pub(crate) fn probe_variant(
     timeout_secs: u64,
     variant: Variant,
 ) -> RelayCheck {
+    probe_request(address, host, "/", timeout_secs, variant)
+}
+
+fn probe_request(
+    address: &str,
+    host: &str,
+    path: &str,
+    timeout_secs: u64,
+    variant: Variant,
+) -> RelayCheck {
     let resolve = format!("{host}:443:{address}");
-    let url = format!("https://{host}/");
+    let url = format!("https://{host}{path}");
     let timeout = timeout_secs.to_string();
     let mut command = Command::new("curl");
     command.args([
@@ -197,7 +212,7 @@ pub(crate) fn probe_variant(
         "-o",
         DEV_NULL,
         "-w",
-        "%{http_code} %{time_total} %{size_download}",
+        "%{http_code} %{time_total} %{size_download} %{redirect_url}",
         "--max-time",
         timeout.as_str(),
         "--noproxy",
@@ -213,14 +228,22 @@ pub(crate) fn probe_variant(
         Ok(output) => {
             let text = String::from_utf8_lossy(&output.stdout);
             let (code, latency_ms, download) = parse_metrics(&text);
+            let redirect = parse_redirect(&text);
             let stderr = String::from_utf8_lossy(&output.stderr).to_ascii_lowercase();
-            let ok = output.status.success() && (100..600).contains(&code);
-            // curl exits with 4 when the installed build lacks an option.
-            let unsupported =
-                !ok && (output.status.code() == Some(4) || looks_unsupported(&stderr));
+            let blocked = is_blocked_redirect(&redirect);
+            let ok = output.status.success() && (100..600).contains(&code) && !blocked;
+            // curl exits with 4 when the installed build lacks an option. A
+            // TLS-version refusal only makes sense for a pinned variant; for a
+            // default probe it is a real network error, not an unsupported flag.
+            let unsupported = !ok
+                && !blocked
+                && (output.status.code() == Some(4)
+                    || (variant != Variant::Default && looks_unsupported(&stderr)));
             let throttled = is_throttled(ok, code, latency_ms, timeout_secs);
             let error = if ok {
                 None
+            } else if blocked {
+                Some("blocked by a captcha or unsupported-location redirect".to_owned())
             } else {
                 let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
                 Some(if throttled {
@@ -253,6 +276,25 @@ pub(crate) fn probe_variant(
             error: Some(format!("curl: {error}")),
         },
     }
+}
+
+/// Reads the redirect URL printed after the three metrics.
+fn parse_redirect(text: &str) -> String {
+    let mut parts = text.splitn(4, ' ');
+    let _ = parts.next();
+    let _ = parts.next();
+    let _ = parts.next();
+    parts.next().unwrap_or_default().trim().to_owned()
+}
+
+/// True when a redirect leads to Google's captcha page or says the region is
+/// unsupported. Either answer means the relay cannot serve a browser session.
+fn is_blocked_redirect(redirect: &str) -> bool {
+    let low = redirect.to_ascii_lowercase();
+    low.contains("/sorry/index")
+        || low.contains("google.com/sorry")
+        || low.contains("location=unsupported")
+        || low.contains("location%3dunsupported")
 }
 
 /// Returns true when the transfer stalled at the timeout after a valid reply.
@@ -343,6 +385,22 @@ mod tests {
         assert_eq!(parse_metrics("000 0.000 0"), (0, 0, 0));
         assert_eq!(parse_metrics(""), (0, 0, 0));
         assert_eq!(parse_metrics("not a status"), (0, 0, 0));
+    }
+
+    #[test]
+    fn captcha_and_region_redirects_are_not_healthy_answers() {
+        assert_eq!(
+            parse_redirect("302 0.1 0 https://www.google.com/sorry/index?continue=x"),
+            "https://www.google.com/sorry/index?continue=x"
+        );
+        assert!(is_blocked_redirect(
+            "https://www.google.com/sorry/index?continue=x"
+        ));
+        assert!(is_blocked_redirect(
+            "https://accounts.google.com/?location=unsupported"
+        ));
+        assert!(!is_blocked_redirect("https://gemini.google.com/app"));
+        assert_eq!(parse_redirect("200 0.1 100 "), "");
     }
 
     #[test]

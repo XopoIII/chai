@@ -4,10 +4,12 @@
 //! in place that keeps the loopback proxy and the scoped DNS relay alive after
 //! the terminal closes; every file it writes is journaled and removable.
 
+mod atomic;
 mod auth;
 mod catalog;
 mod checks;
 mod cli;
+mod cli_copy;
 mod clock;
 mod commands;
 mod config;
@@ -22,12 +24,16 @@ mod environment;
 mod foreign;
 mod geo;
 mod google;
+mod gopclntab;
 mod journal;
+mod keepalive;
 mod legacy;
+mod logs;
 mod lspatch;
 mod matrix;
 mod modelstamp;
 mod patch;
+mod pe;
 mod plan;
 mod planner;
 mod prompt;
@@ -55,6 +61,7 @@ mod term;
 mod theme;
 mod tunnel;
 mod ui;
+mod warp;
 mod watch;
 mod web;
 mod wsl;
@@ -78,6 +85,8 @@ fn run() -> ExitCode {
         }
     };
     config::set_system_mode(args.system);
+    let config = config::Config::load();
+    warp::configure(config.warp_proxy.as_deref());
     let style = ui::Style::detect(args.plain);
     let command = if args.command == cli::Command::Menu && !args.passthrough.is_empty() {
         cli::Command::Run

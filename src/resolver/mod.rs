@@ -11,6 +11,8 @@ use std::path::PathBuf;
 
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(windows)]
+mod notify;
 #[cfg(target_os = "linux")]
 pub(crate) use linux::{
     applied_count, apply, apply_lenient, clear_state, has_state, is_root, registered, revert,
@@ -478,7 +480,9 @@ pub(crate) fn flush_cache() {
     }
     #[cfg(windows)]
     {
-        use std::process::Command;
-        let _ = Command::new("ipconfig").arg("/flushdns").status();
+        let _ = std::process::Command::new("ipconfig")
+            .arg("/flushdns")
+            .status();
+        notify::dnscache();
     }
 }

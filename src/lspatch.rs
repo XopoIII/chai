@@ -34,6 +34,39 @@ pub(crate) const STOCK: &[u8] = b"ineligible";
 /// The same-length replacement.
 pub(crate) const PATCHED: &[u8] = b"inexigible";
 
+/// Antigravity 2.40 added a plans refusal that carries its own marker. It is
+/// renamed as well so the client's unified sign-in check does not match it.
+pub(crate) const LICENSE_STOCK: &[u8] = b"license_required";
+pub(crate) const LICENSE_PATCHED: &[u8] = b"licenxe_required";
+pub(crate) const LICENSE_JSON_STOCK: &[u8] = b"licenseRequired";
+pub(crate) const LICENSE_JSON_PATCHED: &[u8] = b"licenxeRequired";
+
+/// One same-length literal rename.
+#[derive(Debug, Clone, Copy)]
+struct Rename {
+    from: &'static [u8],
+    to: &'static [u8],
+}
+
+/// Every same-length rename, in both directions.
+const PAIRS: [Rename; 3] = [
+    Rename {
+        from: STOCK,
+        to: PATCHED,
+    },
+    Rename {
+        from: LICENSE_STOCK,
+        to: LICENSE_PATCHED,
+    },
+    Rename {
+        from: LICENSE_JSON_STOCK,
+        to: LICENSE_JSON_PATCHED,
+    },
+];
+
+/// Longest stock literal, used to carry a boundary between read chunks.
+const MAX_LITERAL: usize = 16;
+
 /// What one discovered copy is.
 #[derive(Debug, Clone)]
 pub(crate) struct Target {
@@ -84,7 +117,7 @@ pub(crate) fn label(version: &str) -> String {
     }
 }
 
-/// Counts both literals, streaming so a 220 MB copy does not need 220 MB of
+/// Counts every literal, streaming so a 220 MB copy does not need 220 MB of
 /// memory just to be classified.
 pub(crate) fn state(path: &Path) -> Result<State, String> {
     let (stock, patched) = counts(path)?;
@@ -95,6 +128,13 @@ pub(crate) fn state(path: &Path) -> Result<State, String> {
     } else {
         State::Unsupported
     })
+}
+
+fn count_in(buffer: &[u8], needle: &[u8]) -> usize {
+    buffer
+        .windows(needle.len())
+        .filter(|w| *w == needle)
+        .count()
 }
 
 fn counts(path: &Path) -> Result<(usize, usize), String> {
@@ -116,17 +156,11 @@ fn counts(path: &Path) -> Result<(usize, usize), String> {
         buffer.extend_from_slice(&block[..read]);
         // A match that sits entirely in the carried tail was counted in the
         // previous chunk; subtract it so the total is exact.
-        stock += buffer.windows(STOCK.len()).filter(|w| *w == STOCK).count();
-        stock -= tail.windows(STOCK.len()).filter(|w| *w == STOCK).count();
-        patched += buffer
-            .windows(PATCHED.len())
-            .filter(|w| *w == PATCHED)
-            .count();
-        patched -= tail
-            .windows(PATCHED.len())
-            .filter(|w| *w == PATCHED)
-            .count();
-        tail = buffer[buffer.len().saturating_sub(STOCK.len() - 1)..].to_vec();
+        for pair in PAIRS {
+            stock += count_in(&buffer, pair.from).saturating_sub(count_in(&tail, pair.from));
+            patched += count_in(&buffer, pair.to).saturating_sub(count_in(&tail, pair.to));
+        }
+        tail = buffer[buffer.len().saturating_sub(MAX_LITERAL - 1)..].to_vec();
     }
     Ok((stock, patched))
 }
@@ -140,19 +174,17 @@ pub(crate) fn backup(target: &Target) -> Result<PathBuf, String> {
 
 /// Renames every occurrence, keeps a verified backup and writes atomically.
 pub(crate) fn apply(target: &Target) -> Result<Applied, String> {
+    let _lock = crate::atomic::Lock::acquire(&target.path)?;
     let data = std::fs::read(&target.path)
         .map_err(|error| format!("cannot read {}: {error}", target.path.display()))?;
-    let occurrences = data.windows(STOCK.len()).filter(|w| *w == STOCK).count();
-    let already = data
-        .windows(PATCHED.len())
-        .filter(|w| *w == PATCHED)
-        .count();
+    let occurrences: usize = PAIRS.iter().map(|pair| count_in(&data, pair.from)).sum();
+    let already: usize = PAIRS.iter().map(|pair| count_in(&data, pair.to)).sum();
     if occurrences == 0 {
         if already > 0 {
             return Err(format!("{} is already patched", target.path.display()));
         }
         return Err(format!(
-            "{} has no verified `ineligible` literal: this build is not \
+            "{} has no verified gate literal: this build is not \
              recognised and was left untouched",
             target.path.display()
         ));
@@ -161,8 +193,14 @@ pub(crate) fn apply(target: &Target) -> Result<Applied, String> {
     // memory everywhere. Stop it; the app starts a new one from the patched file.
     stop_holders(&target.path);
     let backup = remember(target, &data)?;
-    let replaced = replace_all(&data);
-    write_atomically(&target.path, &replaced)?;
+    let mut replaced = replace_all(&data);
+    crate::pe::fixup_if_pe(&mut replaced);
+    let temporary = crate::atomic::write_staged(&target.path, "ide", &replaced)?;
+    if let Err(error) = resign::sign_staged(&temporary) {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(error);
+    }
+    install_staged(&temporary, &target.path)?;
     resign::after_patch(&target.path, &backup)?;
     Ok(Applied {
         path: target.path.clone(),
@@ -174,17 +212,28 @@ pub(crate) fn apply(target: &Target) -> Result<Applied, String> {
 
 /// The inverse rename for a copy whose backup is gone.
 pub(crate) fn restore_in_place(path: &Path) -> Result<(), String> {
+    let _lock = crate::atomic::Lock::acquire(path)?;
     let data =
         std::fs::read(path).map_err(|error| format!("cannot read {}: {error}", path.display()))?;
-    let renamed = data
-        .windows(PATCHED.len())
-        .filter(|w| *w == PATCHED)
-        .count();
+    let renamed: usize = PAIRS.iter().map(|pair| count_in(&data, pair.to)).sum();
     if renamed == 0 {
         return Err(format!("{} is not patched", path.display()));
     }
-    write_atomically(path, &unreplace_all(&data))?;
+    let restored = unreplace_all(&data);
+    let temporary = crate::atomic::write_staged(path, "ide-restore", &restored)?;
+    if let Err(error) = resign::sign_staged(&temporary) {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(error);
+    }
+    install_staged(&temporary, path)?;
     resign::after_restore(path);
+    Ok(())
+}
+
+/// Renames the staged file into place and restores WSL execute permissions.
+fn install_staged(temporary: &Path, target: &Path) -> Result<(), String> {
+    crate::atomic::install(temporary, target)?;
+    make_executable(target);
     Ok(())
 }
 
@@ -267,62 +316,56 @@ pub(crate) fn restore(backup: &Backup) -> Result<(), String> {
             backup.hash
         ));
     }
-    std::fs::copy(&backup.path, &backup.source)
-        .map_err(|error| format!("cannot restore {}: {error}", backup.source.display()))?;
+    let _lock = crate::atomic::Lock::acquire(&backup.source)?;
+    let data = std::fs::read(&backup.path)
+        .map_err(|error| format!("cannot read {}: {error}", backup.path.display()))?;
+    let temporary = crate::atomic::write_staged(&backup.source, "ide-restore", &data)?;
+    if let Err(error) = resign::sign_staged(&temporary) {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(error);
+    }
+    install_staged(&temporary, &backup.source)?;
+    resign::after_restore(&backup.source);
     Ok(())
 }
 
 /// Same-length replace, exact and in place.
 fn replace_all(data: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(data.len());
-    let mut start = 0;
-    while let Some(offset) = find(&data[start..], STOCK) {
-        let position = start + offset;
-        out.extend_from_slice(&data[start..position]);
-        out.extend_from_slice(PATCHED);
-        start = position + STOCK.len();
-    }
-    out.extend_from_slice(&data[start..]);
+    let mut out = data.to_vec();
+    replace_pairs(&mut out, false);
     out
 }
 
 fn unreplace_all(data: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(data.len());
-    let mut start = 0;
-    while let Some(offset) = find(&data[start..], PATCHED) {
-        let position = start + offset;
-        out.extend_from_slice(&data[start..position]);
-        out.extend_from_slice(STOCK);
-        start = position + PATCHED.len();
-    }
-    out.extend_from_slice(&data[start..]);
+    let mut out = data.to_vec();
+    replace_pairs(&mut out, true);
     out
 }
 
-fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    haystack
-        .windows(needle.len())
-        .position(|window| window == needle)
-}
-
-fn write_atomically(path: &Path, data: &[u8]) -> Result<(), String> {
-    let temporary = path.with_extension("chai-ide-new");
-    std::fs::write(&temporary, data)
-        .map_err(|error| format!("cannot write {}: {error}", temporary.display()))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&temporary, std::fs::Permissions::from_mode(0o755));
+/// Replaces every occurrence of each pair in place; all strings are equal
+/// length, so no offset changes.
+fn replace_pairs(data: &mut [u8], reverse: bool) {
+    let mut index = 0;
+    while index < data.len() {
+        let mut hit = false;
+        for pair in PAIRS {
+            let (from, to) = if reverse {
+                (pair.to, pair.from)
+            } else {
+                (pair.from, pair.to)
+            };
+            let end = index + from.len();
+            if end <= data.len() && &data[index..end] == from {
+                data[index..end].copy_from_slice(to);
+                index = end;
+                hit = true;
+                break;
+            }
+        }
+        if !hit {
+            index += 1;
+        }
     }
-    std::fs::rename(&temporary, path).map_err(|error| {
-        let _ = std::fs::remove_file(&temporary);
-        format!(
-            "cannot replace {}: {error}; close Antigravity and retry",
-            path.display()
-        )
-    })?;
-    make_executable(path);
-    Ok(())
 }
 
 /// Splits a `\\wsl.localhost\<distro>\...` path into the distribution and the
@@ -389,9 +432,38 @@ mod tests {
         let sample = b"xxineligiblexxineligibleTiersxxineligible_tiersxx".to_vec();
         let patched = replace_all(&sample);
         assert_eq!(patched.len(), sample.len());
-        assert!(find(&patched, STOCK).is_none());
-        assert_eq!(find(&patched, PATCHED), Some(2));
+        assert!(!patched.windows(STOCK.len()).any(|w| w == STOCK));
+        assert!(patched.windows(PATCHED.len()).any(|w| w == PATCHED));
         assert_eq!(unreplace_all(&patched), sample);
+    }
+
+    #[test]
+    fn the_license_gate_is_renamed_with_the_same_length() {
+        let sample = b"failure_kind=license_required licenseRequired".to_vec();
+        let patched = replace_all(&sample);
+        assert_eq!(patched.len(), sample.len());
+        assert_eq!(
+            patched,
+            b"failure_kind=licenxe_required licenxeRequired".to_vec()
+        );
+        assert_eq!(unreplace_all(&patched), sample);
+    }
+
+    #[test]
+    fn a_build_with_both_literals_is_stock_until_both_are_renamed() {
+        let sample = b"ineligible license_required licenseRequired".to_vec();
+        let patched = replace_all(&sample);
+        assert!(
+            !patched
+                .windows(LICENSE_STOCK.len())
+                .any(|w| w == LICENSE_STOCK)
+        );
+        assert!(!patched.windows(STOCK.len()).any(|w| w == STOCK));
+        assert!(
+            patched
+                .windows(LICENSE_PATCHED.len())
+                .any(|w| w == LICENSE_PATCHED)
+        );
     }
 
     #[test]

@@ -62,8 +62,11 @@ fn verdict(line: &str) -> Health {
     let Some(code) = parts.next().and_then(|code| code.parse::<u16>().ok()) else {
         return Health::Unknown;
     };
-    let redirect = parts.next().unwrap_or_default();
-    if code == 429 || (code / 100 == 3 && redirect.contains("/sorry")) {
+    let redirect = parts.next().unwrap_or_default().to_ascii_lowercase();
+    if code == 429
+        || (code / 100 == 3
+            && (redirect.contains("/sorry") || redirect.contains("location=unsupported")))
+    {
         Health::Blocked
     } else if code / 100 == 2 || code / 100 == 3 {
         Health::Ok
@@ -151,6 +154,10 @@ mod tests {
             Health::Blocked
         );
         assert_eq!(verdict("429 "), Health::Blocked);
+        assert_eq!(
+            verdict("302 https://www.google.com/search?q=x&location=unsupported"),
+            Health::Blocked
+        );
         assert_eq!(verdict("302 https://gemini.google.com/app"), Health::Ok);
         assert_eq!(verdict("500 "), Health::Unknown);
         assert_eq!(verdict(""), Health::Unknown);

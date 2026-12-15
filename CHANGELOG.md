@@ -4,7 +4,45 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
-## 0.25.1 — 2026-12-14
+## 0.26.0 - 2026-12-15
+
+### Added
+
+- `chai doctor` now verifies the DNS path the client actually uses: system resolver
+  registration, system A records, and AAAA leak detection. A new `oauth` row probes
+  `www.googleapis.com/oauth2/v2/userinfo`, a `warp proxy` row checks an optional WARP
+  MASQUE listener, an `antigravity logs` row scans all known client log locations with
+  stale-log detection, and an `updates` row shows auto-update state and the last failure.
+- Browser rules and CLI proxy pins cover more Antigravity, Google OAuth, OpenAI static/CDN,
+  Copilot web and xAI domains. OAuth hosts have their own verified relay ordering, and
+  probes reject `/sorry` and `unsupported-location` redirects for every group.
+- Optional WARP MASQUE transport: `warp_proxy = 127.0.0.1:1080` routes relay TCP through
+  an external loopback SOCKS5 listener such as `usque socks5`.
+- TCP keepalive on proxy and upstream sockets for long HTTP/2 and SSE streams.
+- The CLI gate patcher understands multiple gates (`login` + consumer-plan), reports a
+  partial state, patches all of them, and falls back to a minimal Go `.gopclntab` reader
+  when a new build moves instructions.
+- The language-server patch also renames `license_required` / `licenseRequired` on
+  Antigravity 2.40. `chai check` and the log scanner name `plans`, `account` and
+  `verification` refusals separately from an unpatched build.
+- `chai install` and `chai update` repair everything `doctor` can attribute to chai:
+  patches, stale Windows proxy variables, WSL blocks and list caches. Auto-update is on
+  by default in the interactive installer, runs on real elapsed time, backs off for an
+  hour after a failure, and updates the user-facing CLI copy as well as the service binary.
+
+### Fixed
+
+- Symlinked `agy` installations (for example Homebrew) are patched through their target
+  instead of replacing the link.
+- macOS binaries are signed and strictly verified as staged temporary files before the
+  rename, and the enclosing bundle is re-signed afterwards; restore re-signs as well.
+- Patch writes use an advisory lock, unique staged files and fsync. Windows PE checksums,
+  the Authenticode security directory and `FORCE_INTEGRITY` are cleaned after patching.
+- Windows NRPT changes notify Dnscache and clear cached unreachable-policy state; Group
+  Policy NRPT overrides and persistent registry proxy variables are reported and cleaned.
+- `chai doctor` no longer reports a stopped service or stock/partial patches as healthy.
+
+## 0.25.1 - 2026-12-14
 
 ### Fixed
 

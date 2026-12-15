@@ -37,7 +37,7 @@ pub(crate) fn patch_row(style: &Style, args: &Args) -> (char, String, String) {
             "patch".to_owned(),
             format!("agy v{} is already patched", agy.version),
         ),
-        Ok(crate::patch::State::Stock) => {
+        Ok(crate::patch::State::Stock | crate::patch::State::Partial) => {
             match crate::ui::spin(style, "patching agy", crate::patch::apply) {
                 Ok(applied) => (
                     'o',
@@ -115,6 +115,50 @@ pub(crate) fn patch_ide_row(style: &Style, args: &Args) -> (char, String, String
         "ide patch".to_owned(),
         format!("{already} already patched · {skipped} skipped"),
     )
+}
+
+/// Repairs everything `doctor` reports that belongs to chai after an install
+/// or update: patches, stale persistent proxy variables and list caches.
+pub(crate) fn repair_rows(
+    style: &Style,
+    args: &Args,
+    config: &Config,
+) -> Vec<(char, String, String)> {
+    let mut rows = Vec::new();
+    let (kind, label, detail) = patch_row(style, args);
+    rows.push((kind, label, detail));
+    let (kind, label, detail) = patch_ide_row(style, args);
+    rows.push((kind, label, detail));
+    #[cfg(windows)]
+    match crate::environment::clean_registry_proxies(config) {
+        Ok(0) => {}
+        Ok(count) => rows.push((
+            'o',
+            "registry proxy".to_owned(),
+            format!("{count} stale persistent proxy variable(s) removed"),
+        )),
+        Err(error) => rows.push(('!', "registry proxy".to_owned(), error)),
+    }
+    rows.extend(sync_lists_rows(style, config));
+    rows
+}
+
+/// Refreshes the user-level relay and provider caches so `doctor` and
+/// `chai run` see the same catalog the installed service uses.
+pub(crate) fn sync_lists_rows(style: &Style, config: &Config) -> Vec<(char, String, String)> {
+    let directory = crate::config::data_dir();
+    let mut rows = Vec::new();
+    if let Some((kind, detail)) = crate::catalog::sync_to(style, config, &directory) {
+        rows.push((kind, "catalog".to_owned(), detail));
+        return rows;
+    }
+    if let Some((kind, detail)) = crate::relaylist::sync_to(style, config, &directory) {
+        rows.push((kind, "relays".to_owned(), detail));
+    }
+    if let Some((kind, detail)) = crate::providerlist::sync_to(style, config, &directory) {
+        rows.push((kind, "providers".to_owned(), detail));
+    }
+    rows
 }
 
 /// Lists other AI command-line tools that inherit the proxy automatically.
@@ -231,8 +275,10 @@ fn install_binary(target: &Path) -> Result<(), String> {
     let source = std::env::current_exe()
         .map_err(|error| format!("cannot find the current executable: {error}"))?;
     if source == target {
+        service::clear_cli_source();
         return Ok(());
     }
+    service::record_cli_source(&source)?;
     // `is_active` parses a localized task state, so stop instead of asking:
     // ending an inactive task is harmless, and the replacement retries until
     // the running image is released.

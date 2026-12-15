@@ -237,7 +237,7 @@ fn dry_run(
                 failures += 1;
             }
         }
-        match dns::query_type(relay.port, status.anchor, dns::TYPE_AAAA) {
+        match dns::query_aaaa(relay.port, status.anchor) {
             Some(addresses) if addresses.is_empty() => style.ok(
                 &format!("dns {} AAAA", status.anchor),
                 "empty: clients stay on the IPv4 relay",

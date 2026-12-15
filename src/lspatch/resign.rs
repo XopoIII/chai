@@ -23,16 +23,43 @@ pub(crate) fn bundle_root(path: &Path) -> Option<PathBuf> {
         .map(Path::to_path_buf)
 }
 
-/// Signs the binary and, when it lives in a bundle, the bundle itself.
+/// Signs and verifies the staged temporary file before it replaces the target.
 ///
-/// A failed bundle signature puts the original bytes back: they still carry the
-/// signature Google shipped, so the untouched seal inside the bundle is valid
-/// again and the app starts as it did before.
-pub(crate) fn after_patch(binary: &Path, backup: &Path) -> Result<(), String> {
-    if !sign(binary) {
-        let _ = std::fs::copy(backup, binary);
-        return Err("codesign failed; the original binary was restored".to_owned());
+/// macOS can kill a process that keeps an old signature (or a stale cdhash
+/// after an in-place rename), so the new bytes must carry a valid signature
+/// while they are still only a temporary file. If signing fails the caller
+/// deletes the temporary file and the original binary is untouched.
+pub(crate) fn sign_staged(path: &Path) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        clear_quarantine(path);
+        if !sign(path) {
+            return Err(
+                "codesign failed on the staged binary; the original was left untouched".to_owned(),
+            );
+        }
+        if !verify_strict(path) {
+            return Err(
+                "codesign --verify --strict failed on the staged binary; the original was left \
+                 untouched"
+                    .to_owned(),
+            );
+        }
+        Ok(())
     }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = path;
+        Ok(())
+    }
+}
+
+/// Signs the enclosing `.app` bundle after the binary was replaced.
+///
+/// The binary was already signed as a staged file. If the bundle signature
+/// fails the original binary is put back and the bundle is signed over the
+/// restored resource.
+pub(crate) fn after_patch(binary: &Path, backup: &Path) -> Result<(), String> {
     let Some(bundle) = bundle_root(binary) else {
         return Ok(());
     };
@@ -40,6 +67,7 @@ pub(crate) fn after_patch(binary: &Path, backup: &Path) -> Result<(), String> {
         return Ok(());
     }
     let _ = std::fs::copy(backup, binary);
+    let _ = sign(&bundle);
     Err(format!(
         "cannot re-sign {}; the original binary was restored",
         bundle.display()
@@ -71,11 +99,34 @@ pub(crate) fn verified(path: &Path) -> bool {
 
 #[cfg(target_os = "macos")]
 const CODESIGN: &str = "/usr/bin/codesign";
+#[cfg(target_os = "macos")]
+const XATTR: &str = "/usr/bin/xattr";
+
+#[cfg(target_os = "macos")]
+fn clear_quarantine(path: &Path) {
+    let _ = std::process::Command::new(XATTR)
+        .args(["-dr", "com.apple.quarantine"])
+        .arg(path)
+        .output();
+}
+
+#[cfg(target_os = "macos")]
+fn verify_strict(path: &Path) -> bool {
+    std::process::Command::new(CODESIGN)
+        .args(["--verify", "--strict"])
+        .arg(path)
+        .output()
+        .is_ok_and(|output| output.status.success())
+}
 
 /// Signs one path ad hoc, replacing whatever signature it had.
+///
+/// Never passes `--deep` or `--options runtime` to an outer `.app` bundle:
+/// both break bundles that were not signed by the original team.
 fn sign(path: &Path) -> bool {
     #[cfg(target_os = "macos")]
     {
+        clear_quarantine(path);
         std::process::Command::new(CODESIGN)
             .args(["--force", "--sign", "-"])
             .arg(path)

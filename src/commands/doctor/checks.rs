@@ -1,0 +1,274 @@
+//! Doctor checks for the DNS path, OAuth, optional WARP transport and updates.
+
+use crate::checks::Check;
+use crate::config::Config;
+/// One row about the daily update check: whether it is enabled, when it last
+/// ran, and whether the last attempt failed.
+pub(super) fn updates_check(config: &Config) -> Check {
+    use std::fmt::Write as _;
+    let service_config = if crate::service::is_installed() {
+        std::fs::read_to_string(crate::config::system_config_path())
+            .ok()
+            .map(|text| Config::parse(&text))
+    } else {
+        None
+    };
+    let auto = service_config
+        .as_ref()
+        .map_or(config.auto_update, |service| service.auto_update);
+    if auto
+        && let Some((age, error)) = crate::commands::update::last_failure()
+        && age < 24 * 60 * 60
+    {
+        return Check {
+            name: "updates".to_owned(),
+            ok: false,
+            detail: format!("auto-update failed {} ago: {error}", crate::ui::age(age)),
+        };
+    }
+    let mut detail = if auto {
+        "daily".to_owned()
+    } else {
+        "manual (auto_update = no)".to_owned()
+    };
+    match crate::commands::update::last_check_secs() {
+        Some(age) => {
+            let _ = write!(detail, " · last check {} ago", crate::ui::age(age));
+        }
+        None => detail.push_str(" · not checked yet"),
+    }
+    if let Some(version) = crate::commands::update::available() {
+        let _ = write!(detail, " · v{version} available; `chai update`");
+    }
+    Check {
+        name: "updates".to_owned(),
+        ok: true,
+        detail,
+    }
+}
+
+/// The routed host used by the DNS rows: the configured API host when it is
+/// part of the browser rules, otherwise the first browser group.
+fn web_anchor(config: &Config) -> String {
+    if let Some(host) = config.hosts.first()
+        && crate::web::GROUPS.iter().any(|group| {
+            group.anchor.eq_ignore_ascii_case(host)
+                || group
+                    .domains
+                    .iter()
+                    .any(|domain| domain.eq_ignore_ascii_case(host))
+        })
+    {
+        return host.clone();
+    }
+    crate::web::GROUPS
+        .first()
+        .map_or("gemini.google.com", |group| group.anchor)
+        .to_owned()
+}
+
+pub(super) fn local_dns_check(config: &Config) -> Option<Check> {
+    if crate::web::applied_count() == 0 {
+        return None;
+    }
+    let anchor = web_anchor(config);
+    let addresses = crate::dns::query(53, &anchor);
+    if addresses.as_ref().is_none_or(Vec::is_empty) {
+        return Some(Check {
+            name: "local dns".to_owned(),
+            ok: false,
+            detail: match crate::environment::port_owner(53) {
+                Some(owner) => format!(
+                    "rules exist but 127.0.0.1:53 does not answer; the port belongs to {owner}"
+                ),
+                None => "rules exist but 127.0.0.1:53 does not answer".to_owned(),
+            },
+        });
+    }
+    if let Some(v6) = crate::dns::query_aaaa(53, &anchor)
+        && !v6.is_empty()
+    {
+        return Some(Check {
+            name: "local dns".to_owned(),
+            ok: false,
+            detail: format!(
+                "127.0.0.1:53 answered AAAA for {anchor} ({}); clients can bypass the IPv4 relay",
+                v6.iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        });
+    }
+    let addresses = addresses.unwrap_or_default();
+    Some(Check {
+        name: "local dns".to_owned(),
+        ok: true,
+        detail: format!(
+            "{anchor} -> {}",
+            addresses
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    })
+}
+
+/// Verifies the whole DNS path the client actually uses: the OS resolver must
+/// be registered to chai, the system lookup must return the relay address and
+/// no IPv6 leak may slip past the IPv4 relay.
+pub(super) fn dns_path_check(config: &Config) -> Option<Check> {
+    use std::net::{IpAddr, ToSocketAddrs as _};
+    if crate::web::applied_count() == 0 {
+        return None;
+    }
+    let anchor = web_anchor(config);
+    let expected = crate::dns::query(53, &anchor)
+        .filter(|addresses| !addresses.is_empty())
+        .unwrap_or_default();
+    if expected.is_empty() {
+        return Some(Check {
+            name: "dns path".to_owned(),
+            ok: false,
+            detail: format!(
+                "127.0.0.1:53 did not answer an A record for {anchor}; the browser path is down"
+            ),
+        });
+    }
+    if !crate::web::registered(&anchor) {
+        return Some(Check {
+            name: "dns path".to_owned(),
+            ok: false,
+            detail: format!(
+                "rules exist but the system resolver does not route {anchor} to 127.0.0.1; \
+                 re-run `chai web`"
+            ),
+        });
+    }
+    let system: Vec<IpAddr> = (anchor.as_str(), 443u16)
+        .to_socket_addrs()
+        .map_or_default(|addresses| addresses.map(|address| address.ip()).collect());
+    if system.is_empty() {
+        return Some(Check {
+            name: "dns path".to_owned(),
+            ok: false,
+            detail: format!("the system resolver returned no address for {anchor}"),
+        });
+    }
+    let leaked: Vec<IpAddr> = system
+        .iter()
+        .copied()
+        .filter(|address| match address {
+            IpAddr::V4(v4) => !expected.contains(v4),
+            IpAddr::V6(_) => true,
+        })
+        .collect();
+    if !leaked.is_empty() {
+        return Some(Check {
+            name: "dns path".to_owned(),
+            ok: false,
+            detail: format!(
+                "the system resolver returned {} for {anchor}, expected only {}; \
+                 IPv6 leaks or the resolver bypasses chai",
+                leaked
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                expected
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        });
+    }
+    Some(Check {
+        name: "dns path".to_owned(),
+        ok: true,
+        detail: format!(
+            "{anchor} resolves through the system resolver to {}",
+            expected
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    })
+}
+
+/// Optional WARP MASQUE transport: the configured loopback SOCKS5 listener
+/// must at least accept a TCP connection.
+pub(super) fn warp_check(config: &Config) -> Option<Check> {
+    let value = config.warp_proxy.as_deref()?;
+    let Some(proxy) = crate::warp::parse_proxy(value) else {
+        return Some(Check {
+            name: "warp proxy".to_owned(),
+            ok: false,
+            detail: format!("{value} is not a loopback host:port address (use 127.0.0.1:1080)"),
+        });
+    };
+    let alive =
+        std::net::TcpStream::connect_timeout(&proxy, std::time::Duration::from_millis(500)).is_ok();
+    Some(Check {
+        name: "warp proxy".to_owned(),
+        ok: alive,
+        detail: if alive {
+            format!("SOCKS5 listener {proxy} accepts connections; relay TCP uses WARP MASQUE")
+        } else {
+            format!("{proxy} is configured but does not accept connections; start the WARP client")
+        },
+    })
+}
+
+/// Probes the OAuth userinfo host through the configured relays: a relay that
+/// serves the API can still fail the first sign-in flow.
+pub(super) fn oauth_check(config: &Config) -> Option<Check> {
+    let timeout = config.timeout.min(8);
+    let mut candidates = crate::relaylist::merged(config);
+    if let Some(address) =
+        crate::smartdns::relay_for(config, "daily-cloudcode-pa.googleapis.com", config.timeout)
+    {
+        let text = address.to_string();
+        if !candidates.iter().any(|known| known == &text) {
+            candidates.push(text);
+        }
+    }
+    let checks = crate::route::oauth_ranked(config, &candidates, timeout);
+    if checks.is_empty() {
+        return None;
+    }
+    if let Some(ok) = checks.iter().find(|check| check.ok) {
+        return Some(Check {
+            name: "oauth".to_owned(),
+            ok: true,
+            detail: format!(
+                "www.googleapis.com/oauth2/v2/userinfo answers via {} · {} ms",
+                ok.ip, ok.latency_ms
+            ),
+        });
+    }
+    let failures: Vec<String> = checks
+        .iter()
+        .take(3)
+        .map(|check| {
+            format!(
+                "{}: {}",
+                check.ip,
+                check
+                    .error
+                    .clone()
+                    .unwrap_or_else(|| format!("HTTP {}", check.code))
+            )
+        })
+        .collect();
+    Some(Check {
+        name: "oauth".to_owned(),
+        ok: false,
+        detail: format!(
+            "no relay reached the OAuth userinfo endpoint ({})",
+            failures.join("; ")
+        ),
+    })
+}

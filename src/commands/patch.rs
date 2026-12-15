@@ -45,7 +45,7 @@ fn apply(style: &Style) -> ExitCode {
                     ),
                 );
             }
-            Ok(patch::State::Stock) => match patch::apply_at(agy) {
+            Ok(patch::State::Stock | patch::State::Partial) => match patch::apply_at(agy) {
                 Ok(applied) => {
                     style.ok(
                         "agy",
@@ -169,6 +169,13 @@ fn status(style: &Style) -> ExitCode {
                     style.info(
                         "state",
                         "stock · `chai patch apply` removes the location gate",
+                    );
+                }
+                Ok(patch::State::Partial) => {
+                    style.warn(
+                        "state",
+                        "partially patched · a newer gate is still stock; \
+                         `chai patch apply` patches the rest",
                     );
                 }
                 Ok(patch::State::Patched) => {

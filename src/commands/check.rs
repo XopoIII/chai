@@ -200,11 +200,14 @@ fn report(
                  `chai relay list` shows it, `chai relay clear` retries it",
             );
         }
-        if failure == Failure::Unpatched {
+        if failure == Failure::Unpatched || failure == Failure::Plans {
             style.hint(
                 "run `chai patch status`; a `chai update` may add a signature \
                  for this agy version",
             );
+        }
+        if failure == Failure::Account || failure == Failure::Verification {
+            style.hint("this layer belongs to the account, not to the relay or the patch");
         }
     } else if models > 0 {
         style.ok("models", &format!("{models} available"));
@@ -279,6 +282,9 @@ enum Failure {
     Region,
     Quota,
     Auth,
+    Plans,
+    Account,
+    Verification,
     Http,
 }
 
@@ -290,6 +296,9 @@ impl Failure {
             Failure::Region => "region",
             Failure::Quota => "quota",
             Failure::Auth => "auth",
+            Failure::Plans => "plans",
+            Failure::Account => "account",
+            Failure::Verification => "verification",
             Failure::Http => "http",
         }
     }
@@ -307,6 +316,19 @@ impl Failure {
                 "the account quota is exhausted; this is not a region failure".to_owned()
             }
             Failure::Auth => "agy is not signed in; run it once interactively".to_owned(),
+            Failure::Plans => {
+                "the unified sign-in plans gate refused the account; this is a plan layer"
+                    .to_owned()
+            }
+            Failure::Account => {
+                "the account or licence is refused (#3501 / SUBSCRIPTION_REQUIRED / 402); \
+                 this is not a network failure"
+                    .to_owned()
+            }
+            Failure::Verification => {
+                "Google asks for account verification; no local patch or relay changes that"
+                    .to_owned()
+            }
             Failure::Http => format!("agy exited with code {code}"),
         }
     }
@@ -316,6 +338,25 @@ fn classify(outcome: &Outcome) -> Option<Failure> {
     let text = format!("{}\n{}", outcome.stdout, outcome.stderr).to_ascii_lowercase();
     if outcome.timed_out {
         return Some(Failure::Timeout);
+    }
+    if text.contains("402 payment required")
+        || (text.contains("status=402") && text.contains("oauth2.googleapis.com"))
+        || text.contains("valid license of this product")
+        || text.contains("#3501")
+        || text.contains("subscription_required")
+    {
+        return Some(Failure::Account);
+    }
+    if text.contains("verification_required") || text.contains("verification required") {
+        return Some(Failure::Verification);
+    }
+    if text.contains("failure_kind=license_required")
+        || text.contains("failure_kind=licenxe_required")
+        || text.contains("license_required")
+        || text.contains("licenxe_required")
+        || text.contains("plans.go")
+    {
+        return Some(Failure::Plans);
     }
     if text.contains("not eligible") || text.contains("eligibility check failed") {
         return Some(Failure::Unpatched);
@@ -380,6 +421,30 @@ mod tests {
         assert_eq!(
             classify(&outcome(Some(1), text, false)),
             Some(Failure::Unpatched)
+        );
+    }
+
+    #[test]
+    fn account_and_plan_refusals_are_not_unpatched_or_http() {
+        let license = "Error: You do not have a valid license of this product (#3501)";
+        assert_eq!(
+            classify(&outcome(Some(1), license, false)),
+            Some(Failure::Account)
+        );
+        let token = "status=402 Payment Required (oauth2.googleapis.com)";
+        assert_eq!(
+            classify(&outcome(Some(1), token, false)),
+            Some(Failure::Account)
+        );
+        let plans = "failure_kind=license_required plans.go refusal=\"not eligible\"";
+        assert_eq!(
+            classify(&outcome(Some(1), plans, false)),
+            Some(Failure::Plans)
+        );
+        let verify = "Eligibility check failed: verification required";
+        assert_eq!(
+            classify(&outcome(Some(1), verify, false)),
+            Some(Failure::Verification)
         );
     }
 

@@ -1,0 +1,61 @@
+use super::*;
+
+/// The login gate of Antigravity CLI 1.5.30 on Apple Silicon: CBNZ X1 (error),
+/// CBZ X0 (nil result), LDRB W2,[X0,#8], TBZ W2,#0 (eligible), BL.
+const ARM64_LOGIN: [u8; 20] = [
+    0x41, 0x18, 0x00, 0xB5, 0xA0, 0x0B, 0x00, 0xB4, 0x02, 0x20, 0x40, 0x39, 0x62, 0x0B, 0x00, 0x37,
+    0x38, 0xCC, 0xFE, 0x97,
+];
+
+#[test]
+fn the_arm64_login_gate_is_found() {
+    let mut data = vec![0u8; 8];
+    data.extend_from_slice(&ARM64_LOGIN);
+    assert_eq!(stock_gates(&data), vec![Gate::Arm64(16)]);
+}
+
+/// The shared error/nil/flag prefix of the x64 backend gates, followed by
+/// `tail` where the two gates differ.
+fn x64_backend(tail: &[u8]) -> Vec<u8> {
+    let mut data = vec![
+        0x48, 0x85, 0xC0, 0x0F, 0x85, 0x00, 0x00, 0x00, 0x00, 0x48, 0x85, 0xC9, 0x0F, 0x84, 0x00,
+        0x00, 0x00, 0x00, 0x80, 0x79, 0x08, 0x00, 0x0F, 0x85, 0x00, 0x00, 0x00, 0x00,
+    ];
+    data.extend_from_slice(tail);
+    data
+}
+
+#[test]
+fn both_x64_login_and_plan_gates_are_found() {
+    let mut data = x64_backend(&[0x48, 0x8B, 0x94, 0x24]);
+    let start = data.len();
+    data.extend_from_slice(&x64_backend(&[0x48, 0x89, 0xC8, 0xE8]));
+    let gates = stock_gates(&data);
+    assert_eq!(
+        gates,
+        vec![Gate::X64Backend(18), Gate::X64Backend(start + 18)]
+    );
+    assert_eq!(gates[0].name(&data), "x86_64-plan");
+    assert_eq!(gates[1].name(&data), "x86_64-backend");
+}
+
+#[test]
+fn a_plan_only_backend_gate_is_found() {
+    let data = x64_backend(&[0x48, 0x8B, 0x94, 0x24]);
+    assert_eq!(stock_gates(&data), vec![Gate::X64Backend(18)]);
+}
+
+#[test]
+fn a_patched_x64_login_gate_is_recognized() {
+    let mut data = x64_backend(&[]);
+    data[18..22].copy_from_slice(&[0x90, 0x90, 0x90, 0x90]);
+    data.extend_from_slice(&[0x48, 0x89, 0xC8]);
+    assert_eq!(patched_gates(&data), vec![Gate::X64Backend(18)]);
+}
+
+#[test]
+fn a_patched_plan_gate_is_recognized_too() {
+    let mut data = x64_backend(&[0x48, 0x8B, 0x94, 0x24]);
+    data[18..22].copy_from_slice(&[0x90, 0x90, 0x90, 0x90]);
+    assert_eq!(patched_gates(&data), vec![Gate::X64Backend(18)]);
+}

@@ -1,28 +1,24 @@
 //! `chai update`: check GitHub releases and replace the binary.
 
 mod archive;
+mod state;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::cli::Args;
-use crate::config;
+use crate::config::{self, Config};
 use crate::service;
 use crate::sha256;
 use crate::ui::Style;
+use state::now;
+pub(crate) use state::{due, last_check_secs, last_failure, mark_checked, note_failure};
 
 const API: &str = "https://api.github.com/repos/XopoIII/chai/releases/latest";
 const DOWNLOADS: &str = "https://github.com/XopoIII/chai/releases/latest/download";
 
 /// How long a checked tag stays usable without touching the network.
 const CACHE_TTL_SECS: u64 = 6 * 60 * 60;
-
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |value| value.as_secs())
-}
 
 fn cache_file() -> PathBuf {
     config::data_dir().join("latest-release.tsv")
@@ -62,27 +58,6 @@ pub(crate) fn available() -> Option<String> {
         }
     }
     None
-}
-
-/// True when a daily check is due; the stamp lives in the state directory.
-pub(crate) fn due() -> bool {
-    let path = config::data_dir().join("last-update-check");
-    match std::fs::read_to_string(path) {
-        Ok(text) => text
-            .trim()
-            .parse::<u64>()
-            .map_or(true, |last| now().saturating_sub(last) >= 24 * 60 * 60),
-        Err(_) => true,
-    }
-}
-
-/// Records that a check just happened, so the next one waits a day.
-pub(crate) fn mark_checked() {
-    let path = config::data_dir().join("last-update-check");
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    let _ = std::fs::write(path, format!("{}\n", now()));
 }
 
 /// Replaces the installed binary with the newest release; used by the service.
@@ -188,6 +163,8 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
         let code = elevate(style, args);
         if code == ExitCode::SUCCESS {
             refresh_wsl(style);
+            #[cfg(not(windows))]
+            repair_after_update(style, args);
         }
         return code;
     }
@@ -206,6 +183,9 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
                 }
             }
             refresh_wsl(style);
+            if cfg!(windows) || !args.elevated {
+                repair_after_update(style, args);
+            }
             style.blank();
             style.done(
                 &format!("chai v{latest} is installed"),
@@ -218,6 +198,17 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
             ExitCode::from(1)
         }
     }
+}
+
+/// After an update, fix everything `doctor` can attribute to chai: patch every
+/// CLI and language-server copy, remove stale persistent proxy variables and
+/// refresh the user-level list cache.
+fn repair_after_update(style: &Style, args: &Args) {
+    style.blank();
+    style.section("REPAIRING");
+    let config = Config::load();
+    let rows = crate::commands::steps::repair_rows(style, args, &config);
+    crate::commands::steps::show_rows(style, &rows);
 }
 
 fn destination() -> PathBuf {
@@ -302,6 +293,14 @@ fn apply(style: &Style, version: &str, target: &Path) -> Result<(), String> {
     keep_previous(target)?;
     crate::replace::replace(&binary, target)?;
     style.ok("binary", &target.display().to_string());
+    match service::sync_user_binary(target) {
+        Ok(Some(user)) => {
+            let detail = format!("user command updated: {}", user.display());
+            style.ok("cli", &detail);
+        }
+        Ok(None) => {}
+        Err(error) => style.warn("cli", &error),
+    }
     let _ = std::fs::remove_dir_all(&directory);
     style.info("version", &format!("now v{version}"));
     Ok(())
@@ -366,6 +365,10 @@ fn elevate(style: &Style, args: &Args) -> ExitCode {
     if args.check {
         command.arg("--check");
     }
+    if args.no_patch {
+        command.arg("--no-patch");
+    }
+    command.arg("--elevated");
     style.info("sudo", "the installed binary needs administrator rights");
     match command.status() {
         Ok(status) if status.success() => ExitCode::SUCCESS,
@@ -382,6 +385,9 @@ fn elevate(style: &Style, args: &Args) -> ExitCode {
     let mut forwarded = vec!["update".to_owned(), "--yes".to_owned()];
     if args.check {
         forwarded.push("--check".to_owned());
+    }
+    if args.no_patch {
+        forwarded.push("--no-patch".to_owned());
     }
     crate::elevate::relaunch(style, &forwarded)
 }

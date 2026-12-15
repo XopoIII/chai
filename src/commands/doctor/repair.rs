@@ -17,7 +17,7 @@ pub(super) fn repair_patches(style: &Style) -> bool {
     for agy in provider::installed() {
         if !matches!(
             crate::patch::state_at(&agy.path),
-            Ok(crate::patch::State::Stock)
+            Ok(crate::patch::State::Stock | crate::patch::State::Partial)
         ) {
             continue;
         }
@@ -109,6 +109,19 @@ pub(super) fn repair(style: &Style, config: &Config) {
                 Err(error) => style.warn("wsl", &error),
             }
         }
+    }
+
+    #[cfg(windows)]
+    match crate::environment::clean_registry_proxies(config) {
+        Ok(0) => {}
+        Ok(count) => {
+            style.ok(
+                "registry proxy",
+                &format!("{count} stale persistent proxy variable(s) removed"),
+            );
+            fixed = true;
+        }
+        Err(error) => style.warn("registry proxy", &error),
     }
 
     if !crate::quarantine::aside().is_empty() {

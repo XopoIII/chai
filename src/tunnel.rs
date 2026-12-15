@@ -104,6 +104,7 @@ pub(crate) fn handle(
         let _ = client.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n");
         return Ok(());
     };
+    crate::keepalive::tune_stream(&client);
 
     let targets = targets(&host, routes, health);
     let Some((mut upstream, index)) = open_retry(&targets, &host, port, health) else {
@@ -301,7 +302,10 @@ fn open(
             Target::Direct => dial_direct(host, port),
         };
         match result {
-            Ok(stream) => return Some((stream, index)),
+            Ok(stream) => {
+                crate::keepalive::tune_stream(&stream);
+                return Some((stream, index));
+            }
             Err(error) => {
                 let label = target.label();
                 debug(&format!("{label} failed: {error}"));
@@ -333,6 +337,9 @@ fn open_retry(
 }
 
 fn dial_address(address: &str, port: u16) -> std::io::Result<TcpStream> {
+    if let Some(proxy) = crate::warp::proxy() {
+        return dial_socks5(proxy, address, port);
+    }
     let socket = if let Ok(parsed) = address.parse::<IpAddr>() {
         SocketAddr::new(parsed, port)
     } else {
@@ -342,6 +349,70 @@ fn dial_address(address: &str, port: u16) -> std::io::Result<TcpStream> {
             .ok_or_else(|| Error::other("relay address did not resolve"))?
     };
     TcpStream::connect_timeout(&socket, Duration::from_secs(DIAL))
+}
+
+/// Opens a relay TCP connection through the configured loopback SOCKS5 proxy
+/// (an external WARP MASQUE client).
+fn dial_socks5(proxy: SocketAddr, address: &str, port: u16) -> std::io::Result<TcpStream> {
+    let mut stream = TcpStream::connect_timeout(&proxy, Duration::from_secs(DIAL))?;
+    let timeout = Some(Duration::from_secs(DIAL));
+    stream.set_read_timeout(timeout)?;
+    stream.set_write_timeout(timeout)?;
+    // Greeting: version 5, one method, no authentication.
+    stream.write_all(&[0x05, 0x01, 0x00])?;
+    let mut greeting = [0u8; 2];
+    stream.read_exact(&mut greeting)?;
+    if greeting != [0x05, 0x00] {
+        return Err(Error::other("WARP SOCKS5 proxy refused the handshake"));
+    }
+    let mut request = vec![0x05, 0x01, 0x00];
+    match address.parse::<IpAddr>() {
+        Ok(IpAddr::V4(ip)) => {
+            request.push(0x01);
+            request.extend_from_slice(&ip.octets());
+        }
+        Ok(IpAddr::V6(ip)) => {
+            request.push(0x04);
+            request.extend_from_slice(&ip.octets());
+        }
+        Err(_) => {
+            if address.len() > 255 {
+                return Err(Error::other("relay host name is too long for SOCKS5"));
+            }
+            request.push(0x03);
+            request.push(address.len() as u8);
+            request.extend_from_slice(address.as_bytes());
+        }
+    }
+    request.extend_from_slice(&port.to_be_bytes());
+    stream.write_all(&request)?;
+    let mut reply = [0u8; 4];
+    stream.read_exact(&mut reply)?;
+    if reply[0] != 0x05 || reply[1] != 0x00 {
+        return Err(Error::other(format!(
+            "WARP SOCKS5 proxy could not reach {address}:{port} (code {})",
+            reply[1]
+        )));
+    }
+    let extra = match reply[3] {
+        0x01 => 4 + 2,
+        0x04 => 16 + 2,
+        0x03 => {
+            let mut length = [0u8; 1];
+            stream.read_exact(&mut length)?;
+            usize::from(length[0]) + 2
+        }
+        _ => {
+            return Err(Error::other(
+                "WARP SOCKS5 proxy returned an invalid address",
+            ));
+        }
+    };
+    let mut bind = vec![0u8; extra];
+    stream.read_exact(&mut bind)?;
+    stream.set_read_timeout(None)?;
+    stream.set_write_timeout(None)?;
+    Ok(stream)
 }
 
 fn dial_direct(host: &str, port: u16) -> std::io::Result<TcpStream> {

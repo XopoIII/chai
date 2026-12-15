@@ -320,6 +320,31 @@ pub(crate) fn dns_check(_config: &Config) -> Option<Check> {
     None
 }
 
+/// Group Policy NRPT rules live in a separate registry key and shadow local
+/// rules written by `Add-DnsClientNrptRule`.
+#[cfg(windows)]
+pub(crate) fn gpo_nrpt_check() -> Option<Check> {
+    let script = "$p='HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient\\DnsPolicyConfig'; \
+if (Test-Path $p) { @(Get-ChildItem $p -ErrorAction SilentlyContinue).Count } else { 0 }";
+    let count = crate::resolver::powershell(script)
+        .ok()
+        .and_then(|text| text.trim().parse::<usize>().ok())
+        .unwrap_or(0);
+    (count > 0).then(|| Check {
+        name: "dns policy".to_owned(),
+        ok: false,
+        detail: format!(
+            "{count} Group Policy NRPT rule(s) override chai's local rules; \
+             remove the policy or exclude chai domains from it"
+        ),
+    })
+}
+
+#[cfg(not(windows))]
+pub(crate) fn gpo_nrpt_check() -> Option<Check> {
+    None
+}
+
 /// Removes the foreign rules; chai's own rules stay.
 #[cfg(windows)]
 fn clean_dns(config: &Config) -> Result<usize, String> {

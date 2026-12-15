@@ -46,14 +46,22 @@ pub(crate) fn targets() -> Vec<Target> {
         if !metadata.is_file() || metadata.len() < MIN_SIZE {
             continue;
         }
-        let key = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+        // A symlinked copy must be patched through its target; replacing the
+        // link itself would leave the real binary stock.
+        let resolved = match std::fs::symlink_metadata(&path) {
+            Ok(meta) if meta.file_type().is_symlink() => {
+                std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone())
+            }
+            _ => path.clone(),
+        };
+        let key = std::fs::canonicalize(&resolved).unwrap_or_else(|_| resolved.clone());
         if !seen.insert(key) {
             continue;
         }
         found.push(Target {
             version: version_of(&path),
             size: metadata.len(),
-            path,
+            path: resolved,
         });
     }
     found

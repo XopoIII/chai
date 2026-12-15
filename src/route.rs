@@ -6,6 +6,7 @@
 //! latency: a provider address that dies leaves the configured relay in place,
 //! and a configured relay that dies leaves the provider address.
 
+use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use crate::config::Config;
@@ -26,6 +27,90 @@ impl Route {
     pub(crate) fn addresses(&self) -> Vec<String> {
         self.healthy.iter().map(|check| check.ip.clone()).collect()
     }
+}
+
+/// Hosts pinned in the CLI proxy: the configured API hosts plus the OAuth
+/// endpoints needed by the first sign-in, even when an older config predates
+/// the OAuth group.
+pub(crate) fn pin_names(config: &Config) -> Vec<String> {
+    let mut names = config.hosts.clone();
+    for extra in ["www.googleapis.com", "oauth2.googleapis.com"] {
+        if !names.iter().any(|name| name.eq_ignore_ascii_case(extra)) {
+            names.push(extra.to_owned());
+        }
+    }
+    names
+}
+
+/// True when an OAuth endpoint should use the OAuth-specific pin list.
+pub(crate) fn is_oauth_host(name: &str) -> bool {
+    name.eq_ignore_ascii_case("www.googleapis.com")
+        || name.eq_ignore_ascii_case("oauth2.googleapis.com")
+}
+
+/// Builds the per-host pin table: normal hosts use `ordered`, OAuth hosts use
+/// the OAuth-verified list first (falling back to `ordered` when empty).
+pub(crate) fn pins_with_oauth(
+    config: &Config,
+    ordered: &[String],
+    oauth_ordered: &[String],
+) -> BTreeMap<String, Vec<String>> {
+    let mut pins = BTreeMap::new();
+    for name in pin_names(config) {
+        let list = if is_oauth_host(&name) && !oauth_ordered.is_empty() {
+            oauth_ordered
+        } else {
+            ordered
+        };
+        pins.insert(name.to_ascii_lowercase(), list.to_vec());
+    }
+    pins
+}
+
+/// Probes the OAuth userinfo endpoint on every candidate and ranks relays
+/// that pass it first. Providers that do not rewrite `www.googleapis.com`
+/// are skipped by the Smart DNS answer itself; this catches a relay that
+/// serves the API host but not the first sign-in flow.
+pub(crate) fn oauth_ranked(config: &Config, base: &[String], timeout: u64) -> Vec<RelayCheck> {
+    let mut candidates: Vec<String> = base.to_vec();
+    if let Some(address) = crate::smartdns::relay_for(config, "www.googleapis.com", config.timeout)
+    {
+        let text = address.to_string();
+        if !candidates.iter().any(|known| known == &text) {
+            candidates.push(text);
+        }
+    }
+    if candidates.is_empty() {
+        return Vec::new();
+    }
+    let found = Mutex::new(Vec::new());
+    std::thread::scope(|scope| {
+        for relay in &candidates {
+            let found = &found;
+            scope.spawn(move || {
+                let check = egress::probe_path(
+                    relay,
+                    "www.googleapis.com",
+                    "/oauth2/v2/userinfo",
+                    timeout.clamp(2, 8),
+                );
+                if let Ok(mut all) = found.lock() {
+                    all.push(check);
+                }
+            });
+        }
+    });
+    let mut checks = found.into_inner().unwrap_or_default();
+    checks.sort_by_key(|check| (!check.ok, check.latency_ms));
+    checks
+}
+
+/// Ordered OAuth-capable relay addresses, best first.
+pub(crate) fn oauth_addresses(config: &Config, base: &[String], timeout: u64) -> Vec<String> {
+    oauth_ranked(config, base, timeout)
+        .into_iter()
+        .map(|check| check.ip)
+        .collect()
 }
 
 /// Probes the candidates for `host` and orders them.
