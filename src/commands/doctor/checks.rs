@@ -81,7 +81,7 @@ pub(super) fn local_dns_check(config: &Config) -> Option<Check> {
                 Some(owner) => format!(
                     "rules exist but 127.0.0.1:53 does not answer; the port belongs to {owner}"
                 ),
-                None => "rules exist but 127.0.0.1:53 does not answer".to_owned(),
+                None => "rules exist but 127.0.0.1:53 does not answer; `chai service start` or `chai revert`".to_owned(),
             },
         });
     }

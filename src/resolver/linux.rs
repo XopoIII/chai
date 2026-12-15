@@ -28,7 +28,7 @@ fn state_path() -> PathBuf {
 }
 
 /// Returns true when the routing domains were left behind by an earlier run.
-pub(crate) fn has_state() -> bool {
+fn has_state() -> bool {
     std::fs::read_to_string(state_path()).is_ok_and(|text| !parse_domains(&text).is_empty())
 }
 

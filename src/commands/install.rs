@@ -208,16 +208,17 @@ pub(crate) fn uninstall(style: &Style, args: &Args) -> ExitCode {
     } else {
         style.ok("service", "stopped and removed");
     }
-    if web::has_state() {
-        match web::revert() {
-            Ok(paths) => style.ok("resolver", &format!("{} files restored", paths.len())),
-            Err(error) => {
-                style.warn("resolver", &error);
-                failures += 1;
-            }
+    match web::revert() {
+        Ok(paths) if paths.is_empty() => web::clear_state(),
+        Ok(paths) => {
+            style.ok("resolver", &format!("{} files restored", paths.len()));
+            web::clear_state();
+        }
+        Err(error) => {
+            style.warn("resolver", &error);
+            failures += 1;
         }
     }
-    web::clear_state();
     restore_agy(style);
     restore_servers(style);
     #[cfg(not(windows))]

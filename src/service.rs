@@ -8,6 +8,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
+#[cfg(target_os = "macos")]
+#[path = "service_macos.rs"]
+mod macos;
+
 /// Label or unit name used by the platform service manager.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Status {
@@ -128,7 +132,17 @@ pub(crate) fn is_installed() -> bool {
 pub(crate) fn is_active() -> bool {
     #[cfg(target_os = "macos")]
     {
-        exec("launchctl", &["print", "system/dev.chai.daemon"])
+        // `launchctl print` succeeds for a loaded but waiting/crashed job too;
+        // only `state = running` means the proxy and resolver are actually up.
+        Command::new("launchctl")
+            .args(["print", "system/dev.chai.daemon"])
+            .output()
+            .is_ok_and(|output| {
+                output.status.success()
+                    && String::from_utf8_lossy(&output.stdout)
+                        .lines()
+                        .any(|line| line.trim() == "state = running")
+            })
     }
     #[cfg(target_os = "linux")]
     {
@@ -205,21 +219,7 @@ pub(crate) fn load() -> Result<(), String> {
     {
         let _ = exec("launchctl", &["bootout", "system/dev.chai.daemon"]);
         wait_until_inactive();
-        let plist = unit_path();
-        let plist = plist
-            .to_str()
-            .ok_or_else(|| "the unit path is not valid UTF-8".to_owned())?;
-        // launchd finishes removing a job asynchronously, so bootstrap can fail
-        // with an I/O error for a moment after bootout.
-        for attempt in 0..6 {
-            if exec("launchctl", &["bootstrap", "system", plist]) || is_active() {
-                return Ok(());
-            }
-            if attempt < 5 {
-                std::thread::sleep(Duration::from_millis(500));
-            }
-        }
-        Err("launchctl bootstrap failed; run `chai service status`".to_owned())
+        macos::bootstrap()
     }
     #[cfg(target_os = "linux")]
     {
@@ -321,6 +321,17 @@ pub(crate) fn wait_until_inactive() {
     }
 }
 
+/// Stops the service, waits until the job is gone and starts it again.
+///
+/// Calling `start()` right after `stop()` races launchd's asynchronous
+/// unload and can leave the service down, which breaks the proxy and the
+/// resolver rules left behind.
+pub(crate) fn restart() -> Result<(), String> {
+    stop()?;
+    wait_until_inactive();
+    start()
+}
+
 /// Stops the service until it is started again.
 pub(crate) fn stop() -> Result<(), String> {
     #[cfg(target_os = "macos")]
@@ -353,17 +364,7 @@ pub(crate) fn stop() -> Result<(), String> {
 pub(crate) fn start() -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
-        let plist = unit_path();
-        let plist = plist
-            .to_str()
-            .ok_or_else(|| "the unit path is not valid UTF-8".to_owned())?;
-        if exec("launchctl", &["bootstrap", "system", plist])
-            || exec("launchctl", &["kickstart", "-k", "system/dev.chai.daemon"])
-        {
-            Ok(())
-        } else {
-            Err("launchctl could not start the daemon".to_owned())
-        }
+        macos::bootstrap()
     }
     #[cfg(target_os = "linux")]
     {
@@ -485,13 +486,5 @@ fn unit_text(binary: &Path) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn unit_text_names_the_binary() {
-        let text = unit_text(Path::new("/opt/chai"));
-        assert!(text.contains("/opt/chai"));
-        assert!(text.contains("service"));
-    }
-}
+#[path = "service_tests.rs"]
+mod tests;

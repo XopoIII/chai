@@ -175,23 +175,23 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
             style.ok("installed", &target.display().to_string());
             if service::is_installed() {
                 crate::commands::install::ensure_system_config(style);
-                let _ = service::stop();
-                service::refresh_tasks(style);
-                match service::start() {
-                    Ok(()) => style.ok("service", "restarted on the new version"),
-                    Err(error) => style.warn("service", &error),
-                }
             }
+            let service_ok = restart_installed(style, "restarted on the new version");
             refresh_wsl(style);
             if cfg!(windows) || !args.elevated {
                 repair_after_update(style, args);
             }
-            style.blank();
-            style.done(
-                &format!("chai v{latest} is installed"),
-                Some("run `chai` to open the menu"),
-            );
-            ExitCode::SUCCESS
+            if service_ok {
+                style.blank();
+                style.done(
+                    &format!("chai v{latest} is installed"),
+                    Some("run `chai` to open the menu"),
+                );
+                ExitCode::SUCCESS
+            } else {
+                style.hint("run `chai service start` to bring the proxy and DNS back");
+                ExitCode::from(1)
+            }
         }
         Err(error) => {
             style.err("update", &error);
@@ -200,15 +200,39 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     }
 }
 
-/// After an update, fix everything `doctor` can attribute to chai: patch every
-/// CLI and language-server copy, remove stale persistent proxy variables and
-/// refresh the user-level list cache.
+/// Restarts the service after an update, waiting for launchd's unload first.
+fn restart_installed(style: &Style, label: &str) -> bool {
+    if !service::is_installed() {
+        return true;
+    }
+    let _ = service::stop();
+    service::wait_until_inactive();
+    service::refresh_tasks(style);
+    match service::start() {
+        Ok(()) => {
+            style.ok("service", label);
+            true
+        }
+        Err(error) => {
+            style.err("service", &error);
+            false
+        }
+    }
+}
+
+/// After an update, patch, clean stale proxy variables and refresh shell/caches.
 fn repair_after_update(style: &Style, args: &Args) {
     style.blank();
     style.section("REPAIRING");
     let config = Config::load();
     let rows = crate::commands::steps::repair_rows(style, args, &config);
     crate::commands::steps::show_rows(style, &rows);
+    #[cfg(not(windows))]
+    if !service::is_root()
+        && let Err(error) = crate::shellenv::write(style, &config::home(), &config)
+    {
+        style.warn("shell", &error);
+    }
 }
 
 fn destination() -> PathBuf {
@@ -253,15 +277,12 @@ fn rollback(style: &Style) -> ExitCode {
         Ok(()) => {
             style.ok("rolled back", &target.display().to_string());
             let _ = std::fs::remove_file(&previous);
-            if service::is_installed() {
-                let _ = service::stop();
-                service::refresh_tasks(style);
-                match service::start() {
-                    Ok(()) => style.ok("service", "restarted on the previous version"),
-                    Err(error) => style.warn("service", &error),
-                }
+            if restart_installed(style, "restarted on the previous version") {
+                ExitCode::SUCCESS
+            } else {
+                style.hint("run `chai service start` to bring the proxy and DNS back");
+                ExitCode::from(1)
             }
-            ExitCode::SUCCESS
         }
         Err(error) => {
             style.err("rollback", &error);
@@ -474,20 +495,5 @@ mod version;
 pub(crate) use version::is_newer;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_binary_about_to_be_replaced_is_kept_next_to_it() {
-        let dir = std::env::temp_dir().join(format!("chai-previous-{}", std::process::id()));
-        assert!(std::fs::create_dir_all(&dir).is_ok());
-        let target = dir.join("chai-test");
-        assert!(std::fs::write(&target, b"old").is_ok());
-        assert!(keep_previous(&target).is_ok());
-        let previous = dir.join("chai-test.previous");
-        assert_eq!(std::fs::read(&previous).ok(), Some(b"old".to_vec()));
-        let _ = std::fs::remove_file(&target);
-        let _ = std::fs::remove_file(&previous);
-        let _ = std::fs::remove_dir(&dir);
-    }
-}
+#[path = "tests.rs"]
+mod tests;

@@ -16,11 +16,11 @@ pub(crate) fn run(style: &Style, action: Option<&str>, args: &Args) -> ExitCode 
         }
         "start" => control(style, "start", service::start),
         "stop" => {
-            let code = control(style, "stop", service::stop);
+            let code = control(style, "stop", stop);
             if code == ExitCode::SUCCESS {
                 style.warn(
                     "shell",
-                    "new terminals still export the chai proxy; start it again or run `chai uninstall`",
+                    "this terminal still exports the chai proxy until reopened or `unset`; new terminals start direct",
                 );
             }
             code
@@ -36,10 +36,18 @@ pub(crate) fn run(style: &Style, action: Option<&str>, args: &Args) -> ExitCode 
     }
 }
 
-fn restart() -> Result<(), String> {
+fn stop() -> Result<(), String> {
     service::stop()?;
-    service::wait_until_inactive();
-    service::start()
+    if let Err(error) = crate::web::revert() {
+        return Err(format!(
+            "service stopped, but its resolver rules were not removed: {error}"
+        ));
+    }
+    Ok(())
+}
+
+fn restart() -> Result<(), String> {
+    service::restart()
 }
 
 /// Runs in the scheduled task that restarts the service.

@@ -37,16 +37,29 @@ pub(crate) fn env_block(config: &Config, shell: Shell) -> String {
         ("NO_PROXY", "localhost,127.0.0.1,::1"),
         ("no_proxy", "localhost,127.0.0.1,::1"),
     ];
+    let port = config.proxy_port;
     let mut out =
         format!("{BEGIN}\n# chai background proxy; `chai uninstall` removes this block\n");
-    for (key, value) in lines {
-        match shell {
-            Shell::Posix => {
-                let _ = writeln!(out, "export {key}=\"{value}\"");
+    match shell {
+        Shell::Posix => {
+            let _ = writeln!(
+                out,
+                "if ! command -v nc >/dev/null 2>&1 || nc -z -w 1 127.0.0.1:{port} >/dev/null 2>&1; then"
+            );
+            for (key, value) in lines {
+                let _ = writeln!(out, "  export {key}=\"{value}\"");
             }
-            Shell::Fish => {
-                let _ = writeln!(out, "set -gx {key} \"{value}\"");
+            out.push_str("fi\n");
+        }
+        Shell::Fish => {
+            let _ = writeln!(
+                out,
+                "if not command -q nc; or nc -z -w 1 127.0.0.1:{port} >/dev/null 2>&1"
+            );
+            for (key, value) in lines {
+                let _ = writeln!(out, "    set -gx {key} \"{value}\"");
             }
+            out.push_str("end\n");
         }
     }
     out.push_str(END);
@@ -100,12 +113,14 @@ pub(crate) fn write(style: &Style, home: &Path, config: &Config) -> Result<(), S
     Ok(())
 }
 
-/// Returns true when every shell file already has our block for this port.
+/// Returns true when every shell file already has the current block.
+///
+/// Comparing the whole block makes an upgrade rewrite an older, unguarded
+/// block instead of keeping it because the port still matches.
 pub(crate) fn present(home: &Path, config: &Config) -> bool {
-    let marker = format!("127.0.0.1:{}", config.proxy_port);
-    shell_targets(home).into_iter().all(|(path, _)| {
-        std::fs::read_to_string(&path)
-            .is_ok_and(|text| text.contains(BEGIN) && text.contains(&marker))
+    shell_targets(home).into_iter().all(|(path, shell)| {
+        let block = env_block(config, shell);
+        std::fs::read_to_string(&path).is_ok_and(|text| text.contains(&block))
     })
 }
 
@@ -161,6 +176,16 @@ fn strip_block(text: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_block_exports_only_while_the_proxy_answers() {
+        let block = env_block(&Config::default(), Shell::Posix);
+        assert!(block.contains("nc -z -w 1 127.0.0.1:8899"));
+        assert!(block.contains("  export HTTPS_PROXY="));
+        let fish = env_block(&Config::default(), Shell::Fish);
+        assert!(fish.contains("nc -z -w 1 127.0.0.1:8899"));
+        assert!(fish.contains("    set -gx HTTPS_PROXY="));
+    }
 
     #[test]
     fn adds_a_block_once() {

@@ -4,6 +4,28 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## 0.26.3 - 2026-12-15
+
+### Fixed
+
+- `chai update` on macOS now waits for launchd to finish unloading the old job before
+  starting the service, retries `bootstrap`/`kickstart` across the asynchronous unload, and
+  exits with an error and a `chai service start` hint if the service still did not start.
+  Previously `launchctl bootstrap` could lose that race after replacing the binary, leaving
+  the service down while shell startup files still exported `127.0.0.1:8899` and
+  `/etc/resolver` rules still pointed at dead `127.0.0.1:53`: `agy` failed with
+  `proxyconnect ... connection refused` and routed sites looked offline.
+- `chai service stop` now restores the browser resolver rules before returning, so stopping
+  the service no longer leaves routed domains pointing at a dead local DNS port.
+- The shell proxy block checks that `127.0.0.1:<port>` accepts connections before exporting
+  `HTTP_PROXY`/`HTTPS_PROXY`, so new terminals stay direct while the service is stopped.
+  `chai install` and `chai update` rewrite older unguarded blocks.
+- `chai uninstall` and `chai revert` on macOS now remove `/etc/resolver` files carrying the
+  `# chai` marker even when the journal is missing, and a failed restore no longer discards
+  the journal before the files are back. `chai service status`/`doctor` treat a loaded but
+  stopped launchd job as stopped, and `doctor` points to `chai service start` or
+  `chai revert` when resolver rules exist but `127.0.0.1:53` does not answer.
+
 ## 0.26.2 - 2026-12-15
 
 ### Fixed

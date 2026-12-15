@@ -241,8 +241,7 @@ pub(crate) fn google_group(name: &str) -> bool {
 }
 
 pub(crate) use crate::resolver::{
-    applied_count, apply, apply_lenient, clear_state, flush_cache, has_state, is_root, registered,
-    revert,
+    applied_count, apply, apply_lenient, clear_state, flush_cache, is_root, registered, revert,
 };
 
 #[cfg(test)]
