@@ -78,15 +78,9 @@ pub(crate) fn panel(style: &Style, title: &str, plan: &Plan) {
     for status in statuses {
         match status.address {
             Some(address) => {
-                let noun = if status.domains.len() == 1 {
-                    "domain"
-                } else {
-                    "domains"
-                };
+                let count = domain_count(status);
                 let mut detail = format!(
-                    "{} of {} {noun} · {address}{}",
-                    status.usable,
-                    status.domains.len(),
+                    "{count} · {address}{}",
                     if status.relays.len() > 1 {
                         format!(" +{}", status.relays.len() - 1)
                     } else {
@@ -129,6 +123,23 @@ pub(crate) fn panel(style: &Style, title: &str, plan: &Plan) {
         .map(|(kind, label, detail)| (*kind, *label, detail.as_str()))
         .collect();
     style.panel(title, &borrowed);
+}
+
+/// Domain count for one panel row.
+///
+/// Smart DNS groups are routed by the provider's answer for the anchor; their
+/// domains are not measured one by one, so the row must not claim "N of N".
+fn domain_count(status: &GroupStatus) -> String {
+    let noun = if status.domains.len() == 1 {
+        "domain"
+    } else {
+        "domains"
+    };
+    if status.smart {
+        format!("{} {noun}", status.usable)
+    } else {
+        format!("{} of {} {noun}", status.usable, status.domains.len())
+    }
 }
 
 /// Probes every group anchor, then every domain on every healthy relay.
@@ -435,6 +446,27 @@ mod tests {
         assert!(!result.retryable);
         assert!(!result.direct);
         assert!(!result.throttled);
+    }
+
+    #[test]
+    fn a_smart_group_does_not_claim_every_domain_was_measured() {
+        let status = GroupStatus {
+            name: "Gemini",
+            anchor: "gemini.google.com",
+            domains: &["gemini.google.com", "aistudio.google.com"],
+            address: Some(Ipv4Addr::new(45, 91, 138, 24)),
+            relays: vec![Ipv4Addr::new(45, 91, 138, 24)],
+            latency_ms: 0,
+            error: None,
+            usable: 2,
+            smart: true,
+        };
+        assert_eq!(domain_count(&status), "2 domains");
+        let measured = GroupStatus {
+            smart: false,
+            ..status
+        };
+        assert_eq!(domain_count(&measured), "2 of 2 domains");
     }
 
     #[test]

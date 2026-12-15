@@ -15,7 +15,7 @@ use crate::route;
 use crate::service;
 use crate::signals;
 use crate::ui::Style;
-use crate::watch::Watch;
+use crate::watch::{Reason, Watch};
 use crate::web as browser;
 
 const TICK: Duration = Duration::from_secs(1);
@@ -75,11 +75,12 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
         ensure_alive(style, &mut proxy, &mut resolver);
         refresh_upstream(style, resolver.as_ref(), ticks);
         let switch = switch_due(proxy.as_ref(), &mut failures, &mut switched);
-        let broken = ticks.is_multiple_of(WATCH_TICKS) && watch.broken(config.timeout);
+        let failed = watch_failed(&mut watch, ticks, config.timeout);
+        let broken = !failed.is_empty();
         let down = broken && crate::planner::held_for(&crate::config::data_dir()).is_some();
         let rebuild = switch || watch_due(broken, down, &mut watched);
         if rebuild && broken {
-            style.warn("watch", "a routed surface stopped answering; rebuilding");
+            style.warn("watch", &format!("{}; rebuilding", describe_watch(&failed)));
         }
         maintain_proxy(
             style,
@@ -113,10 +114,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
             );
         }
 
-        if last_update_check.is_none_or(|at| at.elapsed() >= Duration::from_secs(600)) {
-            update_tick(style, &config, &mut announced);
-            last_update_check = Some(Instant::now());
-        }
+        update_checkpoint(style, &config, &mut announced, &mut last_update_check);
         ticks = ticks.wrapping_add(1);
         sleep(TICK);
     }
@@ -136,6 +134,37 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
         Err(error) => style.err("cleanup", &error),
     }
     ExitCode::SUCCESS
+}
+
+/// Probes the watch on its tick and returns the groups that failed.
+fn watch_failed(watch: &mut Watch, ticks: u32, timeout: u64) -> Vec<(&'static str, Reason)> {
+    if ticks.is_multiple_of(WATCH_TICKS) {
+        watch.broken(timeout)
+    } else {
+        Vec::new()
+    }
+}
+
+/// Formats failed groups for the service log.
+fn describe_watch(failed: &[(&'static str, Reason)]) -> String {
+    failed
+        .iter()
+        .map(|(anchor, reason)| format!("{anchor}: {}", reason.label()))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// Runs the periodic update check when its interval elapsed.
+fn update_checkpoint(
+    style: &Style,
+    config: &Config,
+    announced: &mut Option<String>,
+    last: &mut Option<Instant>,
+) {
+    if last.is_none_or(|at| at.elapsed() >= Duration::from_secs(600)) {
+        update_tick(style, config, announced);
+        *last = Some(Instant::now());
+    }
 }
 
 /// Keeps the CLI proxy running and refreshes its relay order.

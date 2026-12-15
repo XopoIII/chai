@@ -13,8 +13,10 @@ chai web
 
 `chai web --dry-run` performs the whole check and a live DNS self-test without touching
 the system. `chai check --matrix` probes every domain on every relay over HTTP/1.1,
-TLS 1.2 and TLS 1.3 and writes `matrix.tsv` to the state directory. `chai revert` also
-removes web rules.
+TLS 1.2 and TLS 1.3 and writes `matrix.tsv` to the state directory. A cell is `ok`, `n/a`
+(the local curl build lacks the flag), `challenge` (the site served its captcha page for
+that pinned protocol; the relay answered), `stalled` or `failed`, and the row and
+`matrix.tsv` name the reason. `chai revert` also removes web rules.
 
 `chai web --persist` writes the same rules and exits instead of waiting for Ctrl-C. The
 background service keeps answering on `127.0.0.1:53`, so the browser keeps working; this
@@ -100,7 +102,10 @@ ignore when it does not use its own secure DNS.
    +--------------------------------------------------------------+
    ```
 
-   Unsupported groups stay visible with the reason; their domains are not written.
+   A group served by Smart DNS is routed from the provider's answer for its anchor
+   without measuring every domain, so its row reads `33 domains - 45.91.138.24 - smart
+   dns` instead of `33 of 33`. Unsupported groups stay visible with the reason; their
+   domains are not written.
 
 3. **DNS relay.** `127.0.0.1:53` (UDP). Allowlisted names are answered with the validated
    relay address; every other nameserver query is forwarded to the resolver that was

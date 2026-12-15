@@ -129,6 +129,17 @@ fn parse_metrics(text: &str) -> (u16, u128, u64) {
     (code, (seconds * 1000.0).round() as u128, bytes)
 }
 
+/// A redirect that answered instead of serving the probed surface.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Refusal {
+    None,
+    /// The site answered with its captcha page. The relay reached it; the
+    /// challenge is a browser answer, not a dead relay.
+    Captcha,
+    /// The site says the relay address is in an unsupported region.
+    Region,
+}
+
 /// The result of probing one relay address.
 #[derive(Debug)]
 pub(crate) struct RelayCheck {
@@ -141,6 +152,7 @@ pub(crate) struct RelayCheck {
     pub(crate) throttled: bool,
     /// The client or server refused the pinned protocol version.
     pub(crate) unsupported: bool,
+    pub(crate) refusal: Refusal,
     pub(crate) error: Option<String>,
 }
 
@@ -149,16 +161,24 @@ pub(crate) struct RelayCheck {
 pub(crate) enum Verdict {
     Ok,
     Unsupported,
+    Challenged,
     Throttled,
     Failed,
 }
 
 impl RelayCheck {
+    /// True when the site answered with its captcha page.
+    pub(crate) fn challenged(&self) -> bool {
+        self.refusal == Refusal::Captcha
+    }
+
     pub(crate) fn verdict(&self) -> Verdict {
         if self.ok {
             Verdict::Ok
         } else if self.unsupported {
             Verdict::Unsupported
+        } else if self.challenged() {
+            Verdict::Challenged
         } else if self.throttled {
             Verdict::Throttled
         } else {
@@ -230,7 +250,14 @@ fn probe_request(
             let (code, latency_ms, download) = parse_metrics(&text);
             let redirect = parse_redirect(&text);
             let stderr = String::from_utf8_lossy(&output.stderr).to_ascii_lowercase();
-            let blocked = is_blocked_redirect(&redirect);
+            let refusal = if is_challenge_redirect(&redirect) {
+                Refusal::Captcha
+            } else if is_region_redirect(&redirect) {
+                Refusal::Region
+            } else {
+                Refusal::None
+            };
+            let blocked = refusal != Refusal::None;
             let ok = output.status.success() && (100..600).contains(&code) && !blocked;
             // curl exits with 4 when the installed build lacks an option. A
             // TLS-version refusal only makes sense for a pinned variant; for a
@@ -242,8 +269,10 @@ fn probe_request(
             let throttled = is_throttled(ok, code, latency_ms, timeout_secs);
             let error = if ok {
                 None
-            } else if blocked {
-                Some("blocked by a captcha or unsupported-location redirect".to_owned())
+            } else if refusal == Refusal::Captcha {
+                Some("captcha redirect".to_owned())
+            } else if refusal == Refusal::Region {
+                Some("unsupported-location redirect".to_owned())
             } else {
                 let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
                 Some(if throttled {
@@ -263,6 +292,7 @@ fn probe_request(
                 ok,
                 throttled,
                 unsupported,
+                refusal,
                 error,
             }
         }
@@ -273,6 +303,7 @@ fn probe_request(
             ok: false,
             throttled: false,
             unsupported: false,
+            refusal: Refusal::None,
             error: Some(format!("curl: {error}")),
         },
     }
@@ -287,14 +318,16 @@ fn parse_redirect(text: &str) -> String {
     parts.next().unwrap_or_default().trim().to_owned()
 }
 
-/// True when a redirect leads to Google's captcha page or says the region is
-/// unsupported. Either answer means the relay cannot serve a browser session.
-fn is_blocked_redirect(redirect: &str) -> bool {
+/// True when a redirect leads to Google's captcha page.
+fn is_challenge_redirect(redirect: &str) -> bool {
     let low = redirect.to_ascii_lowercase();
-    low.contains("/sorry/index")
-        || low.contains("google.com/sorry")
-        || low.contains("location=unsupported")
-        || low.contains("location%3dunsupported")
+    low.contains("/sorry/index") || low.contains("google.com/sorry")
+}
+
+/// True when a redirect says the region is unsupported.
+fn is_region_redirect(redirect: &str) -> bool {
+    let low = redirect.to_ascii_lowercase();
+    low.contains("location=unsupported") || low.contains("location%3dunsupported")
 }
 
 /// Returns true when the transfer stalled at the timeout after a valid reply.
@@ -393,14 +426,40 @@ mod tests {
             parse_redirect("302 0.1 0 https://www.google.com/sorry/index?continue=x"),
             "https://www.google.com/sorry/index?continue=x"
         );
-        assert!(is_blocked_redirect(
+        assert!(is_challenge_redirect(
             "https://www.google.com/sorry/index?continue=x"
         ));
-        assert!(is_blocked_redirect(
+        assert!(!is_region_redirect(
+            "https://www.google.com/sorry/index?continue=x"
+        ));
+        assert!(is_region_redirect(
             "https://accounts.google.com/?location=unsupported"
         ));
-        assert!(!is_blocked_redirect("https://gemini.google.com/app"));
+        assert!(!is_challenge_redirect(
+            "https://accounts.google.com/?location=unsupported"
+        ));
+        assert!(!is_challenge_redirect("https://gemini.google.com/app"));
+        assert!(!is_region_redirect("https://gemini.google.com/app"));
         assert_eq!(parse_redirect("200 0.1 100 "), "");
+    }
+
+    #[test]
+    fn a_captcha_probe_is_a_challenge_and_not_a_relay_failure() {
+        let check = |refusal: Refusal, ok: bool| RelayCheck {
+            ip: "45.91.138.24".to_owned(),
+            code: 302,
+            latency_ms: 10,
+            ok,
+            throttled: false,
+            unsupported: false,
+            refusal,
+            error: (!ok).then(|| "captcha redirect".to_owned()),
+        };
+        assert_eq!(
+            check(Refusal::Captcha, false).verdict(),
+            Verdict::Challenged
+        );
+        assert_eq!(check(Refusal::None, true).verdict(), Verdict::Ok);
     }
 
     #[test]

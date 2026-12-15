@@ -41,15 +41,19 @@ struct Target<'a> {
 
 impl Row {
     /// A row counts as working when at least one protocol answered and none
-    /// failed. A locally unsupported protocol is not a relay fault.
+    /// failed. A locally unsupported protocol is not a relay fault, and a
+    /// captcha challenge means the relay answered but the site refused the
+    /// pinned legacy protocol; it is not a dead relay.
     fn verdict(&self) -> Verdict {
         let mut answered = false;
         let mut stalled = false;
+        let mut challenged = false;
         let mut unsupported = 0;
         for (_, check) in &self.cells {
             match check.verdict() {
                 Verdict::Failed => return Verdict::Failed,
                 Verdict::Throttled => stalled = true,
+                Verdict::Challenged => challenged = true,
                 Verdict::Unsupported => unsupported += 1,
                 Verdict::Ok => answered = true,
             }
@@ -60,11 +64,28 @@ impl Row {
             } else {
                 Verdict::Ok
             }
+        } else if challenged {
+            Verdict::Challenged
         } else if unsupported == self.cells.len() {
             Verdict::Unsupported
         } else {
             Verdict::Failed
         }
+    }
+
+    /// First useful reason among the cells, for the report line and the file.
+    pub(super) fn reason(&self) -> Option<&str> {
+        for wanted in [Verdict::Failed, Verdict::Challenged, Verdict::Throttled] {
+            if let Some(error) = self
+                .cells
+                .iter()
+                .filter(|(_, check)| check.verdict() == wanted)
+                .find_map(|(_, check)| check.error.as_deref())
+            {
+                return Some(error);
+            }
+        }
+        None
     }
 
     /// Address and origin of the row, for the one-line report.
@@ -378,100 +399,5 @@ fn probe_row(target: &Target, timeout: u64) -> Row {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_smart_group_is_measured_on_the_provider_relay() {
-        let smart = std::collections::BTreeMap::from([(
-            "Gemini".to_owned(),
-            vec![Ipv4Addr::new(45, 91, 138, 24)],
-        )]);
-        let relays = [Ipv4Addr::new(45, 131, 64, 204)];
-        let targets = assess_targets(&smart, &relays);
-
-        let gemini: Vec<&Target> = targets
-            .iter()
-            .filter(|target| target.domain == "gemini.google.com")
-            .collect();
-        assert_eq!(gemini.len(), 1);
-        assert!(gemini[0].smart);
-        assert_eq!(gemini[0].relay, Ipv4Addr::new(45, 91, 138, 24));
-
-        let accounts: Vec<&Target> = targets
-            .iter()
-            .filter(|target| target.domain == "accounts.google.com")
-            .collect();
-        assert_eq!(accounts.len(), 1);
-        assert!(!accounts[0].smart);
-        assert_eq!(accounts[0].relay, Ipv4Addr::new(45, 131, 64, 204));
-    }
-
-    #[test]
-    fn a_smart_dns_row_is_marked_in_the_output() {
-        let check = RelayCheck {
-            ip: "45.91.138.24".to_owned(),
-            code: 302,
-            latency_ms: 10,
-            ok: true,
-            throttled: false,
-            unsupported: false,
-            error: None,
-        };
-        let row = Row {
-            domain: "accounts.google.com".to_owned(),
-            relay: Ipv4Addr::new(45, 91, 138, 24),
-            smart: true,
-            cells: vec![(Variant::Http1, check)],
-        };
-        assert_eq!(row.origin(), "45.91.138.24 · smart dns");
-    }
-
-    #[test]
-    fn a_row_reports_the_worst_cell() {
-        let check = |ok: bool| RelayCheck {
-            ip: "45.131.64.204".to_owned(),
-            code: if ok { 200 } else { 0 },
-            latency_ms: 10,
-            ok,
-            throttled: false,
-            unsupported: false,
-            error: (!ok).then(|| "refused".to_owned()),
-        };
-        let row = Row {
-            domain: "chatgpt.com".to_owned(),
-            relay: Ipv4Addr::new(45, 131, 64, 204),
-            smart: false,
-            cells: vec![
-                (Variant::Http1, check(true)),
-                (Variant::Tls12, check(true)),
-                (Variant::Tls13, check(false)),
-            ],
-        };
-        assert_eq!(row.verdict(), Verdict::Failed);
-    }
-
-    #[test]
-    fn a_locally_unsupported_protocol_does_not_fail_the_row() {
-        let check = |ok: bool, unsupported: bool| RelayCheck {
-            ip: "45.131.64.204".to_owned(),
-            code: if ok { 200 } else { 0 },
-            latency_ms: 10,
-            ok,
-            throttled: false,
-            unsupported,
-            error: (!ok).then(|| "refused".to_owned()),
-        };
-        let row = Row {
-            domain: "gemini.google.com".to_owned(),
-            relay: Ipv4Addr::new(45, 131, 64, 204),
-            smart: false,
-            cells: vec![
-                (Variant::Http1, check(true, false)),
-                (Variant::Tls12, check(true, false)),
-                (Variant::Tls13, check(false, true)),
-            ],
-        };
-        assert_eq!(row.verdict(), Verdict::Ok);
-    }
-}
+#[path = "matrix_tests.rs"]
+mod tests;

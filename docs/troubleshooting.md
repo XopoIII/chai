@@ -244,19 +244,22 @@ that.
   is down: `chai service restart`.
 - `relay` failing means the network or the relay is down; the service retries and rebuilds
   the routing table every five minutes, and sooner when live connections report a failure
-  or when a routed browser surface stops answering the watchdog (checked every half
-  minute). A relay that accepts TCP and then never answers the TLS hello is dropped for
-  that connection and the next candidate is tried, so one silent address does not stall a
-  request.
+  or when a routed browser surface fails two consecutive watchdog probes (checked every
+  half minute). The `watch` line names the anchor and the reason (`no answer` or `captcha
+  redirect`). A relay that accepts TCP and then never answers the TLS hello is dropped
+  for that connection and the next candidate is tried, so one silent address does not
+  stall a request.
 - On Linux the browser rules need `systemd-resolved`; `systemctl status systemd-resolved`
   shows whether it runs. Without it chai refuses to edit `/etc/resolv.conf` and says so.
 - `chai install --dry-run` repeats the installer's own measurement without touching the
   system, which is the quickest way to see whether the relay is the problem.
 - `chai check --matrix` shows which protocol each domain answers on each relay. `n/a` means
-  the local curl build has no flag for that protocol, not that the relay refused it. With
-  `smart_dns = yes` the grid probes the configured relays only, so a Google name can fail
-  there while the plan serves it through a provider relay; `chai install --dry-run` prints
-  the path the plan actually uses, and the installer measures that path, not the relay.
+  the local curl build has no flag for that protocol, not that the relay refused it.
+  `challenge` means the site answered that pinned protocol with its captcha page: the
+  relay is up, and Google's bot check is not a TLS failure. With `smart_dns = yes` the
+  grid probes the configured relays only, so a Google name can differ there while the
+  plan serves it through a provider relay; `chai install --dry-run` prints the path the
+  plan actually uses, and the installer measures that path, not the relay.
   `chai doctor` adds an `uplink` row when every relay
   fails: if it says the network works, the relay address is probably blocked, not broken.
 - A relay that answers and then stops mid-transfer is throttling, not a DNS problem. The

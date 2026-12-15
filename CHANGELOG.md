@@ -4,6 +4,19 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## 0.26.2 - 2026-12-15
+
+### Fixed
+
+- `chai check --matrix` and the installer's network check no longer mark a relay as failed
+  when a site answers a pinned legacy protocol (HTTP/1.1 or TLS 1.2) with its captcha page.
+  That cell is now `challenge`: the relay answered, and Google's bot check is not a dead
+  relay. The row prints the reason and `matrix.tsv` has a `reason` column.
+- The browser panel no longer prints `N of N domains` for Smart DNS groups that were routed
+  from the anchor answer without measuring every domain; they show `N domains · smart dns`.
+- The browser watchdog needs two consecutive failed probes before rebuilding and logs which
+  anchor failed and why (`no answer` or `captcha redirect`).
+
 ## 0.26.1 - 2026-12-15
 
 ### Fixed

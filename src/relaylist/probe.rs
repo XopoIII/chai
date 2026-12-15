@@ -339,6 +339,7 @@ mod tests {
                     ok: true,
                     throttled: false,
                     unsupported: false,
+                    refusal: crate::egress::Refusal::None,
                     error: None,
                 },
             )],

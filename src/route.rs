@@ -198,6 +198,7 @@ mod tests {
             ok,
             throttled: false,
             unsupported: false,
+            refusal: egress::Refusal::None,
             error: (!ok).then(|| "timed out".to_owned()),
         }
     }
