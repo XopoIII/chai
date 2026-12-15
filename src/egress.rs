@@ -325,9 +325,12 @@ fn is_challenge_redirect(redirect: &str) -> bool {
 }
 
 /// True when a redirect says the region is unsupported.
-fn is_region_redirect(redirect: &str) -> bool {
+pub(crate) fn is_region_redirect(redirect: &str) -> bool {
     let low = redirect.to_ascii_lowercase();
-    low.contains("location=unsupported") || low.contains("location%3dunsupported")
+    low.contains("location=unsupported")
+        || low.contains("location%3dunsupported")
+        || low.contains("/unsupported-country")
+        || low.contains("/unsupported_country")
 }
 
 /// Returns true when the transfer stalled at the timeout after a valid reply.
@@ -435,8 +438,14 @@ mod tests {
         assert!(is_region_redirect(
             "https://accounts.google.com/?location=unsupported"
         ));
+        assert!(is_region_redirect(
+            "https://flow.google.com/unsupported-country"
+        ));
         assert!(!is_challenge_redirect(
             "https://accounts.google.com/?location=unsupported"
+        ));
+        assert!(!is_challenge_redirect(
+            "https://flow.google.com/unsupported-country"
         ));
         assert!(!is_challenge_redirect("https://gemini.google.com/app"));
         assert!(!is_region_redirect("https://gemini.google.com/app"));

@@ -4,6 +4,15 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## 0.26.4 - 2026-12-15
+
+### Fixed
+
+- Flow's `https://flow.google.com/unsupported-country` redirect is now recognized as a
+  region refusal in relay probes, `chai check --google` and the log classifier. A relay
+  that sends `flow.google.com` there is dropped for that domain and the next relay is
+  tried instead of routing the page to an unsupported-country answer.
+
 ## 0.26.3 - 2026-12-15
 
 ### Fixed

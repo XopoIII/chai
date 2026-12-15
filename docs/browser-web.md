@@ -178,7 +178,8 @@ This is why `chai web --dry-run` also prints a `tr.rbxcdn.com` line.
 - Grok: sign in with Google or an xAI account. `x.com` is not routed, because the relay
   network drops that name, so "Sign in with X" is the one door that stays closed.
 - Flow follows the Google account country as well as the IP. Routing fixes the IP check;
-  the account setting is changed in the Google account itself.
+  the account setting is changed in the Google account itself. A relay that redirects
+  `flow.google.com` to `/unsupported-country` is recognized as a region refusal.
 - Copilot inside WSL needs the VS Code server started without the stale `HTTPS_PROXY`
   left by an older install; `chai doctor` reports it, and a reload of the window after
   `wsl --shutdown` picks up the block chai writes.

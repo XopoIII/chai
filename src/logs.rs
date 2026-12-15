@@ -350,6 +350,8 @@ fn classify_line(low: &str) -> Option<Verdict> {
     }
     if low.contains("location is not supported")
         || low.contains("unsupported_location")
+        || low.contains("unsupported-country")
+        || low.contains("unsupported_country")
         || low.contains("not available in your location")
         || low.contains("user location")
     {
@@ -459,6 +461,10 @@ mod tests {
         );
         assert_eq!(
             verdict_in("API Error: {Reason:UNSUPPORTED_LOCATION}\n"),
+            Some(Verdict::LocationBlock)
+        );
+        assert_eq!(
+            verdict_in("redirected to https://flow.google.com/unsupported-country\n"),
             Some(Verdict::LocationBlock)
         );
         assert_eq!(

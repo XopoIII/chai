@@ -65,7 +65,7 @@ fn verdict(line: &str) -> Health {
     let redirect = parts.next().unwrap_or_default().to_ascii_lowercase();
     if code == 429
         || (code / 100 == 3
-            && (redirect.contains("/sorry") || redirect.contains("location=unsupported")))
+            && (redirect.contains("/sorry") || crate::egress::is_region_redirect(&redirect)))
     {
         Health::Blocked
     } else if code / 100 == 2 || code / 100 == 3 {
@@ -156,6 +156,10 @@ mod tests {
         assert_eq!(verdict("429 "), Health::Blocked);
         assert_eq!(
             verdict("302 https://www.google.com/search?q=x&location=unsupported"),
+            Health::Blocked
+        );
+        assert_eq!(
+            verdict("302 https://flow.google.com/unsupported-country"),
             Health::Blocked
         );
         assert_eq!(verdict("302 https://gemini.google.com/app"), Health::Ok);

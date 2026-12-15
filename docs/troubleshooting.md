@@ -393,6 +393,10 @@ that.
   webchannel, and `accounts.google.com` so the session keeps the relay region.
 - Flow also checks the country of the Google account. Routing fixes the IP check; the
   account country is changed in the Google account settings, not by chai.
+- A redirect to `https://flow.google.com/unsupported-country` means the exit address (or the
+  account) is in a country Flow does not serve. chai's probes recognize that path and drop a
+  relay that answers it for `flow.google.com`, trying the next address; if every relay lands
+  there, add a relay with an exit in a supported country.
 
 ## `chai install` failed
 
