@@ -72,6 +72,12 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
         plan::plan(&relays, &config, config.direct_first)
     });
     plan::panel(style, "chai web", &plan);
+    if plan.timed_out {
+        style.warn(
+            "plan",
+            "the check ran out of time; network may be slow or down",
+        );
+    }
     let Plan {
         mut statuses,
         mut rules,

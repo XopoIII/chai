@@ -14,7 +14,7 @@
 > it fails: relay, uplink, DNS, service, client or account. `chai doctor` reports the same
 > findings without changing anything.
 
-Version: 0.26.4. Last verified: 2026-12-15.
+Version: 0.26.5. Last verified: 2026-12-15.
 
 Key facts:
 

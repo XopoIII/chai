@@ -4,6 +4,20 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## 0.26.5 - 2026-12-15
+
+### Fixed
+
+- Browser routing plans now share a 45-second probe budget across anchors and domains, so
+  `checking browser surfaces` finishes in bounded time during a slow or dead network instead
+  of stacking timeouts for minutes. A timed-out plan keeps the current rules and logs a
+  warning; CLI panels report that the check ran out of time.
+- Smart DNS cache re-validation, provider queries (including DoH fallbacks), and reference
+  resolver lookups now run concurrently, so one filtered provider or cached group costs its
+  own timeout instead of delaying the whole plan.
+- `chai uninstall` reminds that already-open terminals and apps keep the old proxy variables
+  until restarted.
+
 ## 0.26.4 - 2026-12-15
 
 ### Fixed

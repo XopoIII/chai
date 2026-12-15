@@ -166,6 +166,13 @@ fn apply_plan(
     watch: &mut crate::watch::Watch,
     proxy: Option<&crate::proxy::Proxy>,
 ) {
+    if fresh.timed_out {
+        style.warn(
+            "plan",
+            "the routing check timed out; keeping the current rules",
+        );
+        return;
+    }
     if fresh.rules.is_empty() {
         mark_hold();
         report_empty(style, &fresh, resolver.is_some());

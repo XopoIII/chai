@@ -6,26 +6,23 @@
 //! next plan.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::net::{Ipv4Addr, SocketAddr};
+use std::net::Ipv4Addr;
 use std::sync::Mutex;
+
+mod probe;
 
 use crate::config::Config;
 use crate::egress;
 use crate::ui::Style;
 use crate::web;
 
+use probe::{Budget, reachable};
+
 /// Upper bound on the addresses written into one DNS answer.
 const MAX_ADDRESSES: usize = 4;
 
 /// Domains are probed faster than relays: a plan must stay short.
 const DOMAIN_TIMEOUT: u64 = 8;
-
-/// Domains probed at the same time. Kept low so a check is a trickle, not a
-/// burst of connections.
-const PROBE_THREADS: usize = 6;
-
-/// A transient failure is retried once before a domain is left direct.
-const RETRY_PAUSE: std::time::Duration = std::time::Duration::from_millis(400);
 
 /// Health of one browser surface.
 #[derive(Debug)]
@@ -57,6 +54,8 @@ pub(crate) struct Plan {
     pub(crate) throttled: Vec<String>,
     /// False when nothing was routed and the uplink looks dead as well.
     pub(crate) online: bool,
+    /// True when the shared probe budget ran out before the plan finished.
+    pub(crate) timed_out: bool,
 }
 
 impl Plan {
@@ -147,9 +146,11 @@ fn domain_count(status: &GroupStatus) -> String {
 /// With `adaptive`, a domain that already works on the direct path is left
 /// there, so only blocked names go through a relay.
 pub(crate) fn plan(relays: &[String], config: &Config, adaptive: bool) -> Plan {
+    let budget = Budget::new();
     let timeout = config.timeout;
-    let smart = crate::smartdns::resolve(config, timeout);
-    let mut statuses = evaluate_groups(relays, &smart, timeout);
+    let smart_timeout = budget.timeout(timeout).unwrap_or(1);
+    let smart = crate::smartdns::resolve(config, smart_timeout);
+    let mut statuses = evaluate_groups(relays, &smart, timeout, &budget);
     let mut rules: BTreeMap<String, Vec<Ipv4Addr>> = BTreeMap::new();
     let mut domains: BTreeSet<String> = BTreeSet::new();
     let mut skipped: Vec<String> = Vec::new();
@@ -174,6 +175,7 @@ pub(crate) fn plan(relays: &[String], config: &Config, adaptive: bool) -> Plan {
             status.domains,
             timeout.min(DOMAIN_TIMEOUT),
             adaptive,
+            &budget,
         );
         status.usable = found
             .values()
@@ -201,8 +203,9 @@ pub(crate) fn plan(relays: &[String], config: &Config, adaptive: bool) -> Plan {
     for suffix in crate::geo::SUFFIXES {
         domains.insert((*suffix).to_owned());
     }
+    let timed_out = budget.expired();
     // Only pay for the control query when nothing was routed at all.
-    let online = !rules.is_empty() || egress::network_ok();
+    let online = !rules.is_empty() || (!timed_out && egress::network_ok());
     Plan {
         statuses,
         rules,
@@ -211,6 +214,7 @@ pub(crate) fn plan(relays: &[String], config: &Config, adaptive: bool) -> Plan {
         direct,
         throttled,
         online,
+        timed_out,
     }
 }
 
@@ -219,13 +223,14 @@ fn evaluate_groups(
     relays: &[String],
     smart: &BTreeMap<String, Vec<Ipv4Addr>>,
     timeout: u64,
+    budget: &Budget,
 ) -> Vec<GroupStatus> {
     let found = Mutex::new(Vec::new());
     std::thread::scope(|scope| {
         for (index, group) in web::GROUPS.iter().enumerate() {
             let found = &found;
             scope.spawn(move || {
-                let status = evaluate(group, relays, smart, timeout);
+                let status = evaluate(group, relays, smart, timeout, budget);
                 if let Ok(mut all) = found.lock() {
                     all.push((index, status));
                 }
@@ -242,6 +247,7 @@ fn evaluate(
     relays: &[String],
     smart: &BTreeMap<String, Vec<Ipv4Addr>>,
     timeout: u64,
+    budget: &Budget,
 ) -> GroupStatus {
     let smart_relays = smart
         .get(group.name)
@@ -255,12 +261,12 @@ fn evaluate(
                 healthy.push((*address, 0));
                 smart_ok = true;
             } else {
-                let probe = egress::probe_path(
-                    &address.to_string(),
-                    group.anchor,
-                    group.probe_path,
-                    timeout,
-                );
+                let Some(limit) = budget.timeout(timeout) else {
+                    last_error = String::from("probe budget exhausted");
+                    break;
+                };
+                let probe =
+                    egress::probe_path(&address.to_string(), group.anchor, group.probe_path, limit);
                 if probe.ok {
                     healthy.push((*address, probe.latency_ms));
                     smart_ok = true;
@@ -279,13 +285,25 @@ fn evaluate(
         if healthy.len() >= MAX_ADDRESSES {
             break;
         }
-        let mut probe = egress::probe_path(relay, group.anchor, group.probe_path, timeout);
+        let Some(limit) = budget.timeout(timeout) else {
+            last_error = String::from("probe budget exhausted");
+            break;
+        };
+        let mut probe = egress::probe_path(relay, group.anchor, group.probe_path, limit);
         if !probe.ok {
             // Groups are probed in parallel, and one relay can refuse a name
             // that it serves a moment later. A single retry keeps a burst from
             // turning the whole surface off for five minutes.
-            std::thread::sleep(RETRY_PAUSE);
-            probe = egress::probe_path(relay, group.anchor, group.probe_path, timeout);
+            let Some(_) = budget.timeout(timeout) else {
+                last_error = String::from("probe budget exhausted");
+                break;
+            };
+            std::thread::sleep(std::time::Duration::from_millis(400));
+            let Some(limit) = budget.timeout(timeout) else {
+                last_error = String::from("probe budget exhausted");
+                break;
+            };
+            probe = egress::probe_path(relay, group.anchor, group.probe_path, limit);
             if !probe.ok {
                 last_error = probe
                     .error
@@ -322,131 +340,9 @@ fn evaluate(
     }
 }
 
-/// What one relay answered for one domain.
-struct DomainResult {
-    relays: Vec<Ipv4Addr>,
-    throttled: bool,
-    /// True when a retry could plausibly succeed: no status line at all, or a
-    /// transfer that stalled. A refused name is never retried.
-    retryable: bool,
-    /// True when the direct path already works, so a relay is unnecessary.
-    direct: bool,
-}
-
-/// Probes each domain on every candidate relay, in parallel across domains.
-fn reachable(
-    candidates: &[Ipv4Addr],
-    domains: &[&str],
-    timeout: u64,
-    adaptive: bool,
-) -> BTreeMap<String, DomainResult> {
-    let found: Mutex<BTreeMap<String, DomainResult>> = Mutex::new(BTreeMap::new());
-    let chunk = domains.len().div_ceil(PROBE_THREADS).max(1);
-    std::thread::scope(|scope| {
-        for slice in domains.chunks(chunk) {
-            let found = &found;
-            scope.spawn(move || {
-                for domain in slice {
-                    let result = probe_domain(candidates, domain, timeout, adaptive);
-                    record(found, domain, result);
-                }
-            });
-        }
-    });
-    found.into_inner().unwrap_or_default()
-}
-
-/// Stores one domain verdict, ignoring a poisoned lock.
-fn record(found: &Mutex<BTreeMap<String, DomainResult>>, domain: &str, result: DomainResult) {
-    if let Ok(mut all) = found.lock() {
-        all.insert(domain.to_owned(), result);
-    }
-}
-
-fn probe_domain(
-    candidates: &[Ipv4Addr],
-    domain: &str,
-    timeout: u64,
-    adaptive: bool,
-) -> DomainResult {
-    let first = attempt(candidates, domain, timeout, adaptive);
-    if !first.relays.is_empty() || !first.retryable {
-        return first;
-    }
-    // A single slow probe under load must not remove a working domain for five
-    // minutes, so give a transient failure one more chance.
-    std::thread::sleep(RETRY_PAUSE);
-    attempt(candidates, domain, timeout, adaptive)
-}
-
-fn attempt(candidates: &[Ipv4Addr], domain: &str, timeout: u64, adaptive: bool) -> DomainResult {
-    let mut relays = Vec::new();
-    let mut throttled = false;
-    let mut retryable = false;
-    for address in candidates.iter().take(MAX_ADDRESSES) {
-        let check = egress::probe(&address.to_string(), domain, timeout);
-        if check.ok {
-            relays.push(*address);
-        } else {
-            throttled |= check.throttled;
-            retryable |= check.code == 0 || check.throttled;
-        }
-    }
-    let direct = adaptive && !relays.is_empty() && reachable_directly(domain, timeout);
-    DomainResult {
-        relays,
-        throttled,
-        retryable,
-        direct,
-    }
-}
-
-/// Returns true when the name loads over its real address without a relay.
-fn reachable_directly(domain: &str, timeout: u64) -> bool {
-    let Some(server) = upstream_resolver() else {
-        return false;
-    };
-    let Some(addresses) = crate::dns::resolve_via(server, domain) else {
-        return false;
-    };
-    for address in addresses.iter().take(2) {
-        let check = egress::probe(&address.to_string(), domain, timeout.min(5));
-        if check.ok && check.code < 400 {
-            return true;
-        }
-    }
-    false
-}
-
-/// The resolver that was active before chai, used only for the direct check.
-fn upstream_resolver() -> Option<SocketAddr> {
-    use std::net::IpAddr;
-    if let Ok(text) = std::fs::read_to_string("/etc/resolv.conf") {
-        for line in text.lines() {
-            if let Some(value) = line.trim().strip_prefix("nameserver ")
-                && let Ok(ip) = value.trim().parse::<IpAddr>()
-            {
-                return Some(SocketAddr::new(ip, 53));
-            }
-        }
-    }
-    // A public resolver is a safe fallback: if it is blocked, the direct check
-    // fails and the domain is routed, which is the conservative outcome.
-    Some(SocketAddr::new(IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1)), 53))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_domain_without_candidates_stays_direct() {
-        let result = probe_domain(&[], "gemini.google.com", 1, true);
-        assert_eq!(result.relays.len(), 0);
-        assert!(!result.retryable);
-        assert!(!result.direct);
-        assert!(!result.throttled);
-    }
 
     #[test]
     fn a_smart_group_does_not_claim_every_domain_was_measured() {

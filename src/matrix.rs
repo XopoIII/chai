@@ -344,7 +344,12 @@ fn report(style: &Style, plan: &Plan) {
             ),
         );
     }
-    if !plan.online {
+    if plan.timed_out {
+        style.warn(
+            "uplink",
+            "the check ran out of time; network may be slow or down",
+        );
+    } else if !plan.online {
         style.err("uplink", "no internet and no relay answered");
     }
 }

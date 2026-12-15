@@ -222,14 +222,18 @@ pub(crate) fn uninstall(style: &Style, args: &Args) -> ExitCode {
     restore_agy(style);
     restore_servers(style);
     #[cfg(not(windows))]
-    match crate::shellenv::remove(&home) {
-        Ok(true) => style.ok("shell", "proxy variables removed"),
-        Ok(false) => {}
+    let shell_removed = match crate::shellenv::remove(&home) {
+        Ok(true) => {
+            style.ok("shell", "proxy variables removed");
+            true
+        }
+        Ok(false) => false,
         Err(error) => {
             style.warn("shell", &error);
             failures += 1;
+            false
         }
-    }
+    };
     #[cfg(windows)]
     {
         crate::registry::restore(style);
@@ -240,6 +244,12 @@ pub(crate) fn uninstall(style: &Style, args: &Args) -> ExitCode {
         }
     }
     remove_system_files(style);
+    #[cfg(not(windows))]
+    if shell_removed {
+        style.hint(
+            "terminals and apps that are still open keep the old proxy variables until restarted",
+        );
+    }
     if failures == 0 {
         style.blank();
         style.done("the service and every file it wrote are gone", None);

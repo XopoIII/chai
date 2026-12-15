@@ -26,6 +26,11 @@ const VERIFIED_TTL: u64 = 1800;
 /// How long a failed group waits before it is tried again.
 const RETRY_AFTER: u64 = 900;
 
+type WorkItem = (usize, &'static str, &'static str);
+type WorkList = Mutex<Vec<WorkItem>>;
+type ProviderAnswer = (usize, Ipv4Addr, &'static str);
+type AnswerList = Mutex<Vec<ProviderAnswer>>;
+
 mod cache;
 mod doh;
 mod google;
@@ -48,35 +53,49 @@ pub(crate) fn resolve(config: &Config, timeout: u64) -> BTreeMap<String, Vec<Ipv
     let providers = providers(config);
     let now = now();
     let mut cache = cache::load();
-    let mut result = BTreeMap::new();
-    let mut work: Vec<(&'static str, &'static str)> = Vec::new();
-    for (group, anchor) in anchors() {
-        match cache.get(group) {
-            Some(entry) if now.saturating_sub(entry.verified) < VERIFIED_TTL => {
-                if entry.addresses.is_empty() {
-                    work.push((group, anchor));
-                } else if egress::probe(&entry.addresses[0].to_string(), anchor, timeout.min(8)).ok
-                {
-                    result.insert(group.to_owned(), entry.addresses.clone());
-                } else if now.saturating_sub(entry.tried) >= RETRY_AFTER {
-                    work.push((group, anchor));
+    let result: Mutex<BTreeMap<String, Vec<Ipv4Addr>>> = Mutex::new(BTreeMap::new());
+    let work: WorkList = Mutex::new(Vec::new());
+    let anchors = anchors();
+    // Validate every cached relay in parallel; a slow cached relay must not
+    // make one plan wait for all groups one after another.
+    std::thread::scope(|scope| {
+        for (index, (group, anchor)) in anchors.iter().enumerate() {
+            let group = *group;
+            let anchor = *anchor;
+            let result = &result;
+            let work = &work;
+            let cache = &cache;
+            scope.spawn(move || match cache.get(group) {
+                Some(entry) if now.saturating_sub(entry.verified) < VERIFIED_TTL => {
+                    if entry.addresses.is_empty() {
+                        push_work(work, index, group, anchor);
+                    } else if egress::probe(&entry.addresses[0].to_string(), anchor, timeout.min(8))
+                        .ok
+                    {
+                        insert_result(result, group, entry.addresses.clone());
+                    } else if now.saturating_sub(entry.tried) >= RETRY_AFTER {
+                        push_work(work, index, group, anchor);
+                    }
                 }
-            }
-            Some(entry) if now.saturating_sub(entry.tried) < RETRY_AFTER => {
-                if !entry.addresses.is_empty() {
-                    result.insert(group.to_owned(), entry.addresses.clone());
+                Some(entry) if now.saturating_sub(entry.tried) < RETRY_AFTER => {
+                    if !entry.addresses.is_empty() {
+                        insert_result(result, group, entry.addresses.clone());
+                    }
                 }
-            }
-            _ => work.push((group, anchor)),
+                _ => push_work(work, index, group, anchor),
+            });
         }
-    }
+    });
+    let mut result = result.into_inner().unwrap_or_default();
+    let mut work = work.into_inner().unwrap_or_default();
+    work.sort_by_key(|(index, _, _)| *index);
     if work.is_empty() {
         return result;
     }
     let found: Mutex<BTreeMap<String, Vec<Ipv4Addr>>> = Mutex::new(BTreeMap::new());
     let checked: Mutex<BTreeMap<Ipv4Addr, bool>> = Mutex::new(BTreeMap::new());
     std::thread::scope(|scope| {
-        for (group, anchor) in &work {
+        for (_, group, anchor) in &work {
             let found = &found;
             let checked = &checked;
             let providers = &providers;
@@ -98,7 +117,7 @@ pub(crate) fn resolve(config: &Config, timeout: u64) -> BTreeMap<String, Vec<Ipv
         }
     });
     let found = found.into_inner().unwrap_or_default();
-    for (group, _anchor) in &work {
+    for (_, group, _) in &work {
         let entry = cache.entry((*group).to_owned()).or_default();
         entry.tried = now;
         if let Some(addresses) = found.get(*group) {
@@ -115,6 +134,24 @@ pub(crate) fn resolve(config: &Config, timeout: u64) -> BTreeMap<String, Vec<Ipv
     }
     result.retain(|_, addresses| !addresses.is_empty());
     result
+}
+
+/// Adds one group to the provider work list, ignoring a poisoned lock.
+fn push_work(work: &WorkList, index: usize, group: &'static str, anchor: &'static str) {
+    if let Ok(mut all) = work.lock() {
+        all.push((index, group, anchor));
+    }
+}
+
+/// Stores one cached group result, ignoring a poisoned lock.
+fn insert_result(
+    result: &Mutex<BTreeMap<String, Vec<Ipv4Addr>>>,
+    group: &str,
+    addresses: Vec<Ipv4Addr>,
+) {
+    if let Ok(mut all) = result.lock() {
+        all.insert(group.to_owned(), addresses);
+    }
 }
 
 /// The verified provider relay that serves `host`, when Smart DNS found one.
@@ -262,6 +299,10 @@ fn record_scan(
 }
 
 /// Finds verified relays for one domain.
+///
+/// Providers are asked concurrently, and the first provider in list order
+/// with a verified answer wins, so one filtered provider costs its own
+/// timeout instead of delaying every provider after it.
 pub(super) fn resolve_domain(
     domain: &str,
     providers: &[String],
@@ -271,45 +312,79 @@ pub(super) fn resolve_domain(
     doh: bool,
 ) -> Option<Vec<(Ipv4Addr, &'static str)>> {
     let reference = reference_addresses(domain)?;
-    let mut verified: Vec<(Ipv4Addr, &'static str)> = Vec::new();
-    for provider in providers {
-        let Ok(server) = provider.parse::<Ipv4Addr>() else {
-            continue;
-        };
-        // Plain DNS first: it is one datagram and answers instantly where the
-        // network allows it. A filtered network silently drops it, so an empty
-        // or missing answer falls through to the provider's DoH endpoint.
-        let answer = crate::dns::resolve_via_timeout(SocketAddr::from((server, 53)), domain, 1)
-            .filter(|answer| !answer.is_empty())
-            .or_else(|| {
-                doh.then(|| doh::query(provider, domain, timeout.min(8)))
-                    .flatten()
-            });
-        let Some(answer) = answer else {
-            continue;
-        };
-        for address in answer {
-            if reference.contains(&address) || verified.iter().any(|(known, _)| *known == address) {
-                continue;
-            }
-            if !usable(address) || google_range(address) {
-                continue;
-            }
-            if check_google && !google_ok(address, checked, timeout) {
-                continue;
-            }
-            if egress::probe(&address.to_string(), domain, timeout.min(8)).ok {
-                if std::env::var_os("CHAI_DEBUG").is_some() {
-                    eprintln!("smart dns: {domain} via {provider} -> {address}");
+    let found: AnswerList = Mutex::new(Vec::new());
+    std::thread::scope(|scope| {
+        for (index, provider) in providers.iter().enumerate() {
+            let found = &found;
+            let reference = &reference;
+            scope.spawn(move || {
+                let answer = query_provider(
+                    provider,
+                    domain,
+                    reference,
+                    checked,
+                    timeout,
+                    check_google,
+                    doh,
+                );
+                if let Some((address, name)) = answer
+                    && let Ok(mut all) = found.lock()
+                {
+                    all.push((index, address, name));
                 }
-                verified.push((address, provider_name(provider)));
-            }
-            if verified.len() >= MAX_PER_DOMAIN {
-                return Some(verified);
-            }
+            });
+        }
+    });
+    let mut all = found.into_inner().unwrap_or_default();
+    all.sort_by_key(|(index, _, _)| *index);
+    let mut verified: Vec<(Ipv4Addr, &'static str)> = Vec::new();
+    for (_, address, provider) in all {
+        if verified.iter().any(|(known, _)| *known == address) {
+            continue;
+        }
+        verified.push((address, provider));
+        if verified.len() >= MAX_PER_DOMAIN {
+            break;
         }
     }
     (!verified.is_empty()).then_some(verified)
+}
+
+/// Asks one provider and returns its first verified relay.
+fn query_provider(
+    provider: &str,
+    domain: &str,
+    reference: &BTreeSet<Ipv4Addr>,
+    checked: &Mutex<BTreeMap<Ipv4Addr, bool>>,
+    timeout: u64,
+    check_google: bool,
+    doh: bool,
+) -> Option<(Ipv4Addr, &'static str)> {
+    let server = provider.parse::<Ipv4Addr>().ok()?;
+    // Plain DNS first: it is one datagram and answers instantly where the
+    // network allows it. A filtered network silently drops it, so an empty
+    // or missing answer falls through to the provider's DoH endpoint.
+    let answer = crate::dns::resolve_via_timeout(SocketAddr::from((server, 53)), domain, 1)
+        .filter(|answer| !answer.is_empty())
+        .or_else(|| {
+            doh.then(|| doh::query(provider, domain, timeout.min(8)))
+                .flatten()
+        })?;
+    for address in answer {
+        if reference.contains(&address) || !usable(address) || google_range(address) {
+            continue;
+        }
+        if check_google && !google_ok(address, checked, timeout) {
+            continue;
+        }
+        if egress::probe(&address.to_string(), domain, timeout.min(8)).ok {
+            if std::env::var_os("CHAI_DEBUG").is_some() {
+                eprintln!("smart dns: {domain} via {provider} -> {address}");
+            }
+            return Some((address, provider_name(provider)));
+        }
+    }
+    None
 }
 
 /// True when a provider may be asked over HTTPS: the config allows it and curl
@@ -320,17 +395,30 @@ fn doh_enabled(config: &Config) -> bool {
 
 /// Real answers from independent resolvers; `None` when none answered.
 fn reference_addresses(domain: &str) -> Option<BTreeSet<Ipv4Addr>> {
-    let mut addresses = BTreeSet::new();
-    for reference in REFERENCES {
-        let Ok(server) = reference.parse::<Ipv4Addr>() else {
-            continue;
-        };
-        if let Some(answer) =
-            crate::dns::resolve_via_timeout(SocketAddr::from((server, 53)), domain, 1)
-        {
-            addresses.extend(answer.into_iter().filter(|address| usable(*address)));
+    let answers = Mutex::new(BTreeSet::new());
+    std::thread::scope(|scope| {
+        for reference in REFERENCES {
+            let answers = &answers;
+            scope.spawn(move || {
+                let Ok(server) = reference.parse::<Ipv4Addr>() else {
+                    return;
+                };
+                let Some(answer) =
+                    crate::dns::resolve_via_timeout(SocketAddr::from((server, 53)), domain, 1)
+                else {
+                    return;
+                };
+                let usable: Vec<Ipv4Addr> = answer
+                    .into_iter()
+                    .filter(|address| usable(*address))
+                    .collect();
+                if let Ok(mut all) = answers.lock() {
+                    all.extend(usable);
+                }
+            });
         }
-    }
+    });
+    let addresses = answers.into_inner().unwrap_or_default();
     (!addresses.is_empty()).then_some(addresses)
 }
 
@@ -345,71 +433,5 @@ fn usable(address: Ipv4Addr) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn private_and_zero_addresses_are_rejected() {
-        assert!(usable(Ipv4Addr::new(45, 131, 64, 204)));
-        assert!(!usable(Ipv4Addr::UNSPECIFIED));
-        assert!(!usable(Ipv4Addr::LOCALHOST));
-        assert!(!usable(Ipv4Addr::new(10, 0, 0, 1)));
-        assert!(!usable(Ipv4Addr::new(192, 168, 1, 1)));
-        assert!(!usable(Ipv4Addr::new(169, 254, 1, 1)));
-    }
-
-    #[test]
-    fn google_ranges_are_not_mistaken_for_relays() {
-        assert!(google_range(Ipv4Addr::new(142, 250, 1, 1)));
-        assert!(google_range(Ipv4Addr::new(172, 217, 0, 1)));
-        assert!(google_range(Ipv4Addr::new(216, 58, 220, 1)));
-        assert!(!google_range(Ipv4Addr::new(212, 109, 195, 93)));
-        assert!(!google_range(Ipv4Addr::new(48, 102, 213, 179)));
-        assert!(!google_range(Ipv4Addr::new(193, 233, 112, 88)));
-    }
-
-    #[test]
-    fn every_smart_group_is_asked() {
-        let anchors = anchors();
-        let smart = crate::web::GROUPS
-            .iter()
-            .filter(|group| group.smart)
-            .count();
-        assert_eq!(anchors.len(), smart);
-        for (name, _) in &anchors {
-            assert!(crate::web::GROUPS.iter().any(|group| group.name == *name));
-        }
-        assert!(anchors.iter().any(|(name, _)| *name == "ChatGPT"));
-        assert!(!anchors.iter().any(|(name, _)| *name == "Copilot"));
-        assert!(!anchors.iter().any(|(name, _)| *name == "Grok"));
-    }
-
-    #[test]
-    fn config_providers_override_the_built_in_list() {
-        let mut config = Config {
-            smart_dns_providers: vec!["1.1.1.1".to_owned()],
-            ..Config::default()
-        };
-        assert_eq!(providers(&config), vec!["1.1.1.1".to_owned()]);
-        config.smart_dns_providers.clear();
-        assert_eq!(providers(&config).len(), crate::providerlist::BUILTIN.len());
-    }
-
-    #[test]
-    fn provider_names_come_from_the_built_in_list() {
-        assert_eq!(provider_name("153.80.200.170"), "Pereval (US)");
-        assert_eq!(provider_name("212.109.195.93"), "Comss.one");
-        assert_eq!(provider_name("203.0.113.7"), "custom");
-    }
-
-    #[test]
-    fn relay_lookup_skips_unknown_hosts_and_disabled_smart_dns() {
-        let mut config = Config {
-            smart_dns: false,
-            ..Config::default()
-        };
-        assert!(relay_for(&config, "daily-cloudcode-pa.googleapis.com", 1).is_none());
-        config.smart_dns = true;
-        assert!(relay_for(&config, "example.com", 1).is_none());
-    }
-}
+#[path = "../smartdns_tests.rs"]
+mod tests;
