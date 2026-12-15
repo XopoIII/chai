@@ -21,7 +21,7 @@ use crate::ui::Style;
 /// Keep the process handle so the caller can wait for the elevated copy.
 const SEE_MASK_NOCLOSEPROCESS: u32 = 0x0000_0040;
 const SW_HIDE: i32 = 0;
-const INFINITE: u32 = u32::MAX;
+const WAIT_TIMEOUT: u32 = 0x102;
 /// `ERROR_CANCELLED`: the user declined the UAC prompt.
 const ERROR_CANCELLED: i32 = 1223;
 /// `TOKEN_QUERY` and `TokenElevation`: ask the token whether it is elevated.
@@ -180,8 +180,19 @@ pub(crate) fn relaunch(style: &Style, args: &[impl AsRef<str>]) -> ExitCode {
 
     let process = info.process;
     style.info("admin", "waiting for the elevated copy to finish");
+    let mut printed = 0u64;
+    unsafe {
+        loop {
+            let result = WaitForSingleObject(process, 200);
+            printed = replay_from(&log, printed);
+            if result != WAIT_TIMEOUT {
+                break;
+            }
+        }
+    }
+    printed = replay_from(&log, printed);
+    let _ = printed;
     let code = unsafe {
-        WaitForSingleObject(process, INFINITE);
         let mut code: u32 = 1;
         let read = GetExitCodeProcess(process, &raw mut code);
         CloseHandle(process);
@@ -191,7 +202,6 @@ pub(crate) fn relaunch(style: &Style, args: &[impl AsRef<str>]) -> ExitCode {
             u8::try_from(code & 0xFF).unwrap_or(1)
         }
     };
-    replay(&log);
     cleanup(&script, &log);
     ExitCode::from(code)
 }
@@ -235,12 +245,17 @@ fn wide(value: impl AsRef<OsStr>) -> Vec<u16> {
 }
 
 /// Shows what the elevated copy printed, which the caller never saw.
-fn replay(log: &Path) {
-    let Ok(output) = std::fs::read(log) else {
-        return;
+fn replay_from(log: &Path, printed: u64) -> u64 {
+    let Ok(bytes) = std::fs::read(log) else {
+        return printed;
     };
-    print!("{}", String::from_utf8_lossy(&output));
+    let start = usize::try_from(printed).unwrap_or(usize::MAX);
+    if bytes.len() <= start {
+        return printed;
+    }
+    print!("{}", String::from_utf8_lossy(&bytes[start..]));
     let _ = std::io::stdout().flush();
+    bytes.len() as u64
 }
 
 fn cleanup(script: &Path, log: &Path) {

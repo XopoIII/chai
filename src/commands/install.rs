@@ -91,6 +91,8 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
 fn finish(style: &Style, args: &Args, home: &Path, config: &Config) {
     #[cfg(windows)]
     let _ = home;
+    style.blank();
+    style.section("REPAIRING");
     let mut rows: Vec<(char, String, String)> = repair_rows(style, args, config);
     style.blank();
     assess(style, args, config);
@@ -142,6 +144,7 @@ fn live_verify(style: &Style, args: &Args) {
     }
     style.blank();
     style.section("LIVE VERIFY");
+    style.info("live", "running agy models (up to 90 s)");
     let code = crate::commands::check::verify(style);
     if code != ExitCode::SUCCESS {
         style.hint("fix the line above, then run `chai check` again");
@@ -151,6 +154,10 @@ fn live_verify(style: &Style, args: &Args) {
 /// Prints the network measurement and anything that needs attention.
 fn assess(style: &Style, args: &Args, config: &Config) {
     style.blank();
+    style.info(
+        "matrix",
+        "measuring providers and protocols; this can take a minute",
+    );
     crate::matrix::assess(style, config);
 
     let mut rows: Vec<(char, String, String)> = Vec::new();

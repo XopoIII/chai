@@ -4,6 +4,17 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## 0.26.1 - 2026-12-15
+
+### Fixed
+
+- `chai install` no longer looks stuck after `service loaded`. The repair step starts
+  with its own section, names each language server before a potentially slow copy
+  (including WSL copies over `\\wsl.localhost`), and the network measurement and live
+  request say that they can take up to a minute or 90 seconds.
+- The Windows elevated copy streams its output while it runs instead of buffering
+  everything until exit, so long installs and updates show progress through UAC.
+
 ## 0.26.0 - 2026-12-15
 
 ### Added

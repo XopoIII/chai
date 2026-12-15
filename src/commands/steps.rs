@@ -84,9 +84,18 @@ pub(crate) fn patch_ide_row(style: &Style, args: &Args) -> (char, String, String
     for target in &targets {
         match crate::lspatch::state(&target.path) {
             Ok(crate::lspatch::State::Stock) => {
-                match crate::ui::spin(style, "patching the language server", || {
-                    crate::lspatch::apply(target)
-                }) {
+                // A WSL copy is read and written over \\wsl.localhost and can
+                // take a minute; name the file before the long operation.
+                style.info(
+                    "ide patch",
+                    &format!(
+                        "patching {} · {:.0} MB",
+                        target.path.display(),
+                        target.size as f64 / 1_000_000.0
+                    ),
+                );
+                let label = format!("patching {}", target.path.display());
+                match crate::ui::spin(style, &label, || crate::lspatch::apply(target)) {
                     Ok(_) => patched += 1,
                     Err(error) => errors.push(error),
                 }
