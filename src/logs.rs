@@ -335,7 +335,6 @@ fn classify_line(low: &str) -> Option<Verdict> {
     }
     if low.contains("402 payment required")
         || (low.contains("status=402") && low.contains("oauth2.googleapis.com"))
-        || (low.contains("402") && low.contains("oauth2.googleapis.com"))
     {
         return Some(Verdict::Token402);
     }
@@ -454,6 +453,14 @@ mod tests {
         assert_eq!(
             verdict_in("[auth-login] status=402 Payment Required (oauth2.googleapis.com)\n"),
             Some(Verdict::Token402)
+        );
+        // A source line number in a network timeout line is not an HTTP 402.
+        assert_eq!(
+            verdict_in(
+                "W1215 browser.go:402] token refresh failed: Post \
+                 \"https://oauth2.googleapis.com/token\": net/http: TLS handshake timeout\n"
+            ),
+            None
         );
         assert_eq!(
             verdict_in("You do not have a valid license of this product (#3501)\n"),

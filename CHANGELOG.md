@@ -4,6 +4,16 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## 0.26.6 - 2026-12-15
+
+### Fixed
+
+- On macOS, unprivileged `chai status` no longer reports `browser no rules yet` while the
+  rules are active: `/etc/resolver` is root-only, so the count now falls back to the
+  resolver journal when the directory cannot be listed.
+- `chai doctor`'s Antigravity log scan no longer misreads a Go source line number
+  (`browser.go:402`) next to `oauth2.googleapis.com` as an HTTP 402 token refusal.
+
 ## 0.26.5 - 2026-12-15
 
 ### Fixed

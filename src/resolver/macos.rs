@@ -135,7 +135,13 @@ fn has_state() -> bool {
 }
 
 /// Number of resolver files currently managed by chai.
+///
+/// `/etc/resolver` is root-only on macOS, so an unprivileged `chai status`
+/// cannot list the files; the journal records every file chai wrote.
 pub(crate) fn applied_count() -> usize {
+    if std::fs::read_dir(resolver_dir()).is_err() {
+        return read_state().len();
+    }
     marked_files().len()
 }
 
