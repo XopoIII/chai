@@ -184,7 +184,7 @@ mod tests {
         assert!(block.contains("  export HTTPS_PROXY="));
         let fish = env_block(&Config::default(), Shell::Fish);
         assert!(fish.contains("nc -z -w 1 127.0.0.1:8899"));
-        assert!(fish.contains("    set -gx HTTPS_PROXY="));
+        assert!(fish.contains("    set -gx HTTPS_PROXY \""));
     }
 
     #[test]
