@@ -26,6 +26,8 @@ English · Русский
 - [`faq.md`](faq.md) — короткие ответы на вопросы, которые возникают первыми.
 - [`relays.md`](relays.md) — что такое релей, откуда брать адреса, карантин после
   отказа по региону и счётчики.
+- [`relay-server.md`](relay-server.md) — свой VPS-релей: stream SNI passthrough в nginx,
+  список имён, чистый туннель выхода, `relay_rotate` и проверка.
 - [`service.md`](service.md) — фоновая служба: установка, юниты, блок в шелле,
   доступ из браузера, WSL2, обновления, полное удаление.
 - [`patch.md`](patch.md) — проверка аккаунта в `agy` и language server Antigravity:

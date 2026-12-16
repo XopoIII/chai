@@ -112,19 +112,6 @@ takes over when the configured addresses are set aside after a region refusal.
 `smart_dns_fallback = yes` (the default) allows that rescue even when
 `smart_dns = no`; set it to `no` to disable provider queries completely.
 
-## Automatic egress rotation
-
-A configured relay can keep the same address while its upstream exit changes. Set
-`relay_rotate =` to a command the service runs when a fresh Antigravity log line reports
-`User location is not supported` through the active configured relay, or after two failed
-connections through it. The service runs the command with a 25 second limit and a 20 second
-cooldown. On success it keeps the configured relay first and clears its set-aside mark; on
-failure the normal Smart DNS fallback takes over.
-
-A typical value is an SSH command with a dedicated key and a forced command on the relay
-server that rotates the tunnel or provider egress. The command is run by the service, so
-use absolute paths and a key readable by the service account.
-
 | Provider | DNS servers |
 | --- | --- |
 | Pereval (US) | `153.80.200.170` |
@@ -175,6 +162,21 @@ verified with a real TLS request, like every other answer.
 
 `smart_dns_doh = no` turns the fallback off. curl is required for it, and a custom
 provider without a published endpoint keeps its plain-DNS path.
+
+## Automatic egress rotation
+
+A configured relay can keep the same address while its upstream exit changes. Set
+`relay_rotate =` to a command the service runs when a fresh Antigravity log line reports
+`User location is not supported` through the active configured relay, or after two failed
+connections through it. The service runs the command with a 25 second limit and a 20 second
+cooldown. On success it keeps the configured relay first and clears its set-aside mark; on
+failure the normal Smart DNS fallback takes over.
+
+A typical value is an SSH command with a dedicated key and a forced command on the relay
+server that rotates the tunnel or provider egress. The command is run by the service, so
+use absolute paths and a key readable by the service account. The complete VPS setup,
+forced command and rotation script are in
+[Running your own relay server](relay-server.md).
 
 ## External sources
 
@@ -236,7 +238,9 @@ The most stable option is a small VPS outside the blocked region:
 
 Add its public IPv4 address with `chai relay add <ip>`, put it in `relay =` by
 hand, or publish a one-line list and point `relay_list` at it. TLS stays
-end-to-end, so the VPS only sees encrypted bytes and the hostname.
+end-to-end, so the VPS only sees encrypted bytes and the hostname. The complete
+nginx stream configuration, egress-tunnel setup and `relay_rotate` recipe are in
+[Running your own relay server](relay-server.md).
 
 ## Set-aside relays
 

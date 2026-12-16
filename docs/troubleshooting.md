@@ -153,6 +153,8 @@ restart. `smart_dns_fallback = yes` (the default) keeps that fallback available 
 `smart_dns = no`; after the 30-minute mark expires the configured relay is tried first
 again. With `relay_rotate =` set, a fresh refusal or two failed connections run that command
 first; a successful rotation keeps the configured relay active instead of setting it aside.
+The VPS configuration and rotation helper are in
+[Running your own relay server](relay-server.md).
 
 `chai check --json` also names the failure class: `region`, `quota`, `auth`, `timeout`,
 `unpatched` or `http`. A support bundle built from it separates a wrong relay from a wrong

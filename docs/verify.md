@@ -45,7 +45,7 @@ name instead of a guess.
 | `class` | Meaning | Next move |
 | --- | --- | --- |
 | `ok` | the request succeeded and listed models | nothing |
-| `region` | the relay leaves from an unsupported country | wait for the quarantine to expire, or add another relay |
+| `region` | the relay leaves from an unsupported country | rotate it with `relay_rotate =`, add another relay, or wait for the quarantine to expire |
 | `quota` | the account hit a limit | wait, or choose another model |
 | `auth` | the sign-in is not valid | sign in again |
 | `timeout` | nothing answered in time | check the uplink and the relay |
@@ -67,4 +67,6 @@ schema version.
 
 If `chai check` says `region` and a second relay in a supported country also says
 `region`, the account is the layer that is left. That is the point to stop changing
-the network and read [the error index](antigravity-errors.md) instead.
+the network and read [the error index](antigravity-errors.md) instead. For a configured
+VPS relay, `relay_rotate =` can rotate the server egress automatically after a refusal or
+two connection failures; see [Running your own relay server](relay-server.md).

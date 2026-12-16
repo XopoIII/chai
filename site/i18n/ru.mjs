@@ -29,6 +29,7 @@ export const ru = {
     'browser-web': 'Браузер',
     service: 'Служба',
     relays: 'Релеи',
+    'relay-server': 'Свой сервер-релей',
     homebrew: 'Homebrew',
     patch: 'Патч',
     tooling: 'Инструменты',
@@ -57,6 +58,8 @@ export const ru = {
       '403 This service is not available in your region от grok.com и API. Слой, хосты и команда проверки.',
     comparison:
       'chai, инструменты с патчем и Smart DNS, полный VPN и ручной файл hosts: охват, TLS, откат и то, чего не меняет ни один из них.',
+    'relay-server':
+      'Свой VPS-релей для chai: stream passthrough в nginx, список имён, чистый туннель выхода и автоматический relay_rotate.',
     'antigravity-errors':
       'Все отказы Antigravity одной таблицей, по слоям: сеть, локальная сборка, аккаунт или квота.',
     verify:

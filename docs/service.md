@@ -64,7 +64,8 @@ in place; an empty plan is thrown away and the previous rules keep serving.
   otherwise the relay is set aside and the proxy pins and scoped DNS rules are rebuilt
   through Smart DNS without a restart. `smart_dns_fallback = yes` (the default) enables
   that fallback even when `smart_dns = no`. Two failed connections through the active
-  configured relay also trigger `relay_rotate =` with a 20 second cooldown.
+  configured relay also trigger `relay_rotate =` with a 20 second cooldown. The server
+  side of that rotation is described in [Running your own relay server](relay-server.md).
 - `relay_list` in the config points at an HTTPS URL or a local file with extra addresses.
   `chai relay update` refreshes it, `chai relay list` shows the merged set, and `chai install`
   refreshes it into the system state directory. Entries must be public IPv4 addresses, so a

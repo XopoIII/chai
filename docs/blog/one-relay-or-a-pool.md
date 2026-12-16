@@ -53,7 +53,9 @@ the region rejection applies to all of them, one by one.
 
 The practical middle ground is two or three verified addresses from the same supported country,
 refreshed when they stop answering. A small VPS is the stable last resort; `chai relay add <ip>`
-puts its address into the config the service reads.
+puts its address into the config the service reads. With a configured VPS, `relay_rotate =` can
+rotate the server egress automatically when the API refuses it; see
+[Running your own relay server](../relay-server.md).
 
 ## What not to do
 
@@ -65,4 +67,5 @@ puts its address into the config the service reads.
   `chai relay scan` exists for that.
 
 The set-aside rules, the counters and the list format are in
-[the relay documentation](../relays.md).
+[the relay documentation](../relays.md); the VPS side is in
+[Running your own relay server](../relay-server.md).

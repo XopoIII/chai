@@ -65,7 +65,9 @@ account.
 `400 User location is not supported` is a network answer. The request reached
 Google and Google rejected the exit country. A verified relay in a supported
 country, with TLS left end to end, is the fix; chai sets aside an address that
-answers this way so the next plan starts elsewhere.
+answers this way so the next plan starts elsewhere. For a configured VPS relay,
+`relay_rotate =` rotates its egress first and keeps it active; the server setup is in
+[Running your own relay server](relay-server.md).
 
 For the per-surface view, see [Antigravity in Russia](antigravity-in-russia.md).
 For the message-by-message index, see [the error index](antigravity-errors.md).

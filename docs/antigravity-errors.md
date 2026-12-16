@@ -29,9 +29,10 @@ people reinstall Antigravity, change a relay and still see the same line.
 1. **Does `chai check` pass?** It makes a real `agy models` request through the
    proxy. If it passes, the network path and the model request work, and the failure
    in the client is a tool call or a local step.
-2. **What is `class`?** `region` means the address was refused and set aside,
-   `unpatched` means the local build still carries the gate, `quota` means the relay is
-   fine and the account hit a limit.
+2. **What is `class`?** `region` means the address was refused and set aside (or the
+   service runs `relay_rotate =` to replace the VPS egress), `unpatched` means the local
+   build still carries the gate, `quota` means the relay is fine and the account hit a
+   limit.
 3. **Does the same account work from another network?** If it does, the layer is the
    network. If it does not, the layer is the account, and no local tool moves it.
 

@@ -34,6 +34,13 @@ Yes. MIT licence, no account, no paid tier, no telemetry and no analytics. The r
 are public addresses, and the Smart DNS providers are third-party services with their
 own terms.
 
+## Can I run my own relay?
+
+Yes. A small VPS with nginx stream SNI passthrough and a public IPv4 address is enough;
+`chai relay add <ip>` adds it. If the API rejects the VPS egress by region, route only
+nginx's TCP 443 connections through a clean tunnel or configure `relay_rotate =` to rotate
+the server egress automatically. See [Running your own relay server](relay-server.md).
+
 ## What does it change on my system?
 
 Only `chai install` writes: a background service, scoped DNS rules, a block in

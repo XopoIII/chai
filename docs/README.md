@@ -26,6 +26,8 @@ English · [Russian](ru/README.md)
 - [`faq.md`](faq.md) - short answers to the questions that come first.
 - [`relays.md`](relays.md) — what a relay is, where the addresses come from, the
   set-aside list after a region rejection, and the counters.
+- [`relay-server.md`](relay-server.md) — running your own VPS relay: nginx stream SNI
+  passthrough, allowlist, a clean egress tunnel, `relay_rotate` and verification.
 - [`service.md`](service.md) — the background service: install, units, the shell
   block, browser access, WSL2, updates, full removal.
 - [`patch.md`](patch.md) - the account gate in `agy` and the Antigravity language server:

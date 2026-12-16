@@ -70,4 +70,5 @@ relay clear` forgets the marks.
   is doing its job.
 
 The provider list, the set-aside rules and the counters are in
-[the relay documentation](../relays.md).
+[the relay documentation](../relays.md); server setup and rotation are in
+[Running your own relay server](../relay-server.md).

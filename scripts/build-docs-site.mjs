@@ -544,7 +544,7 @@ function buildSidebar(releases) {
         'comparison',
       ].map((slug) => item('en', slug)),
     ),
-    group('guides', ['browser-web', 'service', 'relays', 'homebrew', 'patch'].map((slug) => item('en', slug))),
+    group('guides', ['browser-web', 'service', 'relays', 'relay-server', 'homebrew', 'patch'].map((slug) => item('en', slug))),
     group('reference', ['tooling', 'json'].map((slug) => item('en', slug))),
     group(
       'troubleshooting',

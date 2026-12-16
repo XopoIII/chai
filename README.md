@@ -371,7 +371,8 @@ account, stays where it is.
 **Do I need to buy a relay?** Not necessarily. With `smart_dns = yes` chai asks public Smart
 DNS providers and verifies every answer with a real TLS request; `relay =` adds your own
 addresses first and keeps Smart DNS as the automatic fallback when a relay is rejected.
-No relay address is baked into the project.
+No relay address is baked into the project. If you run a VPS relay, the nginx stream,
+egress-tunnel and `relay_rotate` setup is in [the own relay server guide](docs/relay-server.md).
 
 **What does it change on my system?** Only `chai install` writes: the service unit, scoped
 DNS rules, a shell block, the binary and the config. `chai` and `chai run` change nothing,

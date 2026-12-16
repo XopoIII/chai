@@ -47,8 +47,9 @@ diagnostics, not of magic.
   (`region`, `quota`, `auth`, `timeout`, `unpatched`, `http`). `chai doctor` separates a
   dead relay from a bad local build.
 - **Relay hygiene.** An address that Google refused by region is set aside for thirty
-  minutes and the next plan starts elsewhere. Relays that failed in earlier runs sink
-  behind the ones that answered.
+  minutes and the next plan starts elsewhere, unless `relay_rotate =` rotates the server
+  egress and keeps it first. Relays that failed in earlier runs sink behind the ones that
+  answered.
 - **Diagnostics for conflicts.** Pins left by another tool, a stale proxy variable, a
   foreign resolver rule and a busy port 53 are reported, not stepped over.
 - **Nothing hidden.** The configuration is a text file, the logs stay on the machine,

@@ -34,6 +34,12 @@ When `chai check` sees this answer, it records the address that carried the requ
 aside for 30 minutes. The next check, plan or service start uses another one, and `chai check`
 retries once by itself, so a single rejection usually ends with a working attempt.
 
+The service also watches Antigravity logs every five seconds. A fresh `User location is not
+supported` line runs `relay_rotate =` when configured; if that command succeeds, the configured
+relay stays first and its set-aside mark is cleared. Otherwise the active address is set aside
+and the CLI pins and browser DNS rules are rebuilt through Smart DNS without a restart. Two
+failed connections through the active configured relay trigger the same rotation command.
+
 ```sh
 chai relay list     # show the set-aside address and why
 chai check          # use the next candidate
@@ -54,8 +60,11 @@ chai check                        # the real `agy models` request
 ```
 
 If several addresses answer TLS and all are rejected by region, the pool is in the wrong
-countries. A small VPS in a supported country is the stable answer; `chai relay add <ip>` puts
-its address into the config the service reads, and TLS stays end to end.
+countries. A small VPS in a clean supported-country network is the stable answer; `chai relay add
+<ip>` puts its address into the config the service reads, and TLS stays end to end. Even a clean
+TLS probe can hide a flagged datacenter ASN or prefix: test a real generation request, not only
+`chai check`. The complete server setup, clean tunnel egress and `relay_rotate` recipe are in
+[Running your own relay server](../relay-server.md).
 
 ## What does not help
 
@@ -69,4 +78,5 @@ The supported-country list belongs to the Antigravity FAQ, and the account's own
 changed in the Google account settings, not by chai.
 
 The relay model, the set-aside list and the manual probes are in
-[the relay documentation](../relays.md).
+[the relay documentation](../relays.md); the server side is in
+[Running your own relay server](../relay-server.md).

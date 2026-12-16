@@ -28,6 +28,7 @@ export const en = {
     'browser-web': 'Browser access',
     service: 'Service',
     relays: 'Relays',
+    'relay-server': 'Own relay server',
     homebrew: 'Homebrew',
     patch: 'Patch',
     tooling: 'Tooling',
@@ -56,6 +57,8 @@ export const en = {
       '403 This service is not available in your region from grok.com and the API. The layer, the hosts and the confirmation command.',
     comparison:
       'chai, patch-and-Smart-DNS tools, a full VPN and a hand-written hosts file: scope, TLS, rollback and what none of them changes.',
+    'relay-server':
+      'Running a VPS SNI relay for chai: nginx stream passthrough, allowlist, clean egress tunnel and automatic relay_rotate.',
     'antigravity-errors':
       'Every Antigravity refusal in one table, sorted by the layer that owns it: network, local build, account or quota.',
     verify:

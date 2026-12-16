@@ -64,4 +64,5 @@ Google's), not a local or corporate one. A tool that asks you to install a root 
 doing MITM, whatever the menu calls it.
 
 The relay model, the list format and the manual probes are in
-[the relay documentation](../relays.md).
+[the relay documentation](../relays.md); the server setup is in
+[Running your own relay server](../relay-server.md).
