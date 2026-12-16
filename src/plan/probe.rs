@@ -3,7 +3,6 @@
 //! Probe threads share one deadline, so a dead or slow network fails the plan
 //! in a bounded time instead of stacking every timeout and retry.
 
-use std::collections::BTreeMap;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -18,7 +17,7 @@ const PLAN_BUDGET: Duration = Duration::from_secs(45);
 
 /// Domains probed at the same time. Kept low so a check is a trickle, not a
 /// burst of connections.
-const PROBE_THREADS: usize = 6;
+const PROBE_THREADS: usize = 16;
 
 /// A transient failure is retried once before a domain is left direct.
 const RETRY_PAUSE: Duration = Duration::from_millis(400);
@@ -72,34 +71,49 @@ pub(super) struct DomainResult {
     pub(super) direct: bool,
 }
 
-/// Probes each domain on every candidate relay, in parallel across domains.
-pub(super) fn reachable(
-    candidates: &[Ipv4Addr],
-    domains: &[&str],
+/// Probes every `(candidates, domain)` pair in one shared pool, in order.
+///
+/// Groups are flattened into one queue so every group progresses at the same
+/// time: a slow first group can no longer eat the whole budget and leave the
+/// rest of the plan unmeasured.
+pub(super) fn reachable_all(
+    items: &[(&[Ipv4Addr], &str)],
     timeout: u64,
     adaptive: bool,
     budget: &Budget,
-) -> BTreeMap<String, DomainResult> {
-    let found: Mutex<BTreeMap<String, DomainResult>> = Mutex::new(BTreeMap::new());
-    let chunk = domains.len().div_ceil(PROBE_THREADS).max(1);
+) -> Vec<DomainResult> {
+    if items.is_empty() {
+        return Vec::new();
+    }
+    let found: Mutex<Vec<Option<DomainResult>>> =
+        Mutex::new((0..items.len()).map(|_| None).collect());
+    let chunk = items.len().div_ceil(PROBE_THREADS).max(1);
     std::thread::scope(|scope| {
-        for slice in domains.chunks(chunk) {
+        for (group, slice) in items.chunks(chunk).enumerate() {
             let found = &found;
             scope.spawn(move || {
-                for domain in slice {
+                for (offset, (candidates, domain)) in slice.iter().enumerate() {
                     let result = probe_domain(candidates, domain, timeout, adaptive, budget);
-                    record(found, domain, result);
+                    record(found, group * chunk + offset, result);
                 }
             });
         }
     });
-    found.into_inner().unwrap_or_default()
+    found
+        .into_inner()
+        .unwrap_or_default()
+        .into_iter()
+        .map(Option::unwrap_or_default)
+        .collect()
 }
 
 /// Stores one domain verdict, ignoring a poisoned lock.
-fn record(found: &Mutex<BTreeMap<String, DomainResult>>, domain: &str, result: DomainResult) {
-    if let Ok(mut all) = found.lock() {
-        all.insert(domain.to_owned(), result);
+fn record(found: &Mutex<Vec<Option<DomainResult>>>, index: usize, result: DomainResult) {
+    let Ok(mut all) = found.lock() else {
+        return;
+    };
+    if let Some(slot) = all.get_mut(index) {
+        *slot = Some(result);
     }
 }
 

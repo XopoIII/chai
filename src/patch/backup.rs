@@ -1,0 +1,194 @@
+//! Backups and restore for the `agy` binary.
+
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use super::{State, install_signed, state, state_at, stop_agy};
+use crate::config;
+use crate::sha256;
+
+/// Metadata stored next to a backup.
+#[derive(Debug, Clone)]
+pub(crate) struct Backup {
+    pub(crate) path: PathBuf,
+    pub(crate) source: PathBuf,
+    pub(crate) version: String,
+    pub(crate) hash: String,
+}
+
+fn backup_dir() -> PathBuf {
+    config::data_dir().join("agy")
+}
+
+fn read_meta(path: &Path) -> Option<(String, String)> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let mut version = String::new();
+    let mut hash = String::new();
+    for line in text.lines() {
+        if let Some(value) = line.strip_prefix("version=") {
+            value.trim().clone_into(&mut version);
+        } else if let Some(value) = line.strip_prefix("sha256=") {
+            value.trim().clone_into(&mut hash);
+        }
+    }
+    Some((version, hash))
+}
+
+/// Lists backups recorded on disk.
+pub(crate) fn backups() -> Vec<Backup> {
+    let mut found = Vec::new();
+    let Ok(entries) = std::fs::read_dir(backup_dir()) else {
+        return found;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|ext| ext.to_str()) != Some("bak") {
+            continue;
+        }
+        let meta = path.with_extension("bak.meta");
+        if let Some((version, hash)) = read_meta(&meta) {
+            let source = std::fs::read_to_string(&meta)
+                .ok()
+                .and_then(|text| {
+                    text.lines()
+                        .find_map(|line| line.strip_prefix("source="))
+                        .map(|value| PathBuf::from(value.trim()))
+                })
+                .unwrap_or_default();
+            found.push(Backup {
+                path,
+                source,
+                version,
+                hash,
+            });
+        }
+    }
+    found.sort_by(|left, right| left.path.cmp(&right.path));
+    found
+}
+
+/// Copies the current binary into the backup directory with metadata.
+pub(crate) fn backup() -> Result<Backup, String> {
+    let status = super::status()?;
+    if matches!(state_at(&status.path), Ok(State::Patched | State::Partial)) {
+        return Err(format!(
+            "{} already carries a patched gate; a backup must come from the stock binary",
+            status.path.display()
+        ));
+    }
+    write_backup(&status.path, &status.version, status.size)
+}
+
+/// Backs up one `agy` copy, whichever installation it belongs to.
+pub(super) fn write_backup(source: &Path, version: &str, size: u64) -> Result<Backup, String> {
+    let data = std::fs::read(source)
+        .map_err(|error| format!("cannot read {}: {error}", source.display()))?;
+    let mut hasher = sha256::Sha256::new();
+    hasher.update(&data);
+    let hash = sha256::hex(&hasher.finalize());
+    let dir = backup_dir();
+    std::fs::create_dir_all(&dir)
+        .map_err(|error| format!("cannot create {}: {error}", dir.display()))?;
+
+    let short = &hash[..12.min(hash.len())];
+    let path = dir.join(format!("agy-{version}-{short}.bak"));
+    let meta = path.with_extension("bak.meta");
+    crate::atomic::write_atomic(&path, &data)?;
+    let contents = format!(
+        "version={version}\nsize={size}\nsha256={hash}\nsource={}\n",
+        source.display()
+    );
+    crate::atomic::write_atomic(&meta, contents.as_bytes())
+        .map_err(|error| format!("cannot write metadata: {error}"))?;
+
+    Ok(Backup {
+        path,
+        source: source.to_path_buf(),
+        version: version.to_owned(),
+        hash,
+    })
+}
+
+/// Restores a backup, verifying its recorded hash first.
+pub(crate) fn restore(backup: &Backup) -> Result<(), String> {
+    if !backup.path.exists() {
+        return Err(format!("backup missing: {}", backup.path.display()));
+    }
+    let actual =
+        sha256::file_hex(&backup.path).map_err(|error| format!("cannot hash backup: {error}"))?;
+    if actual != backup.hash {
+        return Err(format!(
+            "backup is corrupt: expected {}, got {actual}",
+            backup.hash
+        ));
+    }
+    if matches!(state_at(&backup.path), Ok(State::Patched | State::Partial)) {
+        return Err(format!(
+            "backup {} is not a stock original: it carries a patched gate",
+            backup.path.display()
+        ));
+    }
+    let target = if backup.source.as_os_str().is_empty() {
+        crate::provider::detect_agy()?.path
+    } else {
+        backup.source.clone()
+    };
+    let data = std::fs::read(&backup.path)
+        .map_err(|error| format!("cannot read {}: {error}", backup.path.display()))?;
+    stop_agy();
+    install_signed(&target, "patch-restore", &data)?;
+    if matches!(state_at(&target), Ok(State::Patched | State::Partial)) {
+        return Err(format!(
+            "restored-still-patched: {} still carries a patched gate after restore",
+            target.display()
+        ));
+    }
+    Ok(())
+}
+
+/// The newest stock backup for the installed `agy`, when it is patched.
+///
+/// A backup taken from an already patched (or partially patched) binary carries
+/// patched bytes and is skipped: restoring it would put the patch back instead
+/// of removing it. Backups of other installations rank below the current one.
+pub(crate) fn stock_backup() -> Option<Backup> {
+    if !matches!(state(), Ok(State::Patched | State::Partial)) {
+        return None;
+    }
+    let current = crate::provider::detect_agy().ok().map(|agy| agy.path);
+    let mut best: Option<(bool, SystemTime, Backup)> = None;
+    for backup in backups() {
+        if !matches!(state_at(&backup.path), Ok(State::Stock)) {
+            continue;
+        }
+        let preferred = backup.source.as_os_str().is_empty()
+            || current
+                .as_deref()
+                .is_none_or(|path| same_path(&backup.source, path));
+        let modified = std::fs::metadata(&backup.path)
+            .and_then(|metadata| metadata.modified())
+            .unwrap_or(UNIX_EPOCH);
+        let replace = match &best {
+            None => true,
+            Some((best_preferred, best_modified, best_backup)) => {
+                (preferred && !*best_preferred)
+                    || (preferred == *best_preferred
+                        && (modified, &backup.path) > (*best_modified, &best_backup.path))
+            }
+        };
+        if replace {
+            best = Some((preferred, modified, backup));
+        }
+    }
+    best.map(|(_, _, backup)| backup)
+}
+
+fn same_path(left: &Path, right: &Path) -> bool {
+    if left == right {
+        return true;
+    }
+    match (std::fs::canonicalize(left), std::fs::canonicalize(right)) {
+        (Ok(left), Ok(right)) => left == right,
+        _ => false,
+    }
+}

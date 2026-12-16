@@ -14,6 +14,9 @@ use crate::service;
 use crate::ui::Style;
 use crate::web;
 
+mod restore;
+use restore::{restore_agy, restore_servers};
+
 /// Installs the service, its configuration and the shell environment.
 pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
     if !service::supported() {
@@ -256,37 +259,6 @@ pub(crate) fn uninstall(style: &Style, args: &Args) -> ExitCode {
         ExitCode::SUCCESS
     } else {
         ExitCode::from(1)
-    }
-}
-
-/// Puts the original `agy` back so no patched binary is orphaned.
-fn restore_agy(style: &Style) {
-    if !matches!(
-        crate::patch::state(),
-        Ok(crate::patch::State::Patched | crate::patch::State::Partial)
-    ) {
-        return;
-    }
-    let Some(backup) = crate::patch::backups().pop() else {
-        style.warn("patch", "agy is patched but no backup was found");
-        return;
-    };
-    match crate::patch::restore(&backup) {
-        Ok(()) => style.ok("patch", "agy restored to the original binary"),
-        Err(error) => style.warn("patch", &error),
-    }
-}
-
-/// Puts the original language servers back so no patched copy is orphaned.
-fn restore_servers(style: &Style) {
-    for backup in crate::lspatch::backups() {
-        match crate::lspatch::restore(&backup) {
-            Ok(()) => style.ok(
-                "patch",
-                &format!("language server restored: {}", backup.source.display()),
-            ),
-            Err(error) => style.warn("patch", &error),
-        }
     }
 }
 

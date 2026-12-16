@@ -16,7 +16,7 @@ use crate::egress;
 use crate::ui::Style;
 use crate::web;
 
-use probe::{Budget, reachable};
+use probe::{Budget, reachable_all};
 
 /// Upper bound on the addresses written into one DNS answer.
 const MAX_ADDRESSES: usize = 4;
@@ -157,7 +157,24 @@ pub(crate) fn plan(relays: &[String], config: &Config, adaptive: bool) -> Plan {
     let mut direct: Vec<String> = Vec::new();
     let mut throttled: Vec<String> = Vec::new();
 
-    for status in &mut statuses {
+    let mut items: Vec<(&[Ipv4Addr], &str)> = Vec::new();
+    let mut ranges: Vec<(usize, usize)> = vec![(0, 0); statuses.len()];
+    for (index, status) in statuses.iter().enumerate() {
+        if status.smart && !status.relays.is_empty() {
+            continue;
+        }
+        if status.relays.is_empty() {
+            continue;
+        }
+        let start = items.len();
+        for domain in status.domains {
+            items.push((status.relays.as_slice(), *domain));
+        }
+        ranges[index] = (start, items.len());
+    }
+    let probed = reachable_all(&items, timeout.min(DOMAIN_TIMEOUT), adaptive, &budget);
+    drop(items);
+    for (index, status) in statuses.iter_mut().enumerate() {
         if status.smart && !status.relays.is_empty() {
             for domain in status.domains {
                 rules.insert((*domain).to_owned(), status.relays.clone());
@@ -170,33 +187,23 @@ pub(crate) fn plan(relays: &[String], config: &Config, adaptive: bool) -> Plan {
             skipped.extend(status.domains.iter().map(|domain| (*domain).to_owned()));
             continue;
         }
-        let found = reachable(
-            &status.relays,
-            status.domains,
-            timeout.min(DOMAIN_TIMEOUT),
-            adaptive,
-            &budget,
-        );
+        let (start, end) = ranges[index];
+        let found = &probed[start..end];
         status.usable = found
-            .values()
+            .iter()
             .filter(|result| !result.relays.is_empty())
             .count();
-        for domain in status.domains {
-            match found.get(*domain) {
-                Some(result) if !result.relays.is_empty() && result.direct => {
-                    direct.push((*domain).to_owned());
+        for (domain, result) in status.domains.iter().zip(found) {
+            if !result.relays.is_empty() && result.direct {
+                direct.push((*domain).to_owned());
+            } else if !result.relays.is_empty() {
+                rules.insert((*domain).to_owned(), result.relays.clone());
+                domains.insert((*domain).to_owned());
+            } else {
+                if result.throttled {
+                    throttled.push((*domain).to_owned());
                 }
-                Some(result) if !result.relays.is_empty() => {
-                    rules.insert((*domain).to_owned(), result.relays.clone());
-                    domains.insert((*domain).to_owned());
-                }
-                Some(result) => {
-                    if result.throttled {
-                        throttled.push((*domain).to_owned());
-                    }
-                    skipped.push((*domain).to_owned());
-                }
-                None => skipped.push((*domain).to_owned()),
+                skipped.push((*domain).to_owned());
             }
         }
     }

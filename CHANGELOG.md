@@ -4,6 +4,26 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## 0.26.8 - 2026-12-16
+
+### Fixed
+
+- Browser routing plans now probe every group's domains from one shared queue, so a slow
+  first group cannot spend the 45-second budget and leave the remaining groups unmeasured.
+  A plan that times out with verified domains applies them and keeps the saved rule for any
+  domain it did not reach.
+- The service now opens the DNS relay from the last verified rules saved in `rules.tsv`
+  before the first plan finishes, and restores it on the next start. After a reboot or on a
+  slow network, routed browser names such as `accounts.google.com` keep resolving through
+  the relay instead of pointing at a dead `127.0.0.1:53` while NRPT or resolver rules still
+  send them there.
+- Patch backups are atomic and always come from the stock binary: `chai patch backup`
+  refuses an already patched copy, restore skips backups carrying patched bytes, and
+  `chai patch apply` verifies the written binary and rolls back on `verify-failed`.
+  Language-server restore also verifies that no renamed literal remains.
+- `chai doctor` keeps a location refusal over a later token-endpoint 402 line in the same
+  Antigravity log, and recognizes the Go token error format without status digits.
+
 ## 0.26.7 - 2026-12-15
 
 ### Fixed

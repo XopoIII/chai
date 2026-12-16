@@ -68,5 +68,5 @@ fn repair(meta: &Path, backup: &Path) -> bool {
         .unwrap_or_else(|| "unknown".to_owned());
     let size = std::fs::metadata(backup).map_or(0, |metadata| metadata.len());
     let contents = format!("version={version}\nsize={size}\nsha256={hash}\nsource={source}\n");
-    std::fs::write(meta, contents).is_ok()
+    crate::atomic::write_atomic(meta, contents.as_bytes()).is_ok()
 }

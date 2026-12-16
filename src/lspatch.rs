@@ -20,13 +20,12 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::config;
-use crate::sha256;
-
 mod discover;
 mod meta;
 pub(crate) mod resign;
+mod store;
 pub(crate) use discover::targets;
+pub(crate) use store::{backup, backups, has_patched, restore, restore_in_place, restore_plan};
 
 /// The literal the client gate reads. Renaming it keeps the length.
 pub(crate) const STOCK: &[u8] = b"ineligible";
@@ -84,15 +83,6 @@ pub(crate) struct Applied {
     pub(crate) occurrences: usize,
 }
 
-/// One remembered backup.
-#[derive(Debug, Clone)]
-pub(crate) struct Backup {
-    pub(crate) path: PathBuf,
-    pub(crate) source: PathBuf,
-    pub(crate) version: String,
-    pub(crate) hash: String,
-}
-
 /// State of the known literal in one copy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum State {
@@ -101,10 +91,6 @@ pub(crate) enum State {
     /// Neither the literal nor its replacement: a build this version does not
     /// recognise. It is left alone and reported instead of touched.
     Unsupported,
-}
-
-fn backup_dir() -> PathBuf {
-    config::data_dir().join("ide")
 }
 
 /// A short label for a version: 2.34.0, or pp when the directory does
@@ -121,13 +107,17 @@ pub(crate) fn label(version: &str) -> String {
 /// memory just to be classified.
 pub(crate) fn state(path: &Path) -> Result<State, String> {
     let (stock, patched) = counts(path)?;
-    Ok(if stock > 0 {
+    Ok(classify(stock, patched))
+}
+
+fn classify(stock: usize, patched: usize) -> State {
+    if stock > 0 {
         State::Stock
     } else if patched > 0 {
         State::Patched
     } else {
         State::Unsupported
-    })
+    }
 }
 
 fn count_in(buffer: &[u8], needle: &[u8]) -> usize {
@@ -165,13 +155,6 @@ fn counts(path: &Path) -> Result<(usize, usize), String> {
     Ok((stock, patched))
 }
 
-/// Copies one copy next to the backups without changing it.
-pub(crate) fn backup(target: &Target) -> Result<PathBuf, String> {
-    let data = std::fs::read(&target.path)
-        .map_err(|error| format!("cannot read {}: {error}", target.path.display()))?;
-    remember(target, &data)
-}
-
 /// Renames every occurrence, keeps a verified backup and writes atomically.
 pub(crate) fn apply(target: &Target) -> Result<Applied, String> {
     let _lock = crate::atomic::Lock::acquire(&target.path)?;
@@ -192,16 +175,27 @@ pub(crate) fn apply(target: &Target) -> Result<Applied, String> {
     // A running copy holds the file on Windows and would keep the old bytes in
     // memory everywhere. Stop it; the app starts a new one from the patched file.
     stop_holders(&target.path);
-    let backup = remember(target, &data)?;
+    let backup = store::remember(target, &data)?;
     let mut replaced = replace_all(&data);
     crate::pe::fixup_if_pe(&mut replaced);
-    let temporary = crate::atomic::write_staged(&target.path, "ide", &replaced)?;
-    if let Err(error) = resign::sign_staged(&temporary) {
-        let _ = std::fs::remove_file(&temporary);
-        return Err(error);
-    }
-    install_staged(&temporary, &target.path)?;
+    write_signed(&target.path, "ide", &replaced)?;
     resign::after_patch(&target.path, &backup)?;
+    let verified = counts(&target.path).is_ok_and(|(stock, patched)| stock == 0 && patched > 0);
+    if !verified {
+        let rolled_back = write_signed(&target.path, "ide-rollback", &data).is_ok();
+        if rolled_back {
+            resign::after_restore(&target.path);
+        }
+        return Err(format!(
+            "verify-failed: {} did not read back as patched{}",
+            target.path.display(),
+            if rolled_back {
+                "; the original was restored"
+            } else {
+                "; rollback failed, restore from the backup"
+            }
+        ));
+    }
     Ok(Applied {
         path: target.path.clone(),
         version: target.version.clone(),
@@ -210,122 +204,20 @@ pub(crate) fn apply(target: &Target) -> Result<Applied, String> {
     })
 }
 
-/// The inverse rename for a copy whose backup is gone.
-pub(crate) fn restore_in_place(path: &Path) -> Result<(), String> {
-    let _lock = crate::atomic::Lock::acquire(path)?;
-    let data =
-        std::fs::read(path).map_err(|error| format!("cannot read {}: {error}", path.display()))?;
-    let renamed: usize = PAIRS.iter().map(|pair| count_in(&data, pair.to)).sum();
-    if renamed == 0 {
-        return Err(format!("{} is not patched", path.display()));
-    }
-    let restored = unreplace_all(&data);
-    let temporary = crate::atomic::write_staged(path, "ide-restore", &restored)?;
+/// Writes `data` to `path` atomically, re-signing the staged copy first.
+fn write_signed(path: &Path, tag: &str, data: &[u8]) -> Result<(), String> {
+    let temporary = crate::atomic::write_staged(path, tag, data)?;
     if let Err(error) = resign::sign_staged(&temporary) {
         let _ = std::fs::remove_file(&temporary);
         return Err(error);
     }
-    install_staged(&temporary, path)?;
-    resign::after_restore(path);
-    Ok(())
+    install_staged(&temporary, path)
 }
 
 /// Renames the staged file into place and restores WSL execute permissions.
 fn install_staged(temporary: &Path, target: &Path) -> Result<(), String> {
     crate::atomic::install(temporary, target)?;
     make_executable(target);
-    Ok(())
-}
-
-/// Copies the binary next to the backups and records where it came from.
-fn remember(target: &Target, data: &[u8]) -> Result<PathBuf, String> {
-    let dir = backup_dir();
-    std::fs::create_dir_all(&dir)
-        .map_err(|error| format!("cannot create {}: {error}", dir.display()))?;
-    let mut hasher = sha256::Sha256::new();
-    hasher.update(data);
-    let hash = sha256::hex(&hasher.finalize());
-    let short = &hash[..12.min(hash.len())];
-    let stem = target.path.file_stem().map_or("language_server", |name| {
-        name.to_str().unwrap_or("language_server")
-    });
-    let marked = format!(
-        "{stem}-{}-{short}.bak",
-        target.path.parent().map_or_else(
-            || "bin".to_owned(),
-            |parent| parent
-                .to_str()
-                .unwrap_or("bin")
-                .replace(['\\', '/', ':'], "_"),
-        )
-    );
-    let path = dir.join(marked);
-    std::fs::write(&path, data)
-        .map_err(|error| format!("cannot write {}: {error}", path.display()))?;
-    let meta = path.with_extension("bak.meta");
-    let contents = format!(
-        "version={}\nsize={}\nsha256={}\nsource={}\n",
-        target.version,
-        data.len(),
-        hash,
-        target.path.display()
-    );
-    std::fs::write(&meta, contents).map_err(|error| format!("cannot write metadata: {error}"))?;
-    Ok(path)
-}
-
-/// Lists backups recorded on disk.
-pub(crate) fn backups() -> Vec<Backup> {
-    let mut found = Vec::new();
-    let Ok(entries) = std::fs::read_dir(backup_dir()) else {
-        return found;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.extension().and_then(|ext| ext.to_str()) != Some("bak") {
-            continue;
-        }
-        let meta = path.with_extension("bak.meta");
-        let Some((version, hash, source)) = meta::fields(&meta, &path) else {
-            continue;
-        };
-        if source.is_empty() || hash.is_empty() {
-            continue;
-        }
-        found.push(Backup {
-            path,
-            source: PathBuf::from(source),
-            version,
-            hash,
-        });
-    }
-    found.sort_by(|left, right| left.path.cmp(&right.path));
-    found
-}
-
-/// Puts a recorded backup back, after checking its hash.
-pub(crate) fn restore(backup: &Backup) -> Result<(), String> {
-    if !backup.path.exists() {
-        return Err(format!("backup missing: {}", backup.path.display()));
-    }
-    let actual =
-        sha256::file_hex(&backup.path).map_err(|error| format!("cannot hash backup: {error}"))?;
-    if actual != backup.hash {
-        return Err(format!(
-            "backup is corrupt: expected {}, got {actual}",
-            backup.hash
-        ));
-    }
-    let _lock = crate::atomic::Lock::acquire(&backup.source)?;
-    let data = std::fs::read(&backup.path)
-        .map_err(|error| format!("cannot read {}: {error}", backup.path.display()))?;
-    let temporary = crate::atomic::write_staged(&backup.source, "ide-restore", &data)?;
-    if let Err(error) = resign::sign_staged(&temporary) {
-        let _ = std::fs::remove_file(&temporary);
-        return Err(error);
-    }
-    install_staged(&temporary, &backup.source)?;
-    resign::after_restore(&backup.source);
     Ok(())
 }
 
@@ -424,74 +316,5 @@ fn make_executable(path: &Path) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_rename_keeps_every_offset_and_reverses_exactly() {
-        let sample = b"xxineligiblexxineligibleTiersxxineligible_tiersxx".to_vec();
-        let patched = replace_all(&sample);
-        assert_eq!(patched.len(), sample.len());
-        assert!(!patched.windows(STOCK.len()).any(|w| w == STOCK));
-        assert!(patched.windows(PATCHED.len()).any(|w| w == PATCHED));
-        assert_eq!(unreplace_all(&patched), sample);
-    }
-
-    #[test]
-    fn the_license_gate_is_renamed_with_the_same_length() {
-        let sample = b"failure_kind=license_required licenseRequired".to_vec();
-        let patched = replace_all(&sample);
-        assert_eq!(patched.len(), sample.len());
-        assert_eq!(
-            patched,
-            b"failure_kind=licenxe_required licenxeRequired".to_vec()
-        );
-        assert_eq!(unreplace_all(&patched), sample);
-    }
-
-    #[test]
-    fn a_build_with_both_literals_is_stock_until_both_are_renamed() {
-        let sample = b"ineligible license_required licenseRequired".to_vec();
-        let patched = replace_all(&sample);
-        assert!(
-            !patched
-                .windows(LICENSE_STOCK.len())
-                .any(|w| w == LICENSE_STOCK)
-        );
-        assert!(!patched.windows(STOCK.len()).any(|w| w == STOCK));
-        assert!(
-            patched
-                .windows(LICENSE_PATCHED.len())
-                .any(|w| w == LICENSE_PATCHED)
-        );
-    }
-
-    #[test]
-    fn a_field_name_is_renamed_with_the_same_length() {
-        assert_eq!(STOCK.len(), PATCHED.len());
-        let sample = b"{\"ineligibleTiers\":[]}".to_vec();
-        let patched = replace_all(&sample);
-        assert_eq!(patched, b"{\"inexigibleTiers\":[]}".to_vec());
-    }
-
-    #[test]
-    fn an_unrelated_binary_is_unsupported() {
-        let dir = std::env::temp_dir().join(format!("chai-ide-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("temp dir");
-        let path = dir.join("language_server");
-        std::fs::write(&path, b"no gate here").expect("fixture");
-        assert_eq!(state(&path).expect("state"), State::Unsupported);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn a_patched_fixture_is_recognised_and_reversed() {
-        let dir = std::env::temp_dir().join(format!("chai-ide2-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("temp dir");
-        let path = dir.join("language_server");
-        std::fs::write(&path, b"--ineligibleTiers--").expect("fixture");
-        assert_eq!(state(&path).expect("state"), State::Stock);
-        assert_eq!(replace_all(b"--ineligibleTiers--"), b"--inexigibleTiers--");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-}
+#[path = "lspatch_tests.rs"]
+mod tests;

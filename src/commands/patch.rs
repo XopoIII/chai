@@ -220,12 +220,7 @@ fn status(style: &Style) -> ExitCode {
         style.info("ide", "no Antigravity language server found");
     }
     for target in &targets {
-        let state = match lspatch::state(&target.path) {
-            Ok(lspatch::State::Stock) => "stock · `chai patch apply` renames the field",
-            Ok(lspatch::State::Patched) => "patched",
-            Ok(lspatch::State::Unsupported) => "no verified literal · left untouched",
-            Err(_) => "unreadable",
-        };
+        let state = ide_state_label(&target.path);
         style.info(
             "ide",
             &format!(
@@ -250,6 +245,19 @@ fn status(style: &Style) -> ExitCode {
         }
     }
     ExitCode::SUCCESS
+}
+
+/// One-word state of a language server copy for `chai patch status`.
+fn ide_state_label(path: &std::path::Path) -> &'static str {
+    match lspatch::state(path) {
+        Ok(lspatch::State::Stock) if lspatch::has_patched(path) => {
+            "partially patched · `chai patch apply` renames the rest"
+        }
+        Ok(lspatch::State::Stock) => "stock · `chai patch apply` renames the field",
+        Ok(lspatch::State::Patched) => "patched",
+        Ok(lspatch::State::Unsupported) => "no verified literal · left untouched",
+        Err(_) => "unreadable",
+    }
 }
 
 fn backup(style: &Style) -> ExitCode {
@@ -282,14 +290,10 @@ fn backup(style: &Style) -> ExitCode {
 }
 
 fn restore(style: &Style, confirm: bool) -> ExitCode {
-    let agy = patch::backups().pop();
-    let servers = lspatch::backups();
-    let in_place: Vec<lspatch::Target> = lspatch::targets()
-        .into_iter()
-        .filter(|target| matches!(lspatch::state(&target.path), Ok(lspatch::State::Patched)))
-        .collect();
-    if agy.is_none() && servers.is_empty() && in_place.is_empty() {
-        style.err("restore", "no backup found; run `chai patch backup` first");
+    let agy = patch::stock_backup();
+    let plan = lspatch::restore_plan();
+    if agy.is_none() && plan.backups.is_empty() && plan.inverse.is_empty() {
+        style.err("restore", "nothing patched or no stock backup found");
         return ExitCode::from(1);
     }
     if !confirm {
@@ -297,10 +301,10 @@ fn restore(style: &Style, confirm: bool) -> ExitCode {
         if let Some(backup) = &agy {
             style.info("agy", &backup.path.display().to_string());
         }
-        for backup in &servers {
+        for backup in &plan.backups {
             style.info("ide", &backup.path.display().to_string());
         }
-        for target in &in_place {
+        for target in &plan.inverse {
             style.info(
                 "ide",
                 &format!("{} (inverse rename)", target.path.display()),
@@ -319,8 +323,8 @@ fn restore(style: &Style, confirm: bool) -> ExitCode {
             }
         }
     }
-    for backup in servers {
-        match lspatch::restore(&backup) {
+    for backup in &plan.backups {
+        match lspatch::restore(backup) {
             Ok(()) => style.ok("ide", &format!("{} restored", backup.source.display())),
             Err(message) => {
                 style.warn("ide", &message);
@@ -330,7 +334,7 @@ fn restore(style: &Style, confirm: bool) -> ExitCode {
     }
     // A copy whose backup is gone still has an exact inverse: the rename was
     // same-length, so the bytes can be put back without any stored copy.
-    for target in in_place {
+    for target in &plan.inverse {
         match lspatch::restore_in_place(&target.path) {
             Ok(()) => style.ok(
                 "ide",

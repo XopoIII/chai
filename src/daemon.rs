@@ -56,7 +56,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     ensure_restart_task(style);
     let (relays, allow_smart, dns_port) = service_inputs(args, &config);
     let mut proxy: Option<Proxy> = None;
-    let mut resolver: Option<DnsRelay> = None;
+    let mut resolver: Option<DnsRelay> = restore_resolver(style, dns_port);
     let mut applied: BTreeSet<String> = BTreeSet::new();
     let mut planning: Option<Planning> = None;
     let mut announced: Option<String> = None;
@@ -272,6 +272,25 @@ fn ensure_restart_task(style: &Style) {
         && let Err(error) = crate::task::ensure()
     {
         style.warn("restart", &error);
+    }
+}
+
+/// Opens the DNS relay from the last verified rules while the first plan runs.
+///
+/// System DNS rules for routed names point at `127.0.0.1:<port>`; after a
+/// restart or network change the first plan can take a while or time out, and
+/// without a listener those names would all fail to resolve until it succeeds.
+fn restore_resolver(style: &Style, port: u16) -> Option<DnsRelay> {
+    let rules = crate::planner::saved_rules()?;
+    match dns::start(port, rules, crate::planner::upstream_resolver()) {
+        Ok(relay) => {
+            style.ok("dns", &format!("127.0.0.1:{port} · last good rules"));
+            Some(relay)
+        }
+        Err(error) => {
+            style.warn("dns", &format!("cannot bind 127.0.0.1:{port}: {error}"));
+            None
+        }
     }
 }
 

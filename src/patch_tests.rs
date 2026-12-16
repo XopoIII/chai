@@ -59,3 +59,27 @@ fn a_patched_plan_gate_is_recognized_too() {
     data[18..22].copy_from_slice(&[0x90, 0x90, 0x90, 0x90]);
     assert_eq!(patched_gates(&data), vec![Gate::X64Backend(18)]);
 }
+
+#[test]
+fn restore_refuses_a_backup_that_carries_a_patched_gate() {
+    let dir = std::env::temp_dir().join(format!("chai-patch-restore-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let target = dir.join("agy");
+    let backup_path = dir.join("patched.bak");
+    let mut patched = x64_backend(&[0x48, 0x89, 0xC8]);
+    patched[18..22].copy_from_slice(&[0x90, 0x90, 0x90, 0x90]);
+    std::fs::write(&target, &patched).expect("target");
+    std::fs::write(&backup_path, &patched).expect("backup");
+    let hash = sha256::file_hex(&backup_path).expect("hash");
+    let backup = Backup {
+        path: backup_path,
+        source: target.clone(),
+        version: "1.5.30".to_owned(),
+        hash,
+    };
+    let error = restore(&backup).expect_err("patched backup must be refused");
+    assert!(error.contains("not a stock original"), "{error}");
+    assert_eq!(std::fs::read(&target).expect("target"), patched);
+    let _ = std::fs::remove_dir_all(&dir);
+}

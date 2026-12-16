@@ -313,14 +313,28 @@ fn read_tail(path: &Path) -> Option<String> {
 }
 
 /// Classifies the last matching refusal line in `text`.
+///
+/// A token endpoint 402 that follows a location refusal is a consequence of
+/// that refusal, not a separate account verdict: in one log the location block
+/// keeps priority over a later 402 line.
 fn verdict_in(text: &str) -> Option<Verdict> {
+    let mut newest = None;
+    let mut location = false;
     for line in text.lines().rev() {
         let low = line.to_ascii_lowercase();
         if let Some(verdict) = classify_line(&low) {
-            return Some(verdict);
+            if verdict == Verdict::LocationBlock {
+                location = true;
+            }
+            if newest.is_none() {
+                newest = Some(verdict);
+            }
         }
     }
-    None
+    match newest {
+        Some(Verdict::Token402) if location => Some(Verdict::LocationBlock),
+        other => other,
+    }
 }
 
 fn classify_line(low: &str) -> Option<Verdict> {
@@ -334,6 +348,7 @@ fn classify_line(low: &str) -> Option<Verdict> {
         return Some(Verdict::PlansRefusal);
     }
     if low.contains("402 payment required")
+        || (low.contains("payment required") && low.contains("oauth2.googleapis.com"))
         || (low.contains("status=402") && low.contains("oauth2.googleapis.com"))
     {
         return Some(Verdict::Token402);
@@ -369,128 +384,5 @@ fn now_secs() -> u64 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn temp_home(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "chai-logs-{name}-{}-{}",
-            std::process::id(),
-            now_secs()
-        ));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("temp dir");
-        dir
-    }
-
-    fn write(path: &Path, text: &str) {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).expect("parent");
-        }
-        std::fs::write(path, text).expect("fixture");
-    }
-
-    #[test]
-    fn macos_library_logs_and_gemini_language_server_logs_are_found() {
-        let home = temp_home("mac");
-        let library = home.join("Library/Logs/Antigravity/language_server.log");
-        let gemini = home.join(".gemini/antigravity/log/language_server_2026.log");
-        write(&library, "ok\n");
-        write(&gemini, "ok\n");
-        let paths = candidates_for(&home, None, "macos");
-        assert!(paths.contains(&library));
-        assert!(paths.contains(&gemini));
-        let _ = std::fs::remove_dir_all(&home);
-    }
-
-    #[test]
-    fn the_newest_file_wins_and_old_evidence_is_ignored() {
-        let home = temp_home("newest");
-        let old = home.join(".gemini/antigravity/log/cli-old.log");
-        let new = home.join("Library/Logs/Antigravity/language_server.log");
-        write(&old, "API Error: Reason:UNSUPPORTED_LOCATION\n");
-        write(&new, "healthy session\n");
-        let old_time = SystemTime::now() - std::time::Duration::from_secs(3600);
-        let file = std::fs::OpenOptions::new()
-            .write(true)
-            .open(&old)
-            .expect("old log");
-        let _ = file.set_times(std::fs::FileTimes::new().set_modified(old_time));
-        drop(file);
-        let report = scan(&[old.clone(), new.clone()]);
-        assert_eq!(report.newest.as_ref().map(|file| &file.path), Some(&new));
-        assert_eq!(report.newest_verdict, None);
-        assert!(!report.stale);
-        let _ = std::fs::remove_dir_all(&home);
-    }
-
-    #[test]
-    fn a_stale_log_is_flagged_not_blamed() {
-        let home = temp_home("stale");
-        let path = home.join(".gemini/antigravity/log/cli.log");
-        write(&path, "failure_kind=license_required\n");
-        let report = scan_at(std::slice::from_ref(&path), now_secs() + STALE_SECS + 60);
-        assert!(report.newest.is_some());
-        assert!(report.stale);
-        assert_eq!(report.newest_verdict, None);
-        let _ = std::fs::remove_dir_all(&home);
-    }
-
-    #[test]
-    fn refusal_lines_keep_their_layer() {
-        assert_eq!(
-            verdict_in("I1212 plans.go:332] refusal=\"not eligible\"\n"),
-            Some(Verdict::PlansRefusal)
-        );
-        assert_eq!(
-            verdict_in("failure_kind=licenxe_required\n"),
-            Some(Verdict::PlansRefusal)
-        );
-        assert_eq!(
-            verdict_in("Eligibility check failed: not eligible for this feature\n"),
-            Some(Verdict::Unpatched)
-        );
-        assert_eq!(
-            verdict_in("[auth-login] status=402 Payment Required (oauth2.googleapis.com)\n"),
-            Some(Verdict::Token402)
-        );
-        // A source line number in a network timeout line is not an HTTP 402.
-        assert_eq!(
-            verdict_in(
-                "W1215 browser.go:402] token refresh failed: Post \
-                 \"https://oauth2.googleapis.com/token\": net/http: TLS handshake timeout\n"
-            ),
-            None
-        );
-        assert_eq!(
-            verdict_in("You do not have a valid license of this product (#3501)\n"),
-            Some(Verdict::AccountLicense)
-        );
-        assert_eq!(
-            verdict_in("API Error: {Reason:UNSUPPORTED_LOCATION}\n"),
-            Some(Verdict::LocationBlock)
-        );
-        assert_eq!(
-            verdict_in("redirected to https://flow.google.com/unsupported-country\n"),
-            Some(Verdict::LocationBlock)
-        );
-        assert_eq!(
-            verdict_in("Eligibility check failed: verification_required\n"),
-            Some(Verdict::Verification)
-        );
-        assert_eq!(
-            verdict_in("Eligibility check failed: your current account is not eligible\n"),
-            Some(Verdict::Unpatched)
-        );
-    }
-
-    #[test]
-    fn same_file_spelled_twice_is_listed_once() {
-        let home = temp_home("dedupe");
-        let path = home.join("Library/Logs/Antigravity/language_server.log");
-        write(&path, "ok\n");
-        let report = scan(&[path.clone(), path.clone()]);
-        assert_eq!(report.count, 1);
-        let _ = std::fs::remove_dir_all(&home);
-    }
-}
+#[path = "logs_tests.rs"]
+mod tests;

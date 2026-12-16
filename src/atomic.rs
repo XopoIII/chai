@@ -134,13 +134,47 @@ pub(crate) fn install(temporary: &Path, target: &Path) -> Result<(), String> {
         let _ = std::fs::remove_file(temporary);
         format!("cannot replace {}: {error}", target.display())
     })?;
+    sync_parent(target);
+    Ok(())
+}
+
+/// Writes `data` to `destination` through a unique temporary and rename.
+///
+/// A backup or metadata file must never be left half-written: an interrupted
+/// write would look like a valid record until a restore tried to read it.
+pub(crate) fn write_atomic(destination: &Path, data: &[u8]) -> Result<(), String> {
+    let temporary = temp_path(destination, "write");
+    let written = (|| -> Result<(), String> {
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temporary)
+            .map_err(|error| format!("cannot create {}: {error}", temporary.display()))?;
+        file.write_all(data)
+            .and_then(|()| file.sync_all())
+            .map_err(|error| format!("cannot write {}: {error}", temporary.display()))
+    })();
+    if let Err(error) = written {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(error);
+    }
+    if let Err(error) = std::fs::rename(&temporary, destination) {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(format!("cannot replace {}: {error}", destination.display()));
+    }
+    sync_parent(destination);
+    Ok(())
+}
+
+fn sync_parent(target: &Path) {
     #[cfg(unix)]
     if let Some(parent) = target.parent()
         && let Ok(directory) = std::fs::File::open(parent)
     {
         let _ = directory.sync_all();
     }
-    Ok(())
+    #[cfg(not(unix))]
+    let _ = target;
 }
 
 #[cfg(test)]
@@ -162,6 +196,17 @@ mod tests {
         assert!(Lock::acquire(&target).is_err());
         drop(first);
         assert!(Lock::acquire(&target).is_ok());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn atomic_writes_replace_the_destination() {
+        let root = dir("write");
+        let destination = root.join("destination");
+        write_atomic(&destination, b"first").expect("atomic write");
+        assert_eq!(std::fs::read(&destination).expect("read"), b"first");
+        write_atomic(&destination, b"second").expect("atomic replace");
+        assert_eq!(std::fs::read(&destination).expect("read"), b"second");
         let _ = std::fs::remove_dir_all(&root);
     }
 

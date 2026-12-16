@@ -18,7 +18,7 @@ curl -fsSL https://github.com/XopoIII/chai/releases/latest/download/install.sh |
 доказывает путь. `chai check` повторяет этот вердикт в любой момент:
 
 ```text
-  chai 0.26.7
+  chai 0.26.8
   ✓ models  34 available
   ✓ live    the proxied path works end to end
   · relay   45.91.138.24

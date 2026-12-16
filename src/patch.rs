@@ -8,17 +8,10 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::config;
 use crate::sha256;
 
-/// Metadata stored next to a backup.
-#[derive(Debug, Clone)]
-pub(crate) struct Backup {
-    pub(crate) path: PathBuf,
-    pub(crate) source: PathBuf,
-    pub(crate) version: String,
-    pub(crate) hash: String,
-}
+mod backup;
+pub(crate) use backup::{Backup, backup, backups, restore, stock_backup};
 
 /// The observed state of the installed `agy`.
 #[derive(Debug)]
@@ -28,57 +21,6 @@ pub(crate) struct Status {
     pub(crate) size: u64,
     pub(crate) hash: Option<String>,
     pub(crate) backups: Vec<Backup>,
-}
-
-fn backup_dir() -> PathBuf {
-    config::data_dir().join("agy")
-}
-
-fn read_meta(path: &Path) -> Option<(String, String)> {
-    let text = std::fs::read_to_string(path).ok()?;
-    let mut version = String::new();
-    let mut hash = String::new();
-    for line in text.lines() {
-        if let Some(value) = line.strip_prefix("version=") {
-            value.trim().clone_into(&mut version);
-        } else if let Some(value) = line.strip_prefix("sha256=") {
-            value.trim().clone_into(&mut hash);
-        }
-    }
-    Some((version, hash))
-}
-
-/// Lists backups recorded on disk.
-pub(crate) fn backups() -> Vec<Backup> {
-    let mut found = Vec::new();
-    let Ok(entries) = std::fs::read_dir(backup_dir()) else {
-        return found;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.extension().and_then(|ext| ext.to_str()) != Some("bak") {
-            continue;
-        }
-        let meta = path.with_extension("bak.meta");
-        if let Some((version, hash)) = read_meta(&meta) {
-            let source = std::fs::read_to_string(&meta)
-                .ok()
-                .and_then(|text| {
-                    text.lines()
-                        .find_map(|line| line.strip_prefix("source="))
-                        .map(|value| PathBuf::from(value.trim()))
-                })
-                .unwrap_or_default();
-            found.push(Backup {
-                path,
-                source,
-                version,
-                hash,
-            });
-        }
-    }
-    found.sort_by(|left, right| left.path.cmp(&right.path));
-    found
 }
 
 /// Inspects the installed binary without changing anything.
@@ -96,60 +38,14 @@ pub(crate) fn status() -> Result<Status, String> {
     })
 }
 
-/// Copies the current binary into the backup directory with metadata.
-pub(crate) fn backup() -> Result<Backup, String> {
-    let status = status()?;
-    write_backup(&status.path, &status.version, status.size)
-}
-
-/// Backs up one `agy` copy, whichever installation it belongs to.
-fn write_backup(source: &Path, version: &str, size: u64) -> Result<Backup, String> {
-    let hash = sha256::file_hex(source)
-        .map_err(|error| format!("cannot hash {}: {error}", source.display()))?;
-    let dir = backup_dir();
-    std::fs::create_dir_all(&dir)
-        .map_err(|error| format!("cannot create {}: {error}", dir.display()))?;
-
-    let short = &hash[..12.min(hash.len())];
-    let path = dir.join(format!("agy-{version}-{short}.bak"));
-    let meta = path.with_extension("bak.meta");
-    std::fs::copy(source, &path)
-        .map_err(|error| format!("cannot copy {}: {error}", source.display()))?;
-    let contents = format!(
-        "version={version}\nsize={size}\nsha256={hash}\nsource={}\n",
-        source.display()
-    );
-    std::fs::write(&meta, contents).map_err(|error| format!("cannot write metadata: {error}"))?;
-
-    Ok(Backup {
-        path,
-        source: source.to_path_buf(),
-        version: version.to_owned(),
-        hash,
-    })
-}
-
-/// Restores a backup, verifying its recorded hash first.
-pub(crate) fn restore(backup: &Backup) -> Result<(), String> {
-    if !backup.path.exists() {
-        return Err(format!("backup missing: {}", backup.path.display()));
+/// Writes `data` to `target` atomically, re-signing the staged copy first.
+fn install_signed(target: &Path, tag: &str, data: &[u8]) -> Result<(), String> {
+    let temporary = crate::atomic::write_staged(target, tag, data)?;
+    if let Err(error) = crate::lspatch::resign::sign_staged(&temporary) {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(error);
     }
-    let actual =
-        sha256::file_hex(&backup.path).map_err(|error| format!("cannot hash backup: {error}"))?;
-    if actual != backup.hash {
-        return Err(format!(
-            "backup is corrupt: expected {}, got {actual}",
-            backup.hash
-        ));
-    }
-    let target = if backup.source.as_os_str().is_empty() {
-        crate::provider::detect_agy()?.path
-    } else {
-        backup.source.clone()
-    };
-    std::fs::copy(&backup.path, &target)
-        .map_err(|error| format!("cannot restore {}: {error}", target.display()))?;
-    Ok(())
+    crate::atomic::install(&temporary, target)
 }
 
 /// State of the known eligibility signatures.
@@ -415,7 +311,7 @@ pub(crate) fn apply_at(agy: &crate::provider::Agy) -> Result<Applied, String> {
     // Close the CLI before its bytes are rewritten: a running copy would keep
     // the old code in memory and, on Windows, keep the file locked.
     stop_agy();
-    let backup = write_backup(&agy.path, &agy.version, agy.size)?;
+    let backup = backup::write_backup(&agy.path, &agy.version, agy.size)?;
     let mut names: Vec<&str> = Vec::new();
     for gate in &gates {
         let name = gate.name(&data);
@@ -423,7 +319,7 @@ pub(crate) fn apply_at(agy: &crate::provider::Agy) -> Result<Applied, String> {
             names.push(name);
         }
     }
-    let mut patched = data;
+    let mut patched = data.clone();
     for gate in &gates {
         let offset = gate.offset();
         let fix = gate.patched();
@@ -433,12 +329,20 @@ pub(crate) fn apply_at(agy: &crate::provider::Agy) -> Result<Applied, String> {
         patched[offset..offset + fix.len()].copy_from_slice(fix);
     }
     crate::pe::fixup_if_pe(&mut patched);
-    let temporary = crate::atomic::write_staged(&agy.path, "patch", &patched)?;
-    if let Err(error) = crate::lspatch::resign::sign_staged(&temporary) {
-        let _ = std::fs::remove_file(&temporary);
-        return Err(error);
+    install_signed(&agy.path, "patch", &patched)?;
+    let verified = matches!(state_at(&agy.path), Ok(State::Patched));
+    if !verified {
+        let rolled_back = install_signed(&agy.path, "patch-rollback", &data).is_ok();
+        return Err(format!(
+            "verify-failed: {} did not read back as patched{}",
+            agy.path.display(),
+            if rolled_back {
+                "; the original was restored"
+            } else {
+                "; rollback failed, restore from the backup"
+            }
+        ));
     }
-    crate::atomic::install(&temporary, &agy.path)?;
     Ok(Applied {
         version: agy.version.clone(),
         signature: names.join("+"),

@@ -3,6 +3,7 @@
 //! A check is computed on its own thread with a deadline, and its result is
 //! applied only when it is complete and non-empty.
 
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::Ipv4Addr;
 use std::sync::mpsc::{self, Receiver};
@@ -13,6 +14,8 @@ use crate::dns::{self, DnsRelay};
 use crate::plan::{self, Plan};
 use crate::ui::{self, Style};
 use crate::web as browser;
+
+mod rules;
 
 /// Retry period while the DNS relay is not running yet.
 const RETRY_TICKS: u32 = 30;
@@ -142,6 +145,12 @@ pub(crate) fn held_for(dir: &std::path::Path) -> Option<u64> {
     Some(now_seconds().saturating_sub(since))
 }
 
+/// The last verified rules saved by the service, if any.
+pub(crate) fn saved_rules() -> Option<BTreeMap<String, Vec<Ipv4Addr>>> {
+    let rules = rules::load(&rules::path(&crate::config::data_dir()))?;
+    (!rules.is_empty()).then_some(rules)
+}
+
 fn hold_path(dir: &std::path::Path) -> std::path::PathBuf {
     dir.join(HOLD_FILE)
 }
@@ -155,6 +164,7 @@ fn now_seconds() -> u64 {
 /// Applies a fresh plan without ever dropping rules that still work.
 #[expect(
     clippy::too_many_lines,
+    clippy::cognitive_complexity,
     reason = "two symmetric branches: an existing resolver and a new one"
 )]
 fn apply_plan(
@@ -166,7 +176,7 @@ fn apply_plan(
     watch: &mut crate::watch::Watch,
     proxy: Option<&crate::proxy::Proxy>,
 ) {
-    if fresh.timed_out {
+    if fresh.timed_out && fresh.rules.is_empty() {
         style.warn(
             "plan",
             "the routing check timed out; keeping the current rules",
@@ -177,6 +187,13 @@ fn apply_plan(
         mark_hold();
         report_empty(style, &fresh, resolver.is_some());
         return;
+    }
+    let timed_out = fresh.timed_out;
+    if timed_out {
+        style.warn(
+            "plan",
+            "the routing check timed out; applying the verified domains",
+        );
     }
     clear_hold();
     // Check registration on a name that is really routed: an anchor can be
@@ -189,13 +206,19 @@ fn apply_plan(
         .unwrap_or_else(|| "gemini.google.com".to_owned());
     let relays = fresh.relay_count();
     let Plan {
-        rules,
-        domains,
+        mut rules,
+        mut domains,
         skipped,
         direct,
         throttled,
         ..
     } = fresh;
+    if timed_out && let Some(previous) = rules::load(&rules::path(&crate::config::data_dir())) {
+        merge_previous(&mut rules, &mut domains, previous);
+    }
+    if let Err(error) = rules::save(&crate::config::data_dir(), &rules) {
+        style.warn("dns", &format!("cannot save the browser rules: {error}"));
+    }
     // A browser surface the plan verified is also reachable through the proxy,
     // so a CLI that honours `HTTPS_PROXY` is not left with the direct path for
     // domains the browser only gets through DNS.
@@ -306,6 +329,20 @@ fn report_empty(style: &Style, plan: &Plan, active: bool) {
     }
 }
 
+/// Keeps a previous rule for any domain the fresh plan did not cover.
+fn merge_previous(
+    rules: &mut BTreeMap<String, Vec<Ipv4Addr>>,
+    domains: &mut BTreeSet<String>,
+    previous: BTreeMap<String, Vec<Ipv4Addr>>,
+) {
+    for (domain, addresses) in previous {
+        if let Entry::Vacant(slot) = rules.entry(domain.clone()) {
+            domains.insert(domain);
+            slot.insert(addresses);
+        }
+    }
+}
+
 fn open_resolver(port: u16, rules: BTreeMap<String, Vec<Ipv4Addr>>) -> Result<DnsRelay, String> {
     dns::start(port, rules, upstream_resolver())
         .map_err(|error| format!("cannot bind 127.0.0.1:{port}: {error}"))
@@ -350,6 +387,35 @@ mod tests {
         assert!(plan_slot(None, 0));
         assert!(!plan_slot(None, 1));
         assert!(plan_slot(None, RETRY_TICKS));
+    }
+
+    #[test]
+    fn a_partial_plan_keeps_the_previous_rule_for_an_uncovered_domain() {
+        let mut rules = BTreeMap::new();
+        rules.insert(
+            "accounts.google.com".to_owned(),
+            vec![Ipv4Addr::new(31, 77, 51, 245)],
+        );
+        let mut domains: BTreeSet<String> = rules.keys().cloned().collect();
+        let mut previous = BTreeMap::new();
+        previous.insert(
+            "accounts.google.com".to_owned(),
+            vec![Ipv4Addr::new(1, 2, 3, 4)],
+        );
+        previous.insert(
+            "gemini.google.com".to_owned(),
+            vec![Ipv4Addr::new(45, 91, 138, 24)],
+        );
+        merge_previous(&mut rules, &mut domains, previous);
+        assert_eq!(
+            rules["accounts.google.com"],
+            vec![Ipv4Addr::new(31, 77, 51, 245)]
+        );
+        assert_eq!(
+            rules["gemini.google.com"],
+            vec![Ipv4Addr::new(45, 91, 138, 24)]
+        );
+        assert!(domains.contains("gemini.google.com"));
     }
 
     #[test]
