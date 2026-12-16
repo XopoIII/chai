@@ -10,7 +10,7 @@ use crate::cli::{Args, Command};
 use crate::commands;
 use crate::config::Config;
 use crate::service;
-use crate::term::keys::Key;
+use crate::term::keys::{self, Key, Raw};
 use crate::ui::{Screen, Style};
 
 /// What a menu line does.
@@ -18,6 +18,7 @@ use crate::ui::{Screen, Style};
 enum Action {
     Run,
     Web,
+    Relay,
     Status,
     Toggle,
     Install,
@@ -57,18 +58,24 @@ const RUN: &[Item] = &[
 const SERVICE: &[Item] = &[
     Item {
         key: "3",
+        label: "Relays",
+        detail: "view, add, edit or delete relays",
+        action: Action::Relay,
+    },
+    Item {
+        key: "4",
         label: "Status",
         detail: "what works right now",
         action: Action::Status,
     },
     Item {
-        key: "4",
+        key: "5",
         label: "Start the service",
         detail: "the proxy and the DNS rules",
         action: Action::Toggle,
     },
     Item {
-        key: "5",
+        key: "6",
         label: "Install the service",
         detail: "copy the binary and start at boot",
         action: Action::Install,
@@ -77,31 +84,31 @@ const SERVICE: &[Item] = &[
 
 const MAINTAIN: &[Item] = &[
     Item {
-        key: "6",
+        key: "7",
         label: "Check for updates",
         detail: "download and replace the binary",
         action: Action::Update,
     },
     Item {
-        key: "7",
+        key: "8",
         label: "Doctor",
         detail: "read-only diagnostics",
         action: Action::Doctor,
     },
     Item {
-        key: "8",
+        key: "9",
         label: "Patch Antigravity",
         detail: "optional, a backup is kept",
         action: Action::Patch,
     },
     Item {
-        key: "9",
+        key: "10",
         label: "Save a support file",
         detail: "one file for a bug report",
         action: Action::Support,
     },
     Item {
-        key: "10",
+        key: "11",
         label: "Revert changes",
         detail: "undo what chai wrote",
         action: Action::Revert,
@@ -109,7 +116,7 @@ const MAINTAIN: &[Item] = &[
 ];
 
 const REMOVE: &[Item] = &[Item {
-    key: "11",
+    key: "12",
     label: "Uninstall everything",
     detail: "remove the service and every file",
     action: Action::Uninstall,
@@ -184,9 +191,13 @@ fn interactive(style: &Style, args: &Args) -> Option<ExitCode> {
                 let Some(item) = item else {
                     continue;
                 };
+                let action = item.action;
                 drop(screen);
-                if !perform(style, args, item.action) {
+                if !perform(style, args, action) {
                     return Some(ExitCode::SUCCESS);
+                }
+                if action != Action::Relay {
+                    wait_for_back(style);
                 }
                 state = service::status();
                 screen = Screen::open()?;
@@ -232,6 +243,7 @@ fn resolve(choice: &str) -> Option<Action> {
     let action = match choice {
         "run" => Action::Run,
         "web" | "browser" => Action::Web,
+        "relay" | "relays" => Action::Relay,
         "status" => Action::Status,
         "start" | "stop" | "restart" => Action::Toggle,
         "install" | "setup" => Action::Install,
@@ -247,6 +259,29 @@ fn resolve(choice: &str) -> Option<Action> {
     Some(action)
 }
 
+/// Keeps an action's output on screen until the user navigates back.
+fn wait_for_back(style: &Style) {
+    style.blank();
+    style.hint("press left, Esc or Enter to return to menu");
+    let raw = Raw::new();
+    if raw.is_some() {
+        loop {
+            match keys::read() {
+                Key::Left
+                | Key::Escape
+                | Key::Enter
+                | Key::Backspace
+                | Key::CtrlC
+                | Key::Char('q' | 'Q' | 'b' | 'B') => break,
+                _ => {}
+            }
+        }
+    } else {
+        let mut line = String::new();
+        let _ = std::io::stdin().read_line(&mut line);
+    }
+}
+
 /// Runs the chosen action and reports whether the menu should stay open.
 fn perform(style: &Style, args: &Args, action: Action) -> bool {
     match action {
@@ -255,6 +290,9 @@ fn perform(style: &Style, args: &Args, action: Action) -> bool {
         }
         Action::Web => {
             let _ = commands::web::run(style, args);
+        }
+        Action::Relay => {
+            let _ = crate::relaylist::manage(style);
         }
         Action::Status => {
             commands::status::show(style, args.verbose, args.json);
@@ -386,7 +424,7 @@ fn detail(item: &Item, state: service::Status, port: u16) -> String {
 
 fn toggle_service(style: &Style) {
     if !service::is_installed() {
-        style.info("service", "not installed; choose 5 first");
+        style.info("service", "not installed; choose 6 first");
         return;
     }
     let result = if service::is_active() {
@@ -435,7 +473,10 @@ mod tests {
     fn keys_and_names_resolve_to_the_same_action() {
         assert_eq!(resolve("1"), Some(Action::Run));
         assert_eq!(resolve("run"), Some(Action::Run));
-        assert_eq!(resolve("9"), Some(Action::Support));
+        assert_eq!(resolve("3"), Some(Action::Relay));
+        assert_eq!(resolve("relays"), Some(Action::Relay));
+        assert_eq!(resolve("9"), Some(Action::Patch));
+        assert_eq!(resolve("10"), Some(Action::Support));
         assert_eq!(resolve("q"), Some(Action::Quit));
         assert_eq!(resolve("nonsense"), None);
     }

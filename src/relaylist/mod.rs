@@ -5,15 +5,19 @@
 //! merged with the relays named in the config. A broken or empty list never
 //! removes the addresses the user already has.
 
+use std::io::IsTerminal;
 use std::net::Ipv4Addr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use crate::cli::Args;
 use crate::config::Config;
 use crate::ui::Style;
 
+mod apply;
+mod manage;
 mod probe;
+use apply::{Change, apply_change, apply_command};
 use probe::{check, scan};
 
 /// Upper bound on relays taken from any source.
@@ -48,7 +52,35 @@ pub(crate) fn merged(config: &Config) -> Vec<String> {
 /// earlier runs goes after the ones that answered.
 pub(crate) fn live(config: &Config) -> Vec<String> {
     let candidates = crate::deny::filter(config, merged(config));
-    crate::relaystats::rank(&crate::quarantine::live(&candidates))
+    let allowed = crate::quarantine::live(&candidates);
+    crate::relaystats::rank(&candidates)
+        .into_iter()
+        .filter(|relay| {
+            allowed.contains(relay) || config.relays.iter().any(|explicit| explicit == relay)
+        })
+        .collect()
+}
+
+/// Path of the configuration the service or the current user actually reads.
+pub(crate) fn active_path() -> PathBuf {
+    if crate::service::is_installed() {
+        crate::config::system_config_path()
+    } else {
+        crate::config::config_path()
+    }
+}
+
+/// Loads the effective configuration, falling back to the user copy when the
+/// system file exists but cannot be read without administrator rights.
+pub(crate) fn active_config() -> Config {
+    let path = active_path();
+    if let Ok(text) = std::fs::read_to_string(&path) {
+        return Config::parse(&text);
+    }
+    if path != crate::config::config_path() {
+        return Config::load();
+    }
+    Config::default()
 }
 
 /// Refreshes the list into a specific state directory; failures only warn.
@@ -66,83 +98,83 @@ pub(crate) fn sync_to(style: &Style, config: &Config, dir: &Path) -> Option<(cha
     }
 }
 
-/// Handles `chai relay list|update|scan|check`.
+/// Opens the interactive relay manager.
+pub(crate) fn manage(style: &Style) -> ExitCode {
+    manage::run(style).unwrap_or_else(|| list(style, &active_config()))
+}
+
+/// True when the interactive manager can take over the terminal.
+fn can_manage(style: &Style, args: &Args) -> bool {
+    !args.plain
+        && !args.json
+        && style.animated()
+        && std::io::stdin().is_terminal()
+        && std::io::stdout().is_terminal()
+}
+
+/// Handles `chai relay [action]`.
 pub(crate) fn run(style: &Style, action: Option<&str>, args: &Args) -> ExitCode {
-    let config = Config::load();
-    match action.unwrap_or("list") {
-        "list" => list(style, &config),
-        "update" => update(style, &config, args.verbose),
-        "scan" => scan(style, &config, args),
-        "check" => check(style, &config, args),
-        "add" => edit(style, &config, args, true),
-        "remove" => edit(style, &config, args, false),
-        "clear" => clear(style, args),
-        other => {
+    if action == Some("apply") {
+        return apply_command(style, args);
+    }
+    let config = active_config();
+    match action {
+        Some("manage" | "edit") => {
+            if can_manage(style, args) {
+                manage(style)
+            } else {
+                style.err("relay", "the relay manager needs an interactive terminal");
+                style.hint("use `chai relay list`, or add and remove addresses directly");
+                ExitCode::from(2)
+            }
+        }
+        None if can_manage(style, args) => manage(style),
+        None | Some("list") => list(style, &config),
+        Some("update") => update(style, &config, args.verbose),
+        Some("scan") => scan(style, &config, args),
+        Some("check") => check(style, &config, args),
+        Some("add") => edit(style, &config, args, true),
+        Some("remove") => edit(style, &config, args, false),
+        Some("clear") => clear(style, args),
+        Some(other) => {
             style.err("relay", &format!("unknown action: {other}"));
-            style.hint("use list, update, scan, check, add, remove or clear");
+            style.hint("use list, manage, update, scan, check, add, remove or clear");
             ExitCode::from(2)
         }
     }
 }
 
-/// Adds or removes one address and says what has to be restarted.
+/// Adds or removes one address, writes the effective config and applies it.
 fn edit(style: &Style, config: &Config, args: &Args, add: bool) -> ExitCode {
     let Some(value) = args.relay_value.as_deref() else {
         style.err("relay", "a public IPv4 address is required");
-        style.hint("chai relay add 45.91.138.24");
+        style.hint("chai relay add 45.91.138.24, or run `chai relay` to edit visually");
         return ExitCode::from(2);
     };
     let Some(address) = parse_relay(value) else {
         style.err("relay", &format!("{value} is not a public IPv4 address"));
         return ExitCode::from(2);
     };
-    let mut relays = merged(config);
-    if add {
-        if relays.iter().any(|known| known == &address) {
+    let change = if add {
+        if config.relays.iter().any(|known| known == &address) {
             style.info("relay", &format!("{address} is already configured"));
             return ExitCode::SUCCESS;
         }
-        relays.push(address.clone());
+        Change::Add(address)
     } else {
-        let before = relays.len();
-        relays.retain(|known| known != &address);
-        if relays.len() == before {
+        if !config.relays.iter().any(|known| known == &address) {
             style.warn("relay", &format!("{address} is not configured"));
             return ExitCode::from(1);
         }
-    }
-    let target = if crate::service::is_installed() {
-        crate::config::system_config_path()
-    } else {
-        crate::config::config_path()
+        Change::Remove(address)
     };
-    match crate::config::set_relays(&target, &relays) {
-        Ok(()) => style.ok("relay", &format!("{address} · {}", target.display())),
-        Err(error) => {
-            style.warn(
-                "relay",
-                &format!("cannot write {}: {error}", target.display()),
-            );
-            let user = crate::config::config_path();
-            if target == user {
-                return ExitCode::from(1);
-            }
-            match crate::config::set_relays(&user, &relays) {
-                Ok(()) => {
-                    style.ok("relay", &format!("{address} · {}", user.display()));
-                    style.hint("run `chai install` to copy the config into the service");
-                }
-                Err(error) => {
-                    style.err("relay", &error.to_string());
-                    return ExitCode::from(1);
-                }
-            }
-        }
+    if let Some(new_address) = change.new_address() {
+        crate::quarantine::clear_relay(new_address);
     }
-    if crate::service::is_installed() {
-        style.hint("apply it now: `chai service restart`");
+    match apply_change(style, &change) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(_) => ExitCode::from(1),
     }
-    ExitCode::SUCCESS
 }
 
 fn clear(style: &Style, args: &Args) -> ExitCode {

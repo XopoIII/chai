@@ -11,6 +11,11 @@ use std::io::{self, IsTerminal};
 pub(crate) enum Key {
     Up,
     Down,
+    Left,
+    Right,
+    Home,
+    End,
+    Delete,
     Enter,
     Escape,
     Backspace,
@@ -233,6 +238,33 @@ fn escape(source: &mut impl Source) -> Key {
     match source.byte() {
         Some(b'A') => Key::Up,
         Some(b'B') => Key::Down,
+        Some(b'C') => Key::Right,
+        Some(b'D') => Key::Left,
+        Some(b'H') => Key::Home,
+        Some(b'F') => Key::End,
+        Some(digit @ (b'1' | b'3' | b'4' | b'7' | b'8')) => {
+            // `ESC [ n ~` ends with a tilde; consume the rest so it is not
+            // read later as a separate key.
+            let mut number = char::from(digit).to_string();
+            for _ in 0..8 {
+                if !source.wait(50) {
+                    break;
+                }
+                let Some(next) = source.byte() else {
+                    break;
+                };
+                if next == b'~' {
+                    return match number.as_str() {
+                        "1" | "7" => Key::Home,
+                        "3" => Key::Delete,
+                        "4" | "8" => Key::End,
+                        _ => Key::Unknown,
+                    };
+                }
+                number.push(char::from(next));
+            }
+            Key::Unknown
+        }
         _ => Key::Unknown,
     }
 }
@@ -290,5 +322,48 @@ mod tests {
         assert_eq!(plain(b'q'), Key::Char('q'));
         assert_eq!(plain(0x7f), Key::Backspace);
         assert_eq!(plain(0x80), Key::Unknown);
+    }
+
+    /// A source over a fixed byte sequence, for the escape decoder.
+    struct Bytes(std::collections::VecDeque<u8>);
+
+    impl Bytes {
+        fn new(bytes: &[u8]) -> Bytes {
+            Bytes(bytes.iter().copied().collect())
+        }
+    }
+
+    impl Source for Bytes {
+        fn byte(&mut self) -> Option<u8> {
+            self.0.pop_front()
+        }
+
+        fn wait(&mut self, _millis: u16) -> bool {
+            !self.0.is_empty()
+        }
+    }
+
+    #[test]
+    fn escape_sequences_decode_editing_keys() {
+        let mut cases = [
+            (&b"\x1b[A"[..], Key::Up),
+            (&b"\x1b[B"[..], Key::Down),
+            (&b"\x1b[C"[..], Key::Right),
+            (&b"\x1b[D"[..], Key::Left),
+            (&b"\x1b[H"[..], Key::Home),
+            (&b"\x1b[F"[..], Key::End),
+            (&b"\x1b[1~"[..], Key::Home),
+            (&b"\x1b[3~"[..], Key::Delete),
+            (&b"\x1b[4~"[..], Key::End),
+            (&b"\x1b[7~"[..], Key::Home),
+            (&b"\x1b[8~"[..], Key::End),
+        ];
+        for (bytes, expected) in &mut cases {
+            let mut source = Bytes::new(bytes);
+            assert_eq!(decode(&mut source), *expected, "bytes {bytes:?}");
+            assert!(source.byte().is_none(), "bytes {bytes:?} left input behind");
+        }
+        let mut lone = Bytes::new(b"\x1b");
+        assert_eq!(decode(&mut lone), Key::Escape);
     }
 }

@@ -4,6 +4,27 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## 0.27.0 - 2026-12-16
+
+### Added
+
+- `chai relay` opens a visual relay manager in a terminal: it shows the configured
+  addresses with counters and set-aside marks, checks a relay on every routed surface,
+  edits an IPv4 address in place, adds a new one and deletes one after confirmation.
+  The main menu has a **Relays** item that opens the same screen.
+- Arrow-key editing keys (`Left`, `Right`, `Home`, `End`, `Delete`) are decoded for
+  terminal input fields.
+- The main menu keeps the output of every action on screen, such as `status` and
+  `doctor`, until you return with the left arrow, `Esc` or `Enter` instead of reopening
+  and hiding it immediately. The relay manager also returns with the left arrow.
+
+### Changed
+
+- `chai relay add` and `chai relay remove` now write the config the service actually
+  reads and restart the installed service under one administrator prompt instead of
+  requiring a separate `chai service restart`. An address named explicitly in the
+  config is no longer hidden by the set-aside state.
+
 ## 0.26.8 - 2026-12-16
 
 ### Fixed

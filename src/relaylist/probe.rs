@@ -168,7 +168,7 @@ pub(super) fn check(style: &Style, config: &Config, args: &Args) -> ExitCode {
 const MAX_CHECK: usize = 16;
 
 /// Probes one address on every group anchor; the six checks run in parallel.
-fn probe_groups(address: &str, timeout: u64) -> GroupProbes {
+pub(super) fn probe_groups(address: &str, timeout: u64) -> GroupProbes {
     let found: std::sync::Mutex<BTreeMap<&'static str, RelayCheck>> =
         std::sync::Mutex::new(BTreeMap::new());
     std::thread::scope(|scope| {
@@ -189,7 +189,7 @@ fn probe_groups(address: &str, timeout: u64) -> GroupProbes {
         .collect()
 }
 
-fn probe_detail(result: &RelayCheck) -> String {
+pub(super) fn probe_detail(result: &RelayCheck) -> String {
     if result.ok {
         format!("HTTP {} · {} ms", result.code, result.latency_ms)
     } else if let Some(error) = &result.error {

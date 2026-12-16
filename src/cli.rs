@@ -263,7 +263,9 @@ Usage:
                            --group writes one surface (gemini, chatgpt, claude, ...)
   chai revert              restore files recorded in the journal
   chai patch [action]      inspect, back up or restore the agy binary
-  chai relay [action]      list, update, scan, check, add, remove or clear
+  chai relay               open the relay manager: view, add, edit, delete, check
+  chai relay [action]      list, manage, update, scan, check, add, remove or clear
+                           add/remove write the effective config and restart the service;
                            scan asks Smart DNS providers and verifies the result;
                            check <ip>... tests addresses found anywhere
   chai relay scan --write relays.txt   save a verified list for `relay_list`

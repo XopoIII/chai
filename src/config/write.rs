@@ -44,7 +44,7 @@ pub(crate) fn set_relays(path: &std::path::Path, relays: &[String]) -> std::io::
         let key = line
             .split_once('=')
             .map(|(key, _)| key.trim().to_ascii_lowercase());
-        if key.as_deref() == Some("relay") {
+        if matches!(key.as_deref(), Some("relay" | "relays")) {
             if !written && !value.is_empty() {
                 let _ = writeln!(out, "relay = {value}");
                 written = true;

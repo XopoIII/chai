@@ -15,18 +15,19 @@ cannot be used: those speak a different protocol.
 ## Quick start
 
 ```sh
+chai relay                         # open the visual relay manager
 chai relay scan                    # ask Smart DNS providers and verify now
 chai relay check 45.91.138.24      # test an address found anywhere
 chai relay list                    # configured, cached and set-aside addresses
-chai relay add 45.91.138.24        # add one address to the config the service reads
-chai relay remove 45.91.138.24     # drop it again
+chai relay add 45.91.138.24        # add one address, write the config and apply it
+chai relay remove 45.91.138.24     # drop it again and apply
 chai relay clear                   # forget the set-aside marks
 chai relay update                  # refresh relay_list from its URL or file
 ```
 
 `scan` prints a ready `relay =` line; `check` probes the addresses against every
 routed surface (Gemini, Antigravity, Accounts, ChatGPT, Claude, Copilot, Grok) and
-prints HTTP codes. Add the result to the system config and restart the service:
+prints HTTP codes. Add the result with `chai relay add` or the interactive screen:
 
 ```ini
 relay = 45.91.138.24, 91.218.247.249
@@ -48,10 +49,23 @@ chai relay remove 45.91.138.24
 `add` validates the value as a public IPv4 address, skips an address that is
 already configured, and rewrites the `relay` line in the config the service
 reads. `remove` drops one address; when the list becomes empty the line is
-removed and only Smart DNS is left. Both say which file they wrote and, when the
-service is installed, that `chai service restart` applies the change. Writing the
-system copy needs administrator rights; without them the user config is updated
-and `chai install` copies it into the service.
+removed and only Smart DNS is left. Both write the effective config and, when the
+service is installed, restart it under one administrator prompt. A relay named
+explicitly in the config is not hidden by the set-aside state.
+
+In a terminal, `chai relay` (or `chai relay manage`, or the **Relays** item in
+`chai`) opens a full-screen manager over the configured addresses. It shows the
+service state, each relay's counters and any set-aside mark, and lets you:
+
+- `enter` or `c` — check the selected relay on every routed surface;
+- `e` — edit the selected IPv4 address in place;
+- `d` — delete it after `y`/`n` confirmation;
+- `a` — add a new public IPv4 address;
+- `q`, `Esc` or the left arrow — go back.
+
+Saving closes the screen while the config is written and the service restarts,
+then reopens with the refreshed list. `chai relay list` stays the plain,
+script-friendly output; `chai relay` without a terminal falls back to it.
 
 ## relay_list
 

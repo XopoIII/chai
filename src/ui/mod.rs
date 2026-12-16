@@ -145,6 +145,21 @@ impl Style {
         self.cap.rows < 30
     }
 
+    /// Paints one piece of text for a full-screen view.
+    pub(crate) fn paint(&self, role: Role, bold: bool, text: &str) -> String {
+        self.theme.paint(role, bold, text)
+    }
+
+    /// Paints a selected row with the same amber bar as the main menu.
+    pub(crate) fn paint_selected(&self, text: &str) -> String {
+        self.theme.selected(text)
+    }
+
+    /// Usable width inside the gutter, capped for readability.
+    pub(crate) fn width(&self) -> usize {
+        self.cap.width()
+    }
+
     fn glyphs(&self) -> &'static Glyphs {
         Theme::glyphs(self.cap.unicode)
     }
