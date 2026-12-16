@@ -58,9 +58,27 @@ fn provider_names_come_from_the_built_in_list() {
 fn relay_lookup_skips_unknown_hosts_and_disabled_smart_dns() {
     let mut config = Config {
         smart_dns: false,
+        smart_dns_fallback: false,
         ..Config::default()
     };
     assert!(relay_for(&config, "daily-cloudcode-pa.googleapis.com", 1).is_none());
     config.smart_dns = true;
     assert!(relay_for(&config, "example.com", 1).is_none());
+}
+
+#[test]
+fn fallback_activates_only_while_a_relay_is_set_aside() {
+    let config = Config {
+        smart_dns: false,
+        smart_dns_fallback: true,
+        ..Config::default()
+    };
+    assert!(!active_with(&config, false));
+    assert!(active_with(&config, true));
+    let off = Config {
+        smart_dns: false,
+        smart_dns_fallback: false,
+        ..Config::default()
+    };
+    assert!(!active_with(&off, true));
 }

@@ -150,7 +150,11 @@ pub(crate) fn plan(relays: &[String], config: &Config, adaptive: bool) -> Plan {
     let timeout = config.timeout;
     let smart_timeout = budget.timeout(timeout).unwrap_or(1);
     let smart = crate::smartdns::resolve(config, smart_timeout);
-    let mut statuses = evaluate_groups(relays, &smart, timeout, &budget);
+    let quarantined: BTreeSet<String> = crate::quarantine::aside()
+        .into_iter()
+        .map(|(address, _, _)| address)
+        .collect();
+    let mut statuses = evaluate_groups(relays, &smart, &quarantined, timeout, &budget);
     let mut rules: BTreeMap<String, Vec<Ipv4Addr>> = BTreeMap::new();
     let mut domains: BTreeSet<String> = BTreeSet::new();
     let mut skipped: Vec<String> = Vec::new();
@@ -229,6 +233,7 @@ pub(crate) fn plan(relays: &[String], config: &Config, adaptive: bool) -> Plan {
 fn evaluate_groups(
     relays: &[String],
     smart: &BTreeMap<String, Vec<Ipv4Addr>>,
+    quarantined: &BTreeSet<String>,
     timeout: u64,
     budget: &Budget,
 ) -> Vec<GroupStatus> {
@@ -237,7 +242,7 @@ fn evaluate_groups(
         for (index, group) in web::GROUPS.iter().enumerate() {
             let found = &found;
             scope.spawn(move || {
-                let status = evaluate(group, relays, smart, timeout, budget);
+                let status = evaluate(group, relays, smart, quarantined, timeout, budget);
                 if let Ok(mut all) = found.lock() {
                     all.push((index, status));
                 }
@@ -253,80 +258,41 @@ fn evaluate(
     group: &web::Group,
     relays: &[String],
     smart: &BTreeMap<String, Vec<Ipv4Addr>>,
+    quarantined: &BTreeSet<String>,
     timeout: u64,
     budget: &Budget,
 ) -> GroupStatus {
     let smart_relays = smart
         .get(group.name)
         .filter(|addresses| group.smart && !addresses.is_empty());
+    let (live, blocked): (Vec<&String>, Vec<&String>) = relays
+        .iter()
+        .partition(|relay| !quarantined.contains(*relay));
     let mut healthy: Vec<(Ipv4Addr, u128)> = Vec::new();
     let mut smart_ok = false;
     let mut last_error = String::from("no relay responded");
-    if let Some(addresses) = smart_relays {
-        for address in addresses.iter().take(MAX_ADDRESSES) {
-            if group.probe_path == "/" {
-                healthy.push((*address, 0));
-                smart_ok = true;
-            } else {
-                let Some(limit) = budget.timeout(timeout) else {
-                    last_error = String::from("probe budget exhausted");
-                    break;
-                };
-                let probe =
-                    egress::probe_path(&address.to_string(), group.anchor, group.probe_path, limit);
-                if probe.ok {
-                    healthy.push((*address, probe.latency_ms));
-                    smart_ok = true;
-                } else {
-                    last_error = probe
-                        .error
-                        .unwrap_or_else(|| format!("HTTP {}", probe.code));
-                }
-            }
+    probe_configured(group, &live, timeout, budget, &mut healthy, &mut last_error);
+    if healthy.is_empty() {
+        if let Some(addresses) = smart_relays {
+            smart_ok = probe_smart(
+                group,
+                addresses,
+                timeout,
+                budget,
+                &mut healthy,
+                &mut last_error,
+            );
         }
-    }
-    // The configured relays are the fallback for every group, including the
-    // ones Smart DNS serves: a browser that gets the provider address and a
-    // relay address can fail over on its own, without waiting for a new plan.
-    for relay in relays {
-        if healthy.len() >= MAX_ADDRESSES {
-            break;
+        if healthy.is_empty() && !blocked.is_empty() {
+            probe_configured(
+                group,
+                &blocked,
+                timeout,
+                budget,
+                &mut healthy,
+                &mut last_error,
+            );
         }
-        let Some(limit) = budget.timeout(timeout) else {
-            last_error = String::from("probe budget exhausted");
-            break;
-        };
-        let mut probe = egress::probe_path(relay, group.anchor, group.probe_path, limit);
-        if !probe.ok {
-            // Groups are probed in parallel, and one relay can refuse a name
-            // that it serves a moment later. A single retry keeps a burst from
-            // turning the whole surface off for five minutes.
-            let Some(_) = budget.timeout(timeout) else {
-                last_error = String::from("probe budget exhausted");
-                break;
-            };
-            std::thread::sleep(std::time::Duration::from_millis(400));
-            let Some(limit) = budget.timeout(timeout) else {
-                last_error = String::from("probe budget exhausted");
-                break;
-            };
-            probe = egress::probe_path(relay, group.anchor, group.probe_path, limit);
-            if !probe.ok {
-                last_error = probe
-                    .error
-                    .unwrap_or_else(|| format!("HTTP {}", probe.code));
-                continue;
-            }
-        }
-        if group.strict && probe.code >= 400 {
-            last_error = format!("relay answered HTTP {}", probe.code);
-            continue;
-        }
-        let Ok(address) = relay.parse::<Ipv4Addr>() else {
-            last_error = format!("relay {relay} is not an IPv4 address");
-            continue;
-        };
-        healthy.push((address, probe.latency_ms));
     }
     healthy.sort_by_key(|(_, latency)| *latency);
     healthy.dedup_by_key(|(address, _)| *address);
@@ -345,6 +311,91 @@ fn evaluate(
         usable: 0,
         smart: smart_ok,
     }
+}
+
+/// Probes configured relays first, keeping only those that answer.
+fn probe_configured(
+    group: &web::Group,
+    relays: &[&String],
+    timeout: u64,
+    budget: &Budget,
+    healthy: &mut Vec<(Ipv4Addr, u128)>,
+    last_error: &mut String,
+) {
+    for relay in relays {
+        if healthy.len() >= MAX_ADDRESSES {
+            break;
+        }
+        let Some(limit) = budget.timeout(timeout) else {
+            *last_error = String::from("probe budget exhausted");
+            break;
+        };
+        let mut probe = egress::probe_path(relay, group.anchor, group.probe_path, limit);
+        if !probe.ok {
+            // Groups are probed in parallel, and one relay can refuse a name
+            // that it serves a moment later. A single retry keeps a burst from
+            // turning the whole surface off for five minutes.
+            let Some(_) = budget.timeout(timeout) else {
+                *last_error = String::from("probe budget exhausted");
+                break;
+            };
+            std::thread::sleep(std::time::Duration::from_millis(400));
+            let Some(limit) = budget.timeout(timeout) else {
+                *last_error = String::from("probe budget exhausted");
+                break;
+            };
+            probe = egress::probe_path(relay, group.anchor, group.probe_path, limit);
+            if !probe.ok {
+                *last_error = probe
+                    .error
+                    .unwrap_or_else(|| format!("HTTP {}", probe.code));
+                continue;
+            }
+        }
+        if group.strict && probe.code >= 400 {
+            *last_error = format!("relay answered HTTP {}", probe.code);
+            continue;
+        }
+        let Ok(address) = relay.parse::<Ipv4Addr>() else {
+            *last_error = format!("relay {relay} is not an IPv4 address");
+            continue;
+        };
+        healthy.push((address, probe.latency_ms));
+    }
+}
+
+/// Probes the provider answer used only when configured relays gave nothing.
+fn probe_smart(
+    group: &web::Group,
+    addresses: &[Ipv4Addr],
+    timeout: u64,
+    budget: &Budget,
+    healthy: &mut Vec<(Ipv4Addr, u128)>,
+    last_error: &mut String,
+) -> bool {
+    let mut ok = false;
+    for address in addresses.iter().take(MAX_ADDRESSES) {
+        if group.probe_path == "/" {
+            healthy.push((*address, 0));
+            ok = true;
+        } else {
+            let Some(limit) = budget.timeout(timeout) else {
+                *last_error = String::from("probe budget exhausted");
+                break;
+            };
+            let probe =
+                egress::probe_path(&address.to_string(), group.anchor, group.probe_path, limit);
+            if probe.ok {
+                healthy.push((*address, probe.latency_ms));
+                ok = true;
+            } else {
+                *last_error = probe
+                    .error
+                    .unwrap_or_else(|| format!("HTTP {}", probe.code));
+            }
+        }
+    }
+    ok
 }
 
 #[cfg(test)]

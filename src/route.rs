@@ -1,12 +1,12 @@
 //! Relay candidates for the CLI path, ordered like the browser plan.
 //!
 //! An HTTPS client reaches chai through the loopback proxy, and the proxy
-//! pins one ordered list per host. The list starts with the Smart DNS provider
-//! relay verified for that name, then the configured addresses by measured
-//! latency: a provider address that dies leaves the configured relay in place,
-//! and a configured relay that dies leaves the provider address.
+//! pins one ordered list per host. Configured addresses come first by measured
+//! latency, then the Smart DNS provider relay as the fallback. A configured
+//! relay set aside after a region refusal moves behind the provider, and is
+//! only retried when no live candidate answered.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 
 use crate::config::Config;
@@ -18,8 +18,8 @@ pub(crate) struct Route {
     pub(crate) healthy: Vec<RelayCheck>,
     /// Relays that did not answer, for the CLI report.
     pub(crate) failed: Vec<RelayCheck>,
-    /// True when `healthy` starts with a Smart DNS provider relay.
-    pub(crate) smart: bool,
+    /// The Smart DNS provider relay involved, when one passed its check.
+    pub(crate) smart: Option<String>,
 }
 
 impl Route {
@@ -120,22 +120,19 @@ pub(crate) fn candidates(
     relays: &[String],
     allow_smart: bool,
 ) -> Route {
+    let aside: BTreeSet<String> = crate::quarantine::aside()
+        .into_iter()
+        .map(|(address, _, _)| address)
+        .collect();
+    let (live, blocked): (Vec<String>, Vec<String>) = relays
+        .iter()
+        .cloned()
+        .partition(|relay| !aside.contains(relay));
     let mut healthy: Vec<RelayCheck> = Vec::new();
     let mut failed: Vec<RelayCheck> = Vec::new();
-    let mut smart = false;
 
-    if allow_smart && let Some(address) = crate::smartdns::relay_for(config, host, config.timeout) {
-        let probe = egress::probe(&address.to_string(), host, config.timeout);
-        if probe.ok {
-            healthy.push(probe);
-            smart = true;
-        } else {
-            failed.push(probe);
-        }
-    }
-
-    let mut configured: Vec<RelayCheck> = Vec::new();
-    for probe in probe_all(relays, host, config.timeout) {
+    let mut configured = Vec::new();
+    for probe in probe_all(&live, host, config.timeout) {
         if probe.ok {
             configured.push(probe);
         } else {
@@ -144,8 +141,35 @@ pub(crate) fn candidates(
     }
     configured.sort_by_key(|probe| probe.latency_ms);
     for probe in configured {
-        if !healthy.iter().any(|known| known.ip == probe.ip) {
-            healthy.push(probe);
+        push_unique(&mut healthy, probe);
+    }
+
+    let mut smart = None;
+    if allow_smart && let Some(address) = crate::smartdns::relay_for(config, host, config.timeout) {
+        let text = address.to_string();
+        let probe = egress::probe(&text, host, config.timeout);
+        if probe.ok {
+            smart = Some(text);
+            push_unique(&mut healthy, probe);
+        } else {
+            failed.push(probe);
+        }
+    }
+
+    // A configured address set aside after a region refusal stays a last
+    // resort when neither a live configured relay nor Smart DNS answered.
+    if healthy.is_empty() && !blocked.is_empty() {
+        let mut rescued = Vec::new();
+        for probe in probe_all(&blocked, host, config.timeout) {
+            if probe.ok {
+                rescued.push(probe);
+            } else {
+                failed.push(probe);
+            }
+        }
+        rescued.sort_by_key(|probe| probe.latency_ms);
+        for probe in rescued {
+            push_unique(&mut healthy, probe);
         }
     }
     remember(&healthy, &failed);
@@ -154,6 +178,13 @@ pub(crate) fn candidates(
         healthy,
         failed,
         smart,
+    }
+}
+
+/// Appends a probe result once per address.
+fn push_unique(healthy: &mut Vec<RelayCheck>, probe: RelayCheck) {
+    if !healthy.iter().any(|known| known.ip == probe.ip) {
+        healthy.push(probe);
     }
 }
 
@@ -208,7 +239,7 @@ mod tests {
         let route = Route {
             healthy: vec![check("2.2.2.2", true, 10), check("1.1.1.1", true, 5)],
             failed: vec![check("3.3.3.3", false, 0)],
-            smart: false,
+            smart: None,
         };
         assert_eq!(route.addresses().len(), 2);
         assert_eq!(route.failed.len(), 1);

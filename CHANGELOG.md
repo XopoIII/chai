@@ -4,6 +4,23 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## 0.28.0 - 2026-12-16
+
+### Added
+
+- Configured relays now come first, with a verified Smart DNS provider relay as the
+  fallback. The service scans Antigravity logs for fresh location refusals, sets the active
+  configured relay aside for 30 minutes and rebuilds the CLI pins and scoped DNS rules
+  through Smart DNS without a restart. `smart_dns_fallback = yes` keeps this rescue working
+  even when `smart_dns = no`.
+- `play.googleapis.com` is routed with the Antigravity group.
+
+### Fixed
+
+- The managed zsh and fish proxy blocks pass the host and port to `nc` separately, fixing
+  the broken probe on macOS and other BSD `nc` builds; `HTTPS_PROXY` and `CLOUD_CODE_URL`
+  are exported again when the proxy is listening.
+
 ## 0.27.0 - 2026-12-16
 
 ### Added

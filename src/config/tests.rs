@@ -142,3 +142,12 @@ fn reads_the_proxy_port_and_rejects_privileged_ones() {
     assert_eq!(Config::parse("proxy_port = nope\n").proxy_port, 8899);
     assert_eq!(Config::default().proxy_port, 8899);
 }
+
+#[test]
+fn smart_dns_fallback_defaults_on_and_can_be_disabled() {
+    assert!(Config::default().smart_dns_fallback);
+    assert!(Config::parse("smart_dns = no\n").smart_dns_fallback);
+    assert!(!Config::parse("smart_dns_fallback = no\n").smart_dns_fallback);
+    assert!(Config::parse("smart_dns_fallback = yes\n").smart_dns_fallback);
+    assert!(!Config::parse("relay_fallback = off\n").smart_dns_fallback);
+}

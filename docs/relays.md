@@ -50,8 +50,10 @@ chai relay remove 45.91.138.24
 already configured, and rewrites the `relay` line in the config the service
 reads. `remove` drops one address; when the list becomes empty the line is
 removed and only Smart DNS is left. Both write the effective config and, when the
-service is installed, restart it under one administrator prompt. A relay named
-explicitly in the config is not hidden by the set-aside state.
+service is installed, restart it under one administrator prompt. A configured
+address stays in the candidate list, but while it is set aside Smart DNS takes
+its place and the configured address is tried again only when no live or
+provider relay answered.
 
 In a terminal, `chai relay` (or `chai relay manage`, or the **Relays** item in
 `chai`) opens a full-screen manager over the configured addresses. It shows the
@@ -103,6 +105,12 @@ providers.
 `smart_dns = yes` (the default) asks these public DNS servers for their relay
 answers. The first value is the name shown by `chai relay scan`; a provider that
 does not serve a surface is skipped after the TLS check.
+
+Configured addresses come first, ordered by measured latency; a verified
+provider relay is the fallback for a surface no configured relay served, and
+takes over when the configured addresses are set aside after a region refusal.
+`smart_dns_fallback = yes` (the default) allows that rescue even when
+`smart_dns = no`; set it to `no` to disable provider queries completely.
 
 | Provider | DNS servers |
 | --- | --- |
@@ -225,7 +233,12 @@ not serve, and repeating the same request through it changes nothing.
 
 `chai check` records that answer, sets the address that carried the request
 aside for 30 minutes, and the next plan, check or service start uses another
-one. `chai relay list` marks it:
+one. The service also watches Antigravity logs every five seconds: a fresh
+`User location is not supported` line sets the active configured relay aside
+and rebuilds the CLI pins and scoped DNS rules through Smart DNS within seconds,
+without a restart. Copilot and Grok keep the configured relay. The mark expires
+after 30 minutes, so the configured address is tried first again. `chai relay
+list` marks it:
 
 ```
 [!] relay  147.45.157.50 · set aside for 27 min · the API rejected the relay's region
@@ -245,8 +258,9 @@ latency alone: a relay next door is often the fastest and the least useful.
 
 The list is a hint, not a ban:
 
-- An address named with `relay =` is always tried, because an explicit choice
-  belongs to the user. `chai doctor` reports such an address instead of hiding it.
+- An address named with `relay =` is tried first while live and stays a last
+  resort when set aside and Smart DNS has no answer. `chai doctor` reports such
+  an address instead of hiding it.
 - Candidates from `relay_list`, a catalog or a Smart DNS answer are filtered
   before the first probe, and an answer that only resolves to a listed address
   leaves the group to the configured relays.

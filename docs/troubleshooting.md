@@ -146,7 +146,12 @@ chai relay clear         # forget the marks and try them again
 ```
 
 The mark is state, not a ban: it expires on its own, and `chai uninstall` removes the file
-together with everything else.
+together with everything else. While the service is running it also watches Antigravity
+logs every five seconds: a fresh `User location is not supported` line sets the active
+configured relay aside and rebuilds the CLI pins and DNS rules through Smart DNS without a
+restart. `smart_dns_fallback = yes` (the default) keeps that fallback available even when
+`smart_dns = no`; after the 30-minute mark expires the configured relay is tried first
+again.
 
 `chai check --json` also names the failure class: `region`, `quota`, `auth`, `timeout`,
 `unpatched` or `http`. A support bundle built from it separates a wrong relay from a wrong

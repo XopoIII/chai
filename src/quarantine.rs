@@ -178,13 +178,16 @@ fn trim(entries: &mut BTreeMap<String, Entry>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     fn temporary() -> PathBuf {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
         let unique = std::process::id() as u64;
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |duration| duration.subsec_nanos());
-        std::env::temp_dir().join(format!("chai-quarantine-{unique}-{nanos}"))
+        let serial = NEXT.fetch_add(1, Ordering::Relaxed);
+        std::env::temp_dir().join(format!("chai-quarantine-{unique}-{nanos}-{serial}"))
     }
 
     #[test]

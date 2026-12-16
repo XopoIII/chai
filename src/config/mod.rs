@@ -29,6 +29,8 @@ pub(crate) struct Config {
     pub(crate) catalog: Option<String>,
     /// Ask public Smart DNS providers for their relay addresses.
     pub(crate) smart_dns: bool,
+    /// Let Smart DNS rescue a configured relay that a region check rejected.
+    pub(crate) smart_dns_fallback: bool,
     /// Provider DNS servers; the built-in list is used when empty.
     pub(crate) smart_dns_providers: Vec<String>,
     /// Fall back to a provider's `DoH` endpoint when plain DNS is filtered.
@@ -60,6 +62,7 @@ impl Default for Config {
             providers_list: None,
             catalog: None,
             smart_dns: true,
+            smart_dns_fallback: true,
             smart_dns_providers: Vec::new(),
             smart_dns_doh: true,
             wsl_token: None,
@@ -264,6 +267,12 @@ impl Config {
                         "1" | "yes" | "true" | "on"
                     );
                 }
+                "smart_dns_fallback" | "relay_fallback" => {
+                    config.smart_dns_fallback = !matches!(
+                        value.to_ascii_lowercase().as_str(),
+                        "0" | "no" | "false" | "off"
+                    );
+                }
                 "smart_dns_doh" => {
                     config.smart_dns_doh = !matches!(
                         value.to_ascii_lowercase().as_str(),
@@ -332,6 +341,7 @@ impl Config {
             && self.providers_list == other.providers_list
             && self.catalog == other.catalog
             && self.smart_dns == other.smart_dns
+            && self.smart_dns_fallback == other.smart_dns_fallback
             && left_providers == right_providers
     }
 
@@ -380,8 +390,12 @@ proxy_port = 8899\n\
 auto_update = no\n\
 #\n\
 # smart_dns - ask public Smart DNS providers for their relay addresses when\n\
-# they work from this network. Falls back to the relay path above.\n\
+# they work from this network. Configured relays come first; providers are the\n\
+# fallback.\n\
 smart_dns = yes\n\
+# smart_dns_fallback - when a configured relay is set aside after a region\n\
+# refusal, ask Smart DNS providers for a fallback even if smart_dns is off.\n\
+smart_dns_fallback = yes\n\
 # smart_dns_providers - comma-separated provider DNS servers; the built-in\n\
 # list is used when empty.\n\
 # smart_dns_providers = 193.233.112.88, 212.109.195.93\n\

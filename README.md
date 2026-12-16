@@ -20,7 +20,7 @@ its questions a single time: the background service, update checks, and one live
 that proves the path. `chai check` repeats that verdict whenever you want it:
 
 ```text
-  chai 0.27.0
+  chai 0.28.0
   ✓ models  34 available
   ✓ live    the proxied path works end to end
   · relay   45.91.138.24
@@ -240,21 +240,25 @@ direct_first = no
 ecs_subnet = 45.131.64.0/24
 relay_list = https://raw.githubusercontent.com/XopoIII/chai/main/relays.txt
 smart_dns = yes
+smart_dns_fallback = yes
 # smart_dns_doh = yes
 # smart_dns_providers = 193.233.112.88, 153.80.200.170
 # providers_list = https://raw.githubusercontent.com/XopoIII/chai/main/providers.txt
 # catalog = https://raw.githubusercontent.com/XopoIII/chai/main/catalog.txt
 ```
 
-No relay address is baked in. With `smart_dns = yes` a verified provider relay serves the
-Google surfaces, ChatGPT and Claude, and the `relay` line is optional: add it to pin your own
-address, and use several comma-separated. Copilot and Grok always use the configured
-addresses, because a provider asked for GitHub or xAI answers with the real, blocked one.
-The provider relay goes first for the name it was verified for;
-the configured addresses follow as the fallback. For browsers every healthy address is
-written into the DNS answer, so one blocked address does not take the page down. `relay_list`
-can add addresses from an HTTPS URL or a local file; every entry must be a public IPv4
-address and the last good list is kept when a download fails.
+No relay address is baked in. Configured addresses come first by measured latency; with
+`smart_dns = yes` a verified provider relay follows as the fallback for the Google surfaces,
+ChatGPT and Claude, and the `relay` line is optional: add it to pin your own address, and use
+several comma-separated. Copilot and Grok always use the configured addresses, because a
+provider asked for GitHub or xAI answers with the real, blocked one. A configured relay set
+aside after a region refusal is replaced by the provider relay automatically; the service
+also notices a fresh `User location is not supported` line in Antigravity logs and switches
+without a restart. `smart_dns_fallback = yes` (default) keeps that rescue working even when
+`smart_dns = no`; set it to `no` to keep providers completely disabled. For browsers every
+healthy address is written into the DNS answer, so one blocked address does not take the
+page down. `relay_list` can add addresses from an HTTPS URL or a local file; every entry
+must be a public IPv4 address and the last good list is kept when a download fails.
 
 With `smart_dns = yes` chai also asks public Smart DNS providers for their relay
 addresses. A provider is asked on `udp/53` first; a network that drops or rewrites that
@@ -362,7 +366,8 @@ account, stays where it is.
 
 **Do I need to buy a relay?** Not necessarily. With `smart_dns = yes` chai asks public Smart
 DNS providers and verifies every answer with a real TLS request; `relay =` adds your own
-addresses as a fallback. No relay address is baked into the project.
+addresses first and keeps Smart DNS as the automatic fallback when a relay is rejected.
+No relay address is baked into the project.
 
 **What does it change on my system?** Only `chai install` writes: the service unit, scoped
 DNS rules, a shell block, the binary and the config. `chai` and `chai run` change nothing,

@@ -71,6 +71,7 @@ const ANTIGRAVITY: &[&str] = &[
     "daily-cloudcode-pa.sandbox.googleapis.com",
     "autopush-cloudcode-pa.sandbox.googleapis.com",
     "aicode.googleapis.com",
+    "play.googleapis.com",
     "businessaicode.googleapis.com",
     "agentaicode.googleapis.com",
     "autopush-aicode.sandbox.googleapis.com",

@@ -44,7 +44,7 @@ pub(crate) fn env_block(config: &Config, shell: Shell) -> String {
         Shell::Posix => {
             let _ = writeln!(
                 out,
-                "if ! command -v nc >/dev/null 2>&1 || nc -z -w 1 127.0.0.1:{port} >/dev/null 2>&1; then"
+                "if ! command -v nc >/dev/null 2>&1 || nc -z -w 1 127.0.0.1 {port} >/dev/null 2>&1; then"
             );
             for (key, value) in lines {
                 let _ = writeln!(out, "  export {key}=\"{value}\"");
@@ -54,7 +54,7 @@ pub(crate) fn env_block(config: &Config, shell: Shell) -> String {
         Shell::Fish => {
             let _ = writeln!(
                 out,
-                "if not command -q nc; or nc -z -w 1 127.0.0.1:{port} >/dev/null 2>&1"
+                "if not command -q nc; or nc -z -w 1 127.0.0.1 {port} >/dev/null 2>&1"
             );
             for (key, value) in lines {
                 let _ = writeln!(out, "    set -gx {key} \"{value}\"");
@@ -180,10 +180,10 @@ mod tests {
     #[test]
     fn the_block_exports_only_while_the_proxy_answers() {
         let block = env_block(&Config::default(), Shell::Posix);
-        assert!(block.contains("nc -z -w 1 127.0.0.1:8899"));
+        assert!(block.contains("nc -z -w 1 127.0.0.1 8899"));
         assert!(block.contains("  export HTTPS_PROXY="));
         let fish = env_block(&Config::default(), Shell::Fish);
-        assert!(fish.contains("nc -z -w 1 127.0.0.1:8899"));
+        assert!(fish.contains("nc -z -w 1 127.0.0.1 8899"));
         assert!(fish.contains("    set -gx HTTPS_PROXY \""));
     }
 
@@ -210,8 +210,8 @@ mod tests {
                 Shell::Posix,
             ),
         );
-        assert!(second.contains("127.0.0.1:9000"));
-        assert!(!second.contains("127.0.0.1:8899"));
+        assert!(second.contains("127.0.0.1 9000"));
+        assert!(!second.contains("127.0.0.1 8899"));
         assert_eq!(second.matches(BEGIN).count(), 1);
     }
 

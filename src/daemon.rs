@@ -18,6 +18,8 @@ use crate::ui::Style;
 use crate::watch::{Reason, Watch};
 use crate::web as browser;
 
+mod refusal;
+
 const TICK: Duration = Duration::from_secs(1);
 const REFRESH_TICKS: u32 = 300;
 /// How often the routed browser surfaces are probed between plans.
@@ -67,6 +69,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     let mut watch = Watch::default();
     let mut watched: Option<Instant> = None;
     let mut last_update_check: Option<Instant> = None;
+    let mut antigravity_logs = crate::logs::Monitor::new();
 
     loop {
         if signals::stopped() {
@@ -75,10 +78,11 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
         ensure_alive(style, &mut proxy, &mut resolver);
         refresh_upstream(style, resolver.as_ref(), ticks);
         let switch = switch_due(proxy.as_ref(), &mut failures, &mut switched);
+        let fallback = refusal::due(style, &config, proxy.as_ref(), &mut antigravity_logs, ticks);
         let failed = watch_failed(&mut watch, ticks, config.timeout);
         let broken = !failed.is_empty();
         let down = broken && crate::planner::held_for(&crate::config::data_dir()).is_some();
-        let rebuild = switch || watch_due(broken, down, &mut watched);
+        let rebuild = switch || fallback || watch_due(broken, down, &mut watched);
         if rebuild && broken {
             style.warn("watch", &format!("{}; rebuilding", describe_watch(&failed)));
         }

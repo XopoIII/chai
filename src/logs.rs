@@ -6,7 +6,7 @@
 //! blamed for the current failure) and maps the newest refusal to the layer
 //! that owns it: location, plans/licence, verification or an unpatched build.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -132,11 +132,25 @@ pub(crate) fn doctor_check() -> Check {
     }
 }
 
-/// Known log roots for the current user.
+/// Known log roots for the current user and the local accounts a service may run for.
 fn default_paths() -> Vec<PathBuf> {
-    let home = std::env::var_os("HOME")
+    let mut homes: Vec<PathBuf> = std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
-        .map_or_else(PathBuf::default, PathBuf::from);
+        .map(PathBuf::from)
+        .into_iter()
+        .collect();
+    #[cfg(unix)]
+    for root in ["/Users", "/home"] {
+        let Ok(entries) = std::fs::read_dir(root) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() && !homes.contains(&path) {
+                homes.push(path);
+            }
+        }
+    }
     let appdata = std::env::var_os("APPDATA").map(PathBuf::from);
     let platform = if cfg!(target_os = "macos") {
         "macos"
@@ -145,7 +159,13 @@ fn default_paths() -> Vec<PathBuf> {
     } else {
         "linux"
     };
-    candidates_for(&home, appdata.as_deref(), platform)
+    let mut paths = Vec::new();
+    for home in &homes {
+        paths.extend(candidates_for(home, appdata.as_deref(), platform));
+    }
+    paths.sort();
+    paths.dedup();
+    paths
 }
 
 /// Candidate paths for one home directory, separated for tests.
@@ -381,6 +401,75 @@ fn now_secs() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |duration| duration.as_secs())
+}
+
+/// Watches Antigravity logs for region refusals appended while the service runs.
+#[derive(Debug, Default)]
+pub(crate) struct Monitor {
+    seen: BTreeMap<PathBuf, u64>,
+    initialized: bool,
+}
+
+impl Monitor {
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    /// Returns the log when it gained a location refusal since the last call.
+    pub(crate) fn location_block(&mut self) -> Option<PathBuf> {
+        self.poll(&default_paths())
+    }
+
+    fn poll(&mut self, paths: &[PathBuf]) -> Option<PathBuf> {
+        if !self.initialized {
+            for path in paths {
+                if let Ok(len) = std::fs::metadata(path).map(|meta| meta.len()) {
+                    self.seen.insert(path.clone(), len);
+                }
+            }
+            self.initialized = true;
+            return None;
+        }
+        let mut found = None;
+        for path in paths {
+            let Ok(len) = std::fs::metadata(path).map(|meta| meta.len()) else {
+                continue;
+            };
+            let start = self.seen.get(path).copied().unwrap_or(0);
+            let begin = if len >= start {
+                start.max(len.saturating_sub(TAIL_BYTES))
+            } else {
+                len.saturating_sub(TAIL_BYTES)
+            };
+            self.seen.insert(path.clone(), len);
+            if len <= begin {
+                continue;
+            }
+            if let Some(chunk) = read_range(path, begin, len - begin)
+                && location_block_in(&chunk)
+            {
+                found.get_or_insert_with(|| path.clone());
+            }
+        }
+        found
+    }
+}
+
+/// Reads at most one tail window starting at `start`.
+fn read_range(path: &Path, start: u64, len: u64) -> Option<String> {
+    let mut file = std::fs::File::open(path).ok()?;
+    file.seek(SeekFrom::Start(start)).ok()?;
+    let mut bytes = Vec::new();
+    file.take(len.min(TAIL_BYTES))
+        .read_to_end(&mut bytes)
+        .ok()?;
+    Some(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// True when any line in `text` names a location refusal.
+fn location_block_in(text: &str) -> bool {
+    text.lines()
+        .any(|line| classify_line(&line.to_ascii_lowercase()) == Some(Verdict::LocationBlock))
 }
 
 #[cfg(test)]

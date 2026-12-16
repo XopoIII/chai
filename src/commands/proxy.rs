@@ -39,8 +39,8 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
             ),
         );
     }
-    for (index, check) in found.healthy.iter().enumerate() {
-        let smart = if index == 0 && found.smart {
+    for check in &found.healthy {
+        let smart = if found.smart.as_deref() == Some(check.ip.as_str()) {
             " · smart dns"
         } else {
             ""

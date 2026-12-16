@@ -47,7 +47,7 @@ use google::{google_ok, google_range};
 /// for half an hour, and a failed group is not retried for fifteen minutes, so
 /// a normal plan makes no Smart DNS queries at all.
 pub(crate) fn resolve(config: &Config, timeout: u64) -> BTreeMap<String, Vec<Ipv4Addr>> {
-    if !config.smart_dns {
+    if !active(config) {
         return BTreeMap::new();
     }
     let providers = providers(config);
@@ -154,13 +154,23 @@ fn insert_result(
     }
 }
 
+/// True when providers may be asked now: always with `smart_dns`, or as a
+/// fallback while a relay is set aside after a region refusal.
+fn active(config: &Config) -> bool {
+    active_with(config, !crate::quarantine::aside().is_empty())
+}
+
+fn active_with(config: &Config, quarantined: bool) -> bool {
+    config.smart_dns || (config.smart_dns_fallback && quarantined)
+}
+
 /// The verified provider relay that serves `host`, when Smart DNS found one.
 ///
 /// Only groups that name `host` are asked. [`resolve`] caches the answer for
 /// half an hour, so a healthy plan turns this into a cache read; the network
 /// work happens only when the providers have to be asked again.
 pub(crate) fn relay_for(config: &Config, host: &str, timeout: u64) -> Option<Ipv4Addr> {
-    if !config.smart_dns {
+    if !active(config) {
         return None;
     }
     let group = crate::web::GROUPS.iter().find(|group| {

@@ -187,6 +187,12 @@ impl Proxy {
         primary
     }
 
+    /// The first address pinned for `host`, the address that carries requests.
+    pub(crate) fn primary_for(&self, host: &str) -> Option<String> {
+        let routes = self.routes.read().ok()?;
+        routes.get(host).and_then(|list| list.first()).cloned()
+    }
+
     /// Asks the accept loop to stop.
     pub(crate) fn stop(&self) {
         self.running.store(false, Ordering::Relaxed);

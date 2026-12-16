@@ -137,3 +137,31 @@ fn same_file_spelled_twice_is_listed_once() {
     assert_eq!(report.count, 1);
     let _ = std::fs::remove_dir_all(&home);
 }
+
+fn append(path: &Path, text: &str) {
+    use std::io::Write as _;
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(path)
+        .expect("append");
+    file.write_all(text.as_bytes()).expect("write");
+}
+
+#[test]
+fn monitor_reports_only_a_new_location_refusal() {
+    let home = temp_home("monitor");
+    let path = home.join(".gemini/antigravity-cli/log/cli-2026.log");
+    write(&path, "E1216 13:42:40 old User location is not supported\n");
+    let paths = std::slice::from_ref(&path);
+    let mut monitor = Monitor::new();
+    assert_eq!(monitor.poll(paths), None);
+    append(&path, "I1216 13:43:00 healthy session\n");
+    assert_eq!(monitor.poll(paths), None);
+    append(
+        &path,
+        "E1216 13:55:35 User location is not supported for the API use.\n",
+    );
+    assert_eq!(monitor.poll(paths), Some(path.clone()));
+    assert_eq!(monitor.poll(paths), None);
+    let _ = std::fs::remove_dir_all(&home);
+}

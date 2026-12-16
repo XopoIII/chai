@@ -33,7 +33,11 @@ pub(crate) fn doctor_check(config: &Config, timeout: u64) -> Option<crate::check
         return Some(crate::checks::Check {
             name: "smart dns".to_owned(),
             ok: true,
-            detail: "off".to_owned(),
+            detail: if config.smart_dns_fallback {
+                "off · used as fallback when a relay is set aside".to_owned()
+            } else {
+                "off".to_owned()
+            },
         });
     }
     let providers = providers(config);
