@@ -139,18 +139,7 @@ fn default_paths() -> Vec<PathBuf> {
         .map(PathBuf::from)
         .into_iter()
         .collect();
-    #[cfg(unix)]
-    for root in ["/Users", "/home"] {
-        let Ok(entries) = std::fs::read_dir(root) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.is_dir() && !homes.contains(&path) {
-                homes.push(path);
-            }
-        }
-    }
+    add_local_homes(&mut homes);
     let appdata = std::env::var_os("APPDATA").map(PathBuf::from);
     let platform = if cfg!(target_os = "macos") {
         "macos"
@@ -314,6 +303,24 @@ fn identity_key(path: &Path, _metadata: &std::fs::Metadata) -> String {
         .unwrap_or_else(|_| path.to_path_buf())
         .to_string_lossy()
         .to_ascii_lowercase()
+}
+
+/// Adds other local accounts so a root service can read the user's CLI logs.
+fn add_local_homes(homes: &mut Vec<PathBuf>) {
+    #[cfg(unix)]
+    for root in ["/Users", "/home"] {
+        let Ok(entries) = std::fs::read_dir(root) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() && !homes.contains(&path) {
+                homes.push(path);
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = homes;
 }
 
 /// Reads the tail of a log and returns the newest refusal verdict.
