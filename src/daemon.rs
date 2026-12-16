@@ -19,6 +19,7 @@ use crate::watch::{Reason, Watch};
 use crate::web as browser;
 
 mod refusal;
+mod rotate;
 
 const TICK: Duration = Duration::from_secs(1);
 const REFRESH_TICKS: u32 = 300;
@@ -70,6 +71,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     let mut watched: Option<Instant> = None;
     let mut last_update_check: Option<Instant> = None;
     let mut antigravity_logs = crate::logs::Monitor::new();
+    let mut rotation = rotate::Rotation::default();
 
     loop {
         if signals::stopped() {
@@ -77,8 +79,18 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
         }
         ensure_alive(style, &mut proxy, &mut resolver);
         refresh_upstream(style, resolver.as_ref(), ticks);
-        let switch = switch_due(proxy.as_ref(), &mut failures, &mut switched);
-        let fallback = refusal::due(style, &config, proxy.as_ref(), &mut antigravity_logs, ticks);
+        let mut switch = switch_due(proxy.as_ref(), &mut failures, &mut switched);
+        if switch && rotation.on_failures(style, &config, proxy.as_ref()) {
+            switch = false;
+        }
+        let fallback = refusal::due(
+            style,
+            &config,
+            proxy.as_ref(),
+            &mut rotation,
+            &mut antigravity_logs,
+            ticks,
+        );
         let failed = watch_failed(&mut watch, ticks, config.timeout);
         let broken = !failed.is_empty();
         let down = broken && crate::planner::held_for(&crate::config::data_dir()).is_some();
@@ -123,6 +135,11 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
         sleep(TICK);
     }
 
+    shutdown(style, resolver, proxy)
+}
+
+/// Stops the listeners and restores the browser resolver files.
+fn shutdown(style: &Style, resolver: Option<DnsRelay>, proxy: Option<Proxy>) -> ExitCode {
     if let Some(relay) = &resolver {
         relay.stop();
     }

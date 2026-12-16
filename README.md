@@ -20,7 +20,7 @@ its questions a single time: the background service, update checks, and one live
 that proves the path. `chai check` repeats that verdict whenever you want it:
 
 ```text
-  chai 0.28.0
+  chai 0.29.0
   ✓ models  34 available
   ✓ live    the proxied path works end to end
   · relay   45.91.138.24
@@ -241,6 +241,7 @@ ecs_subnet = 45.131.64.0/24
 relay_list = https://raw.githubusercontent.com/XopoIII/chai/main/relays.txt
 smart_dns = yes
 smart_dns_fallback = yes
+# relay_rotate = /usr/bin/ssh -i /etc/chai/rotate_key root@relay rotate
 # smart_dns_doh = yes
 # smart_dns_providers = 193.233.112.88, 153.80.200.170
 # providers_list = https://raw.githubusercontent.com/XopoIII/chai/main/providers.txt
@@ -255,7 +256,10 @@ provider asked for GitHub or xAI answers with the real, blocked one. A configure
 aside after a region refusal is replaced by the provider relay automatically; the service
 also notices a fresh `User location is not supported` line in Antigravity logs and switches
 without a restart. `smart_dns_fallback = yes` (default) keeps that rescue working even when
-`smart_dns = no`; set it to `no` to keep providers completely disabled. For browsers every
+`smart_dns = no`; set it to `no` to keep providers completely disabled. When the active
+configured relay stops working because of a region refusal or repeated connection failures,
+`relay_rotate =` runs an optional command (for example an SSH call that rotates the relay's
+egress) and keeps the same configured relay first if the command succeeds. For browsers every
 healthy address is written into the DNS answer, so one blocked address does not take the
 page down. `relay_list` can add addresses from an HTTPS URL or a local file; every entry
 must be a public IPv4 address and the last good list is kept when a download fails.

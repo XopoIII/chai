@@ -4,6 +4,15 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## 0.29.0 - 2026-12-16
+
+### Added
+
+- `relay_rotate =` runs an optional command after a fresh Antigravity region refusal or
+  two failed connections through the active configured relay. The command runs with a 25
+  second timeout and a 20 second cooldown; success keeps the configured relay first and
+  clears its set-aside mark, while failure falls back to Smart DNS.
+
 ## 0.28.0 - 2026-12-16
 
 ### Added

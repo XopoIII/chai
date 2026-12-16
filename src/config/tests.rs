@@ -144,6 +144,23 @@ fn reads_the_proxy_port_and_rejects_privileged_ones() {
 }
 
 #[test]
+fn reads_the_relay_rotate_command() {
+    assert!(Config::default().relay_rotate.is_none());
+    let config = Config::parse("relay_rotate = /bin/sh /tmp/rotate.sh --now\n");
+    assert_eq!(
+        config.relay_rotate.as_deref(),
+        Some("/bin/sh /tmp/rotate.sh --now")
+    );
+    assert_eq!(
+        Config::parse("rotate_command = /tmp/rotate\n")
+            .relay_rotate
+            .as_deref(),
+        Some("/tmp/rotate")
+    );
+    assert!(Config::parse("relay_rotate =\n").relay_rotate.is_none());
+}
+
+#[test]
 fn smart_dns_fallback_defaults_on_and_can_be_disabled() {
     assert!(Config::default().smart_dns_fallback);
     assert!(Config::parse("smart_dns = no\n").smart_dns_fallback);

@@ -1,0 +1,180 @@
+//! Runs the configured relay-rotation command after a region or network failure.
+//!
+//! The command belongs to the user: it may restart a tunnel on the relay VPS,
+//! switch a provider egress or call a local script. The service only enforces a
+//! cooldown and the connection-failure threshold so a broken command cannot
+//! turn into a restart loop.
+
+use std::io::Read;
+use std::process::{Command, Stdio};
+use std::thread::sleep;
+use std::time::{Duration, Instant};
+
+use crate::config::Config;
+use crate::proxy::Proxy;
+use crate::ui::Style;
+
+/// Shortest gap between two rotations triggered by the same process.
+const COOLDOWN: Duration = Duration::from_secs(20);
+/// How long the external rotation command may run.
+const COMMAND_TIMEOUT: Duration = Duration::from_secs(25);
+/// Polling step while the external command is running.
+const WAIT_STEP: Duration = Duration::from_millis(100);
+
+/// Rotation throttling state owned by the service loop.
+#[derive(Debug, Default)]
+pub(super) struct Rotation {
+    last: Option<Instant>,
+    failure_base: Option<u64>,
+}
+
+impl Rotation {
+    /// Rotates the egress after a region refusal from the active relay.
+    pub(super) fn on_refusal(&mut self, style: &Style, config: &Config, relay: &str) -> bool {
+        self.run(style, config, Some(relay), "region refusal")
+    }
+
+    /// Rotates the egress after repeated failed connections through the relay.
+    pub(super) fn on_failures(
+        &mut self,
+        style: &Style,
+        config: &Config,
+        proxy: Option<&Proxy>,
+    ) -> bool {
+        let Some(active) = proxy else {
+            return false;
+        };
+        let epoch = active.failures();
+        let Some(base) = self.failure_base else {
+            self.failure_base = Some(epoch);
+            return false;
+        };
+        if epoch.saturating_sub(base) < 2 {
+            return false;
+        }
+        self.failure_base = Some(epoch);
+        let Some(relay) = active_relay(config, active) else {
+            return false;
+        };
+        self.run(style, config, Some(&relay), "connection failures")
+    }
+
+    fn run(&mut self, style: &Style, config: &Config, relay: Option<&str>, reason: &str) -> bool {
+        let Some(command) = config.relay_rotate.as_deref() else {
+            return false;
+        };
+        if relay.is_none() {
+            return false;
+        }
+        if self.last.is_some_and(|at| at.elapsed() < COOLDOWN) {
+            return false;
+        }
+        self.last = Some(Instant::now());
+        match execute(command) {
+            Ok(detail) => {
+                style.ok("relay", &format!("egress rotated after {reason}"));
+                if !detail.is_empty() && std::env::var_os("CHAI_DEBUG").is_some() {
+                    style.info("rotate", detail.lines().next().unwrap_or_default());
+                }
+                if let Some(relay) = relay {
+                    crate::quarantine::clear_relay(relay);
+                }
+                true
+            }
+            Err(error) => {
+                style.warn("relay", &format!("egress rotation failed: {error}"));
+                false
+            }
+        }
+    }
+}
+
+/// True when the active relay for the primary host is a configured address.
+fn active_relay(config: &Config, proxy: &Proxy) -> Option<String> {
+    let host = config.hosts.first()?;
+    let relay = proxy.primary_for(host)?;
+    crate::relaylist::merged(config)
+        .iter()
+        .any(|known| known == &relay)
+        .then_some(relay)
+}
+
+/// Runs the configured command with a hard deadline.
+fn execute(command: &str) -> Result<String, String> {
+    execute_for(command, COMMAND_TIMEOUT)
+}
+
+fn execute_for(command: &str, timeout: Duration) -> Result<String, String> {
+    let mut child = Command::new("sh")
+        .arg("-c")
+        .arg(command)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| format!("cannot start: {error}"))?;
+    let deadline = Instant::now() + timeout;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                let mut stdout = String::new();
+                if let Some(mut pipe) = child.stdout.take() {
+                    let _ = pipe.read_to_string(&mut stdout);
+                }
+                let mut stderr = String::new();
+                if let Some(mut pipe) = child.stderr.take() {
+                    let _ = pipe.read_to_string(&mut stderr);
+                }
+                let text = stdout.trim().to_owned();
+                if status.success() {
+                    return Ok(text);
+                }
+                let error = stderr.trim().to_owned();
+                let detail = if error.is_empty() { text } else { error };
+                return Err(if detail.is_empty() {
+                    format!("command exited with {status}")
+                } else {
+                    detail.lines().next().unwrap_or_default().to_owned()
+                });
+            }
+            Ok(None) if Instant::now() >= deadline => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err("command timed out".to_owned());
+            }
+            Ok(None) => sleep(WAIT_STEP),
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(error.to_string());
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_command_returns_trimmed_output_on_success() {
+        assert_eq!(
+            execute_for("printf '  rotated\\n'", Duration::from_secs(2)).as_deref(),
+            Ok("rotated")
+        );
+    }
+
+    #[test]
+    fn a_failing_command_reports_its_first_error_line() {
+        let error = execute_for("echo 'first line' >&2; exit 3", Duration::from_secs(2))
+            .err()
+            .unwrap_or_default();
+        assert!(error.contains("first line"));
+    }
+
+    #[test]
+    fn a_silent_timeout_is_an_error() {
+        let error = execute_for("sleep 30", Duration::from_millis(150)).err();
+        assert_eq!(error.as_deref(), Some("command timed out"));
+    }
+}

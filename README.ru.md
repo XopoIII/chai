@@ -18,7 +18,7 @@ curl -fsSL https://github.com/XopoIII/chai/releases/latest/download/install.sh |
 доказывает путь. `chai check` повторяет этот вердикт в любой момент:
 
 ```text
-  chai 0.28.0
+  chai 0.29.0
   ✓ models  34 available
   ✓ live    the proxied path works end to end
   · relay   45.91.138.24
@@ -239,6 +239,7 @@ ecs_subnet = 45.131.64.0/24
 relay_list = https://raw.githubusercontent.com/XopoIII/chai/main/relays.txt
 smart_dns = yes
 smart_dns_fallback = yes
+# relay_rotate = /usr/bin/ssh -i /etc/chai/rotate_key root@relay rotate
 # smart_dns_providers = 193.233.112.88, 153.80.200.170
 # providers_list = https://raw.githubusercontent.com/XopoIII/chai/main/providers.txt
 # catalog = https://raw.githubusercontent.com/XopoIII/chai/main/catalog.txt
@@ -253,7 +254,10 @@ smart_dns_fallback = yes
 автоматически заменяется relay провайдера; служба также замечает свежую строку
 `User location is not supported` в логах Antigravity и переключается без перезапуска.
 `smart_dns_fallback = yes` (по умолчанию) сохраняет этот запасной путь даже при
-`smart_dns = no`; поставьте `no`, чтобы полностью отключить провайдеров. Для браузеров в
+`smart_dns = no`; поставьте `no`, чтобы полностью отключить провайдеров. Если активный
+настроенный relay перестаёт работать из-за отказа по региону или повторных ошибок
+соединения, `relay_rotate =` запускает необязательную команду (например SSH-вызов,
+меняющий egress на сервере relay); при успехе настроенный relay остаётся первым. Для браузеров в
 DNS-ответ попадают все здоровые адреса, поэтому один заблокированный адрес не роняет
 страницу. `relay_list` добавляет адреса из HTTPS-ссылки или локального файла; записи
 проверяются как публичные IPv4, а последний удачный список сохраняется при ошибке

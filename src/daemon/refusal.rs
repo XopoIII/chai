@@ -4,6 +4,8 @@ use crate::config::Config;
 use crate::proxy::Proxy;
 use crate::ui::Style;
 
+use super::rotate::Rotation;
+
 /// How often the service scans Antigravity logs for a region refusal.
 const TICKS: u32 = 5;
 
@@ -12,6 +14,7 @@ pub(super) fn due(
     style: &Style,
     config: &Config,
     proxy: Option<&Proxy>,
+    rotation: &mut Rotation,
     monitor: &mut crate::logs::Monitor,
     ticks: u32,
 ) -> bool {
@@ -20,7 +23,7 @@ pub(super) fn due(
     }
     monitor
         .location_block()
-        .is_some_and(|path| handle_refusal(style, config, proxy, &path))
+        .is_some_and(|path| handle_refusal(style, config, proxy, rotation, &path))
 }
 
 /// Sets the active relay aside after a log reports a region refusal.
@@ -31,15 +34,9 @@ fn handle_refusal(
     style: &Style,
     config: &Config,
     proxy: Option<&Proxy>,
+    rotation: &mut Rotation,
     log: &std::path::Path,
 ) -> bool {
-    if !(config.smart_dns || config.smart_dns_fallback) {
-        style.warn(
-            "relay",
-            "Antigravity reported a region refusal; Smart DNS fallback is off",
-        );
-        return false;
-    }
     let Some(host) = config.hosts.first() else {
         return false;
     };
@@ -56,6 +53,19 @@ fn handle_refusal(
         .iter()
         .any(|(set_aside, _, _)| set_aside == &relay)
     {
+        return false;
+    }
+    if rotation.on_refusal(style, config, &relay) {
+        if std::env::var_os("CHAI_DEBUG").is_some() {
+            style.info("log", &log.display().to_string());
+        }
+        return false;
+    }
+    if !(config.smart_dns || config.smart_dns_fallback) {
+        style.warn(
+            "relay",
+            "Antigravity reported a region refusal; Smart DNS fallback is off",
+        );
         return false;
     }
     crate::quarantine::block(&relay, "Antigravity answered `location is not supported`");

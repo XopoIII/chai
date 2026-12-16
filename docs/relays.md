@@ -112,6 +112,19 @@ takes over when the configured addresses are set aside after a region refusal.
 `smart_dns_fallback = yes` (the default) allows that rescue even when
 `smart_dns = no`; set it to `no` to disable provider queries completely.
 
+## Automatic egress rotation
+
+A configured relay can keep the same address while its upstream exit changes. Set
+`relay_rotate =` to a command the service runs when a fresh Antigravity log line reports
+`User location is not supported` through the active configured relay, or after two failed
+connections through it. The service runs the command with a 25 second limit and a 20 second
+cooldown. On success it keeps the configured relay first and clears its set-aside mark; on
+failure the normal Smart DNS fallback takes over.
+
+A typical value is an SSH command with a dedicated key and a forced command on the relay
+server that rotates the tunnel or provider egress. The command is run by the service, so
+use absolute paths and a key readable by the service account.
+
 | Provider | DNS servers |
 | --- | --- |
 | Pereval (US) | `153.80.200.170` |
@@ -234,9 +247,9 @@ not serve, and repeating the same request through it changes nothing.
 `chai check` records that answer, sets the address that carried the request
 aside for 30 minutes, and the next plan, check or service start uses another
 one. The service also watches Antigravity logs every five seconds: a fresh
-`User location is not supported` line sets the active configured relay aside
-and rebuilds the CLI pins and scoped DNS rules through Smart DNS within seconds,
-without a restart. Copilot and Grok keep the configured relay. The mark expires
+`User location is not supported` line runs `relay_rotate =` when set, or sets the
+active configured relay aside and rebuilds the CLI pins and scoped DNS rules
+through Smart DNS within seconds, without a restart. Copilot and Grok keep the configured relay. The mark expires
 after 30 minutes, so the configured address is tried first again. `chai relay
 list` marks it:
 

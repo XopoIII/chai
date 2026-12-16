@@ -31,6 +31,9 @@ pub(crate) struct Config {
     pub(crate) smart_dns: bool,
     /// Let Smart DNS rescue a configured relay that a region check rejected.
     pub(crate) smart_dns_fallback: bool,
+    /// Optional command the service runs to rotate the relay egress after a
+    /// region refusal or repeated connection failures.
+    pub(crate) relay_rotate: Option<String>,
     /// Provider DNS servers; the built-in list is used when empty.
     pub(crate) smart_dns_providers: Vec<String>,
     /// Fall back to a provider's `DoH` endpoint when plain DNS is filtered.
@@ -63,6 +66,7 @@ impl Default for Config {
             catalog: None,
             smart_dns: true,
             smart_dns_fallback: true,
+            relay_rotate: None,
             smart_dns_providers: Vec::new(),
             smart_dns_doh: true,
             wsl_token: None,
@@ -273,6 +277,11 @@ impl Config {
                         "0" | "no" | "false" | "off"
                     );
                 }
+                "relay_rotate" | "rotate_command" => {
+                    if !value.is_empty() {
+                        config.relay_rotate = Some(value);
+                    }
+                }
                 "smart_dns_doh" => {
                     config.smart_dns_doh = !matches!(
                         value.to_ascii_lowercase().as_str(),
@@ -342,6 +351,7 @@ impl Config {
             && self.catalog == other.catalog
             && self.smart_dns == other.smart_dns
             && self.smart_dns_fallback == other.smart_dns_fallback
+            && self.relay_rotate == other.relay_rotate
             && left_providers == right_providers
     }
 
@@ -396,6 +406,10 @@ smart_dns = yes\n\
 # smart_dns_fallback - when a configured relay is set aside after a region\n\
 # refusal, ask Smart DNS providers for a fallback even if smart_dns is off.\n\
 smart_dns_fallback = yes\n\
+# relay_rotate - optional command the service runs when the active configured\n\
+# relay answers a region refusal or repeated connection failures stop working.\n\
+# A successful command rotates the egress and keeps the configured relay first.\n\
+# relay_rotate = /bin/sh /path/to/rotate-egress.sh\n\
 # smart_dns_providers - comma-separated provider DNS servers; the built-in\n\
 # list is used when empty.\n\
 # smart_dns_providers = 193.233.112.88, 212.109.195.93\n\

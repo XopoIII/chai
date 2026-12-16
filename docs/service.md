@@ -59,10 +59,12 @@ in place; an empty plan is thrown away and the previous rules keep serving.
 - A relay that answers and then stalls mid-transfer is reported as throttling, not as a
   missing relay: `chai doctor` names it, and the plan says how many domains behaved that
   way.
-- The service watches Antigravity logs every five seconds. A fresh location refusal sets
-  the active configured relay aside and rebuilds the proxy pins and scoped DNS rules
+- The service watches Antigravity logs every five seconds. A fresh location refusal runs
+  `relay_rotate =` when configured; if it succeeds the configured relay stays first,
+  otherwise the relay is set aside and the proxy pins and scoped DNS rules are rebuilt
   through Smart DNS without a restart. `smart_dns_fallback = yes` (the default) enables
-  that fallback even when `smart_dns = no`.
+  that fallback even when `smart_dns = no`. Two failed connections through the active
+  configured relay also trigger `relay_rotate =` with a 20 second cooldown.
 - `relay_list` in the config points at an HTTPS URL or a local file with extra addresses.
   `chai relay update` refreshes it, `chai relay list` shows the merged set, and `chai install`
   refreshes it into the system state directory. Entries must be public IPv4 addresses, so a
