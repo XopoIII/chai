@@ -167,11 +167,13 @@ fn interactive(style: &Style, args: &Args) -> Option<ExitCode> {
     let port = Config::load().proxy_port;
     let mut selected = 0usize;
     let mut state = service::status();
+    let mut local = style.clone();
     let mut screen = Screen::open()?;
     loop {
+        local.refresh_size();
         Screen::clear();
-        heading(style, state, port);
-        menu_selected(style, state, port, selected);
+        heading(&local, state, port);
+        menu_selected(&local, state, port, selected);
         let key = Screen::key();
         match key {
             Key::Up => selected = (selected + count - 1) % count,
@@ -193,11 +195,11 @@ fn interactive(style: &Style, args: &Args) -> Option<ExitCode> {
                 };
                 let action = item.action;
                 drop(screen);
-                if !perform(style, args, action) {
+                if !perform(&local, args, action) {
                     return Some(ExitCode::SUCCESS);
                 }
                 if action != Action::Relay {
-                    wait_for_back(style);
+                    wait_for_back(&local);
                 }
                 state = service::status();
                 screen = Screen::open()?;

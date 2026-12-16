@@ -160,6 +160,11 @@ impl Style {
         self.cap.width()
     }
 
+    /// Re-reads the terminal size before redrawing a full-screen view.
+    pub(crate) fn refresh_size(&mut self) {
+        self.cap.refresh_size();
+    }
+
     fn glyphs(&self) -> &'static Glyphs {
         Theme::glyphs(self.cap.unicode)
     }

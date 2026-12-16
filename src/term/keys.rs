@@ -75,8 +75,12 @@ impl Raw {
             if state.is_empty() {
                 return None;
             }
+            // `raw` also clears `opost`, which would turn every newline into a
+            // bare line feed and leave the cursor in the wrong column. The
+            // screens are drawn with `println!`, so output post-processing and
+            // the newline-to-CR-LF mapping have to stay on.
             let applied = Command::new("stty")
-                .args(["raw", "-echo"])
+                .args(["raw", "-echo", "opost", "onlcr"])
                 .stdin(Stdio::inherit())
                 .status()
                 .ok()?;

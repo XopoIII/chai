@@ -95,6 +95,16 @@ impl Cap {
     pub(crate) fn width(&self) -> usize {
         self.columns.min(MAX_COLUMNS).saturating_sub(GUTTER)
     }
+
+    /// Re-reads the terminal size after a resize.
+    pub(crate) fn refresh_size(&mut self) {
+        if io::stdout().is_terminal()
+            && let Some((columns, rows)) = sys::size()
+        {
+            self.columns = columns;
+            self.rows = rows;
+        }
+    }
 }
 
 /// Reads the `COLUMNS` override some shells export.

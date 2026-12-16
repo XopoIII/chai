@@ -4,6 +4,16 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## 0.29.1 - 2026-12-16
+
+### Fixed
+
+- The interactive menu keeps output post-processing enabled while reading raw keys, so
+  newlines return the cursor to the left edge and the items no longer drift across the
+  screen.
+- The menu re-reads the terminal size before each redraw, so resizing the window keeps the
+  layout aligned.
+
 ## 0.29.0 - 2026-12-16
 
 ### Added
