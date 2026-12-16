@@ -24,6 +24,58 @@ region. For the relay model, candidate lists and the 30-minute set-aside period,
   `400 User location is not supported for the API use` while a generic IP lookup reports a
   supported country.
 
+## Quick install with the helper scripts
+
+The repository includes a small kit in [`scripts/relay-server`](../scripts/relay-server)
+that installs the same nginx stream configuration without copying the config by hand.
+
+On the relay VPS:
+
+```sh
+git clone https://github.com/XopoIII/chai
+cd chai
+sudo ./scripts/relay-server/install.sh --dry-run
+sudo ./scripts/relay-server/install.sh
+```
+
+The installer installs nginx and the stream module when needed, writes
+`/etc/nginx/chai-relay.conf` from the template, adds its include line to
+`/etc/nginx/nginx.conf`, tests and reloads nginx, and prints the relay IP with the
+commands to run on the chai machine. It never changes the firewall: if UFW is active, run
+`sudo ufw allow 443/tcp` yourself. Backups of replaced configs are kept in
+`/var/backups/chai-relay`.
+
+Useful commands:
+
+```sh
+sudo ./scripts/relay-server/install.sh --status   # inspect config, include line and port 443
+sudo ./scripts/relay-server/install.sh --uninstall # remove config, include line and WARP helper
+sudo ./scripts/relay-server/install.sh --egress warp # add the optional WARP egress tunnel
+```
+
+The optional WARP script (`warp.sh`) uses interface `chai-warp`, table `10100`, mark
+`0x101` and nftables table `chai_relay_warp`; its endpoints live in
+`/etc/chai-relay/warp/endpoints`. It routes only nginx worker TCP/443 traffic through
+WireGuard. Run `sudo ./scripts/relay-server/warp.sh status` to inspect it,
+`sudo ./scripts/relay-server/warp.sh rotate` to change the egress address, or
+`sudo ./scripts/relay-server/warp.sh uninstall` to remove it. If the nearest
+WARP exit is rejected, pass another endpoint with `--endpoint HOST:PORT` or add several
+lines to `endpoints`; rotation cycles through them. Public NAT64 gateways are third-party
+services with their own rules, and your own tunnel or a clean VPS network is more reliable.
+
+On the machine that runs chai, after adding the relay address, create the dedicated
+rotation key with the helper:
+
+```sh
+sudo ./scripts/relay-server/setup-rotation.sh --relay-ip RELAY_IP
+```
+
+It creates a root-only key, updates `relay_rotate =` in the system chai config when the
+config exists, and prints the forced-command line to append to
+`/root/.ssh/authorized_keys` on the relay VPS. Copy that line to the VPS, test the printed
+`status` command, then restart the chai service. The manual instructions below explain
+each piece in detail.
+
 ## Steps
 
 1. Install nginx with the stream module and open only TCP 443:
@@ -167,21 +219,23 @@ SSH, DNS and package updates, must stay on the normal route.
    sudo install -d -m 700 /etc/wireguard/warp
    ```
    Generate a WARP profile with `wgcf register --accept-tos` and `wgcf generate`, then
-   create `/etc/wireguard/wgcf.conf` with `Table = off`, an address such as
-   `172.16.0.2/32`, `AllowedIPs = 0.0.0.0/0`, and the peer's `Endpoint`. The default
+   create a WireGuard config such as `/etc/wireguard/chai-warp.conf` with `Table = off`,
+   an address such as `172.16.0.2/32`, `AllowedIPs = 0.0.0.0/0`, and the peer's
+   `Endpoint`. The helper script names the interface `chai-warp` and the files
+   `/etc/chai-relay/warp/*`; the snippets below use those names. The default
    nearest WARP exit can itself be rejected; this installation used US endpoints and must
    be tested with `agy` rather than assumed to work. Remove `DNS =` from the profile so
    wg-quick does not overwrite the VPS resolver.
 2. Mark only nginx's outbound HTTPS connections and route them through the tunnel. Check
    the nginx worker UID first (`id -u www-data`, normally `33`):
    ```sh
-   nft add table inet chai_warp
-   nft 'add chain inet chai_warp output { type route hook output priority mangle; policy accept; }'
-   nft 'add rule inet chai_warp output meta skuid 33 tcp dport 443 meta mark set 0x1'
-   nft 'add chain inet chai_warp postrouting { type nat hook postrouting priority srcnat; policy accept; }'
-   nft 'add rule inet chai_warp postrouting oifname "wgcf" snat ip to 172.16.0.2'
-   ip route replace default dev wgcf table 100
-   ip rule add fwmark 0x1 table 100 priority 100
+   nft add table inet chai_relay_warp
+   nft 'add chain inet chai_relay_warp output { type route hook output priority mangle; policy accept; }'
+   nft 'add rule inet chai_relay_warp output meta skuid 33 tcp dport 443 meta mark set 0x101'
+   nft 'add chain inet chai_relay_warp postrouting { type nat hook postrouting priority srcnat; policy accept; }'
+   nft 'add rule inet chai_relay_warp postrouting oifname "chai-warp" snat ip to 172.16.0.2'
+   ip route replace default dev chai-warp table 10100
+   ip rule add fwmark 0x101 table 10100 priority 10100
    ```
    The `type route` output hook is what makes the packet mark affect the route lookup.
    Keep these rules in an idempotent script and restore them when the tunnel starts; test
@@ -212,7 +266,7 @@ On the VPS, create a dedicated key whose public half is restricted by a forced c
 `/root/.ssh/authorized_keys`:
 
 ```text
-command="/usr/local/sbin/chai-warp-sshd.sh",no-port-forwarding,no-agent-forwarding,no-pty,no-X11-forwarding ssh-ed25519 AAAA... chai-relay-rotate
+command="/usr/local/sbin/chai-relay-warp-sshd.sh",no-port-forwarding,no-agent-forwarding,no-pty,no-X11-forwarding ssh-ed25519 AAAA... chai-relay-rotate
 ```
 
 The forced command should accept only `status` for a read-only egress check and `rotate`

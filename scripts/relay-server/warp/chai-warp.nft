@@ -1,0 +1,10 @@
+table inet __NFT_TABLE__ {
+    chain output {
+        type route hook output priority mangle; policy accept;
+        meta skuid __NGINX_UID__ tcp dport 443 meta mark set __MARK__
+    }
+    chain postrouting {
+        type nat hook postrouting priority srcnat; policy accept;
+        oifname "__IFACE__" snat ip to __SNAT__
+    }
+}

@@ -13,6 +13,13 @@ All notable changes to chai are recorded here. The format follows
   second timeout and a 20 second cooldown; success keeps the configured relay first and
   clears its set-aside mark, while failure falls back to Smart DNS.
 
+### Documentation
+
+- Added [Running your own relay server](docs/relay-server.md) in English and Russian and
+  the `scripts/relay-server` helper kit: `install.sh` with `--dry-run`, `--status`,
+  `--uninstall` and optional `--egress warp`, `warp.sh`, and `setup-rotation.sh` for the
+  dedicated rotation key and forced-command line.
+
 ## 0.28.0 - 2026-12-16
 
 ### Added

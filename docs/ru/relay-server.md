@@ -24,6 +24,58 @@
   `400 User location is not supported for the API use`, хотя обычный IP-сервис показывает
   поддерживаемую страну.
 
+## Быстрая установка помощниками
+
+В репозитории есть небольшой набор в [`scripts/relay-server`](../../scripts/relay-server),
+который устанавливает ту же конфигурацию nginx stream без ручного копирования.
+
+На VPS релея:
+
+```sh
+git clone https://github.com/XopoIII/chai
+cd chai
+sudo ./scripts/relay-server/install.sh --dry-run
+sudo ./scripts/relay-server/install.sh
+```
+
+Установщик при необходимости ставит nginx и модуль stream, записывает
+`/etc/nginx/chai-relay.conf` из шаблона, добавляет строку include в
+`/etc/nginx/nginx.conf`, проверяет и перезагружает nginx и печатает IP релея с командами
+для машины с chai. Файрвол он не меняет: если UFW включён, выполните
+`sudo ufw allow 443/tcp` сами. Резервные копии заменённых конфигов лежат в
+`/var/backups/chai-relay`.
+
+Полезные команды:
+
+```sh
+sudo ./scripts/relay-server/install.sh --status   # состояние конфига, include и порта 443
+sudo ./scripts/relay-server/install.sh --uninstall # удалить конфиг, include и WARP-помощник
+sudo ./scripts/relay-server/install.sh --egress warp # добавить необязательный WARP-выход
+```
+
+Необязательный WARP-скрипт (`warp.sh`) использует интерфейс `chai-warp`, таблицу
+`10100`, метку `0x101` и таблицу nftables `chai_relay_warp`; его эндпоинты лежат в
+`/etc/chai-relay/warp/endpoints`. Через WireGuard идёт только TCP/443 worker-процессов
+nginx. Проверить его: `sudo ./scripts/relay-server/warp.sh status`, сменить выход:
+`sudo ./scripts/relay-server/warp.sh rotate`, удалить:
+`sudo ./scripts/relay-server/warp.sh uninstall`. Если ближайший выход WARP отклоняют,
+передайте другой эндпоинт через `--endpoint HOST:PORT` или добавьте несколько строк в
+`endpoints`; смена перебирает их по кругу. Публичные NAT64-шлюзы — сторонние сервисы со
+своими правилами, надёжнее свой туннель или чистая сеть VPS.
+
+На машине, где работает chai, после добавления адреса релея создайте отдельный ключ
+смены выхода помощником:
+
+```sh
+sudo ./scripts/relay-server/setup-rotation.sh --relay-ip RELAY_IP
+```
+
+Он создаёт ключ, доступный только root, обновляет `relay_rotate =` в системном конфиге
+chai, если конфиг есть, и печатает строку forced command для добавления в
+`/root/.ssh/authorized_keys` на VPS релея. Скопируйте эту строку на VPS, проверьте
+напечатанную команду `status` и перезапустите службу chai. Ручные инструкции ниже
+разбирают каждую часть подробно.
+
 ## Шаги
 
 1. Установите nginx с модулем `stream` и откройте только TCP 443:
@@ -168,21 +220,23 @@ WireGuard-интерфейс только исходящие соединени�
    sudo install -d -m 700 /etc/wireguard/warp
    ```
    Создайте WARP-профиль командами `wgcf register --accept-tos` и `wgcf generate`, затем
-   положите в `/etc/wireguard/wgcf.conf` параметры `Table = off`, адрес вроде
-   `172.16.0.2/32`, `AllowedIPs = 0.0.0.0/0` и `Endpoint` пира. Ближайший выход WARP по
+   положите параметры `Table = off`, адрес вроде `172.16.0.2/32`,
+   `AllowedIPs = 0.0.0.0/0` и `Endpoint` пира в конфиг вроде
+   `/etc/wireguard/chai-warp.conf`. Помощник называет интерфейс `chai-warp`, а файлы
+   лежат в `/etc/chai-relay/warp/*`; в сниппетах ниже используются эти имена. Ближайший выход WARP по
    умолчанию тоже может быть отклонён; в этой установке использовались US-эндпоинты, и
    проверять их нужно через `agy`, а не считать рабочими заранее. Удалите строку `DNS =`
    из профиля, чтобы wg-quick не перезаписал резолвер VPS.
 2. Помечайте только исходящие HTTPS-соединения nginx и направляйте их в туннель. Сначала
    проверьте UID worker-процесса (`id -u www-data`, обычно `33`):
    ```sh
-   nft add table inet chai_warp
-   nft 'add chain inet chai_warp output { type route hook output priority mangle; policy accept; }'
-   nft 'add rule inet chai_warp output meta skuid 33 tcp dport 443 meta mark set 0x1'
-   nft 'add chain inet chai_warp postrouting { type nat hook postrouting priority srcnat; policy accept; }'
-   nft 'add rule inet chai_warp postrouting oifname "wgcf" snat ip to 172.16.0.2'
-   ip route replace default dev wgcf table 100
-   ip rule add fwmark 0x1 table 100 priority 100
+   nft add table inet chai_relay_warp
+   nft 'add chain inet chai_relay_warp output { type route hook output priority mangle; policy accept; }'
+   nft 'add rule inet chai_relay_warp output meta skuid 33 tcp dport 443 meta mark set 0x101'
+   nft 'add chain inet chai_relay_warp postrouting { type nat hook postrouting priority srcnat; policy accept; }'
+   nft 'add rule inet chai_relay_warp postrouting oifname "chai-warp" snat ip to 172.16.0.2'
+   ip route replace default dev chai-warp table 10100
+   ip rule add fwmark 0x101 table 10100 priority 10100
    ```
    Именно хук `type route` в output заставляет метку пакета влиять на выбор маршрута.
    Держите правила в идемпотентном скрипте и восстанавливайте их при старте туннеля;
@@ -212,7 +266,7 @@ relay_rotate = /usr/bin/ssh -i /usr/local/etc/chai/rotate_key -o IdentitiesOnly=
 `/root/.ssh/authorized_keys`:
 
 ```text
-command="/usr/local/sbin/chai-warp-sshd.sh",no-port-forwarding,no-agent-forwarding,no-pty,no-X11-forwarding ssh-ed25519 AAAA... chai-relay-rotate
+command="/usr/local/sbin/chai-relay-warp-sshd.sh",no-port-forwarding,no-agent-forwarding,no-pty,no-X11-forwarding ssh-ed25519 AAAA... chai-relay-rotate
 ```
 
 Forced command должен принимать только `status` для безопасной проверки выхода и `rotate`
