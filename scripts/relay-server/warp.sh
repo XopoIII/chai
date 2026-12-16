@@ -209,6 +209,9 @@ install_warp() {
     install -d -m 755 /etc/systemd/system/wg-quick@chai-warp.service.d
     install -d -m 755 /etc/systemd/system/nginx.service.d
     cat > "$DROPIN_WG" <<EOF
+[Unit]
+StartLimitIntervalSec=0
+
 [Service]
 ExecStartPost=/bin/sh $UP
 ExecStopPost=/bin/sh $DOWN
@@ -217,6 +220,7 @@ EOF
 [Unit]
 After=wg-quick@$IFACE.service
 Wants=wg-quick@$IFACE.service
+StartLimitIntervalSec=0
 EOF
     printf 'installed\n' > "$STATE_DIR/installed"
     systemctl daemon-reload

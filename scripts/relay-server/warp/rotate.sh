@@ -14,6 +14,19 @@ egress() {
     curl -sS --max-time 5 --interface __IFACE__ https://www.cloudflare.com/cdn-cgi/trace 2>/dev/null \
         | sed -n 's/^ip=//p' | head -n 1
 }
+wait_egress() {
+    i=0
+    while [ "$i" -lt 8 ]; do
+        ip=$(egress || true)
+        if [ -n "$ip" ]; then
+            echo "$ip"
+            return 0
+        fi
+        sleep 1
+        i=$((i + 1))
+    done
+    return 1
+}
 old=$(egress || true)
 if [ -n "$old" ] && ! grep -qxF "$old" "$bad"; then
     echo "$old" >> "$bad"
@@ -34,14 +47,22 @@ while [ "$attempt" -lt 16 ]; do
     endpoint=$(sed -n "${index}p" "$endpoints")
     attempt=$((attempt + 1))
     sed -i "s#^Endpoint = .*#Endpoint = $endpoint#" __WG_CONF__
-    systemctl restart wg-quick@__IFACE__
-    sleep 1
-    new=$(egress || true)
+    systemctl reset-failed wg-quick@__IFACE__ 2>/dev/null || true
+    if ! systemctl restart wg-quick@__IFACE__; then
+        echo "restart failed for $endpoint" >&2
+        continue
+    fi
+    new=$(wait_egress || true)
     if [ -n "$new" ] && [ "$new" != "$old" ] && ! grep -qxF "$new" "$bad"; then
+        systemctl reset-failed nginx 2>/dev/null || true
         systemctl restart nginx
         echo "rotated $old -> $new"
         exit 0
     fi
 done
 echo "rotation failed: no clean egress after $attempt attempts (last ${new:-unknown})" >&2
+systemctl reset-failed wg-quick@__IFACE__ nginx 2>/dev/null || true
+systemctl start wg-quick@__IFACE__ || true
+systemctl reset-failed nginx 2>/dev/null || true
+systemctl restart nginx || true
 exit 1

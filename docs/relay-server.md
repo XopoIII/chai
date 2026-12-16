@@ -273,8 +273,12 @@ The forced command should accept only `status` for a read-only egress check and 
 to call the rotation script. A rotation script should use `flock`, record the current
 egress IP, add it to a bounded bad-IP list, switch to a different tunnel endpoint or
 interface until the egress IP changes, restart nginx, and print the old and new addresses.
-The local `relay_rotate` command then keeps the same `relay = RELAY_IP` first, while the
-VPS changes only its upstream exit.
+Reset failed systemd state before each restart (`systemctl reset-failed`), poll the tunnel
+for the new egress IP instead of reading it once, and keep `StartLimitIntervalSec=0` on
+`wg-quick` and `nginx` drop-ins: repeated restarts during one rotation can otherwise leave
+both units in `start-limit-hit`. The bundled `scripts/relay-server/warp.sh` installs this
+setup. The local `relay_rotate` command then keeps the same `relay = RELAY_IP` first, while
+the VPS changes only its upstream exit.
 
 Do not put an SSH private key in the world-readable config. Keep the key mode `600`,
 restrict the forced command to the rotation helper, and test the read-only `status` path
@@ -291,7 +295,8 @@ another subnet, prefer that over a shared tunnel that can be flagged again.
 | `403` on `claude.ai` in a probe | browser challenge for the relay exit; retry in a page | This is not always a dead relay; follow [relays](relays.md) |
 | `404` on an API root | expected for some APIs; inspect the hostname and path | Not a location refusal |
 | `502` from `127.0.0.1:8899` | local proxy log and relay check | The proxy could not open a relay connection |
-| Rotation command fails | SSH key permissions, `authorized_keys` forced command, `status` command, server rotation log | The service falls back to Smart DNS after the failed rotation |
+| Rotation command fails | SSH key permissions, `authorized_keys` forced command, `status` command, server rotation log, `systemctl is-active wg-quick@chai-warp nginx`, `wg show` | The service falls back to Smart DNS after the failed rotation; `start-limit-hit` means systemd blocked a rapid restart |
+| `agy` asks to sign in after an outage | `chai check`, proxy log, relay `status` | An expired OAuth token cannot refresh through a broken relay and the client shows the login screen; restore the egress and reopen `agy` |
 
 For the client configuration, probe output and set-aside state, see
 [relays](relays.md), [troubleshooting](troubleshooting.md) and [verify](verify.md).
