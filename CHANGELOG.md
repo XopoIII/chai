@@ -4,6 +4,15 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## 0.31.1 - 2026-12-17
+
+### Fixed
+
+- `relay_rotate` runs in its own process group on Unix and a timeout kills the whole
+group, so an SSH client and its remote helper stop with the failed attempt instead of
+outliving the deadline. Together with the bounded rotation helper, a timed-out run can no
+longer hold the remote lock and make the next attempt report a false success.
+
 ## 0.31.0 - 2026-12-17
 
 ### Added

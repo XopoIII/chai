@@ -105,12 +105,22 @@ fn execute(command: &str) -> Result<String, String> {
 }
 
 fn execute_for(command: &str, timeout: Duration) -> Result<String, String> {
-    let mut child = Command::new("sh")
+    let mut shell = Command::new("sh");
+    shell
         .arg("-c")
         .arg(command)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt as _;
+        // The command is usually an SSH client that drives a remote helper.
+        // Its own group lets a timeout kill the whole tree, not only `sh`,
+        // so the remote rotation does not outlive the deadline.
+        shell.process_group(0);
+    }
+    let mut child = shell
         .spawn()
         .map_err(|error| format!("cannot start: {error}"))?;
     let deadline = Instant::now() + timeout;
@@ -138,18 +148,44 @@ fn execute_for(command: &str, timeout: Duration) -> Result<String, String> {
                 });
             }
             Ok(None) if Instant::now() >= deadline => {
-                let _ = child.kill();
-                let _ = child.wait();
+                terminate(&mut child);
                 return Err("command timed out".to_owned());
             }
             Ok(None) => sleep(WAIT_STEP),
             Err(error) => {
-                let _ = child.kill();
-                let _ = child.wait();
+                terminate(&mut child);
                 return Err(error.to_string());
             }
         }
     }
+}
+
+/// Stops the shell and every child it started, then reaps it.
+#[cfg(unix)]
+#[expect(
+    unsafe_code,
+    reason = "killing a process group has no safe wrapper without extra crates"
+)]
+fn terminate(child: &mut std::process::Child) {
+    use std::ffi::c_int;
+
+    unsafe extern "C" {
+        fn kill(pid: c_int, signal: c_int) -> c_int;
+    }
+
+    const SIGKILL: c_int = 9;
+    if let Ok(pid) = c_int::try_from(child.id()) {
+        let _ = unsafe { kill(-pid, SIGKILL) };
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+/// Stops the shell, then reaps it.
+#[cfg(not(unix))]
+fn terminate(child: &mut std::process::Child) {
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 #[cfg(test)]
@@ -176,5 +212,18 @@ mod tests {
     fn a_silent_timeout_is_an_error() {
         let error = execute_for("sleep 30", Duration::from_millis(150)).err();
         assert_eq!(error.as_deref(), Some("command timed out"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_timeout_does_not_leave_children_running() {
+        let marker = std::env::temp_dir().join(format!("chai-rotate-child-{}", std::process::id()));
+        let _ = std::fs::remove_file(&marker);
+        let script = format!("(sleep 0.4; : > '{}') & wait", marker.display());
+        let error = execute_for(&script, Duration::from_millis(100)).err();
+        assert_eq!(error.as_deref(), Some("command timed out"));
+        sleep(Duration::from_millis(550));
+        assert!(!marker.exists(), "a child process outlived the timeout");
+        let _ = std::fs::remove_file(&marker);
     }
 }

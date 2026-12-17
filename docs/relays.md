@@ -174,8 +174,10 @@ failure the normal Smart DNS fallback takes over.
 
 A typical value is an SSH command with a dedicated key and a forced command on the relay
 server that rotates the tunnel or provider egress. The command is run by the service, so
-use absolute paths and a key readable by the service account. The complete VPS setup,
-forced command and rotation script are in
+use absolute paths and a key readable by the service account. When the command reaches its
+25-second limit, chai kills its whole process group, not only the shell that started it, so
+the SSH client and the remote helper do not keep running behind the next attempt. The
+complete VPS setup, forced command and rotation script are in
 [Running your own relay server](relay-server.md).
 
 ## External sources
