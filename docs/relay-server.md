@@ -207,14 +207,49 @@ WARP or tunnel exit can change the address without replacing the VPS, but Cloudf
 egress addresses are shared and can be flagged again; a clean VPS egress is the most
 stable long-term solution.
 
+### Where a clean egress comes from
+
+The relay address itself is not the egress address: Google sees where the relay's outbound
+connection leaves the network. A working source is one stable address in a supported
+country, tested with a real generation request, not only TLS.
+
+- **A second VPS in a supported country.** This is the most predictable option: a small
+  instance with a dedicated IPv4 from a provider such as Hetzner, Vultr, DigitalOcean,
+  Linode or Oracle Cloud. Prefer a provider/ASN whose ranges are not already flagged by
+  Google; test the address with `agy` before moving traffic.
+- **A static residential or ISP proxy in a supported country.** It costs more, but its IP
+  ranges are less likely to be treated as shared datacenter or VPN pools. Use a static
+  outbound endpoint, not a rotating per-request proxy, and route only nginx worker HTTPS
+  through it.
+- **A WireGuard exit node on a trusted network in a supported country.** A home router, a
+  small machine behind a supported-country ISP, or a service such as Tailscale/ZeroTier
+  acting as exit node gives you a stable egress without exposing a VPS IP.
+- **Not shared WARP or free VPN pools.** Cloudflare WARP and similar shared exits rotate
+  through a small flagged pool; adding more endpoints to a flagged pool changes the
+  address without changing the ASN/range reputation.
+
+Keep `relay = RELAY_IP` unchanged when only the egress changes: nginx on the relay forwards
+through the new tunnel or proxy, while clients keep connecting to the same relay address.
+Check the new path with a real prompt, not only a TLS probe:
+
+```sh
+chai run --relay RELAY_IP -- -p "Reply with exactly: OK" --print-timeout 45s
+```
+
+`OK` means the egress is accepted; `400 User location is not supported for the API use`
+means the new address or range is still refused.
+
 ### Route only nginx through a clean tunnel
 
 If you need to keep the VPS and use a clean tunnel egress, route only nginx worker
 connections to TCP 443 through a WireGuard interface. All other VPS traffic, including
-SSH, DNS and package updates, must stay on the normal route.
+SSH, DNS and package updates, must stay on the normal route. The steps below show a
+generic WireGuard profile; a `wgcf` WARP profile is only a quick example, and a clean
+second VPS or static proxy is preferable when WARP exits are refused.
 
-1. Install `wireguard-tools` and create a WireGuard profile for the tunnel (for example
-   `wgcf` for Cloudflare WARP). Keep the profile root-only:
+1. Install `wireguard-tools` and create a WireGuard profile for the tunnel (a clean VPS
+   or proxy profile is preferred; `wgcf` is shown as an example). Keep the profile
+   root-only:
    ```sh
    sudo install -d -m 700 /etc/wireguard/warp
    ```
