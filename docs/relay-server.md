@@ -274,11 +274,13 @@ to call the rotation script. A rotation script should use `flock`, record the cu
 egress IP, add it to a bounded bad-IP list, switch to a different tunnel endpoint or
 interface until the egress IP changes, restart nginx, and print the old and new addresses.
 Reset failed systemd state before each restart (`systemctl reset-failed`), poll the tunnel
-for the new egress IP instead of reading it once, and keep `StartLimitIntervalSec=0` on
-`wg-quick` and `nginx` drop-ins: repeated restarts during one rotation can otherwise leave
-both units in `start-limit-hit`. The bundled `scripts/relay-server/warp.sh` installs this
-setup. The local `relay_rotate` command then keeps the same `relay = RELAY_IP` first, while
-the VPS changes only its upstream exit.
+for the new egress IP instead of reading it once, keep the whole rotation inside the 25-second
+command budget, and keep `StartLimitIntervalSec=0` on `wg-quick` and `nginx` drop-ins:
+repeated restarts during one rotation can otherwise leave both units in `start-limit-hit`.
+A concurrent run must exit nonzero: a zero exit makes the local service treat an unfinished
+rotation as a success. On failure restore the previous endpoint and the units. The bundled
+`scripts/relay-server/warp.sh` installs this setup. The local `relay_rotate` command then
+keeps the same `relay = RELAY_IP` first, while the VPS changes only its upstream exit.
 
 Do not put an SSH private key in the world-readable config. Keep the key mode `600`,
 restrict the forced command to the rotation helper, and test the read-only `status` path

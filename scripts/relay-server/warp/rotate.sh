@@ -3,29 +3,18 @@
 set -eu
 exec 9>/run/chai-relay-warp-rotate.lock
 if ! flock -n 9; then
-    echo "rotation already running"
-    exit 0
+    echo "rotation already running" >&2
+    exit 1
 fi
 bad=__BAD_LIST__
 endpoints=__STATE_DIR__/endpoints
 mkdir -p "$(dirname "$bad")" __STATE_DIR__
 touch "$bad"
+original=$(sed -n 's/^Endpoint = //p' __WG_CONF__ | head -n 1)
+deadline=$(($(date +%s) + 18))
 egress() {
     curl -sS --max-time 5 --interface __IFACE__ https://www.cloudflare.com/cdn-cgi/trace 2>/dev/null \
         | sed -n 's/^ip=//p' | head -n 1
-}
-wait_egress() {
-    i=0
-    while [ "$i" -lt 8 ]; do
-        ip=$(egress || true)
-        if [ -n "$ip" ]; then
-            echo "$ip"
-            return 0
-        fi
-        sleep 1
-        i=$((i + 1))
-    done
-    return 1
 }
 old=$(egress || true)
 if [ -n "$old" ] && ! grep -qxF "$old" "$bad"; then
@@ -42,7 +31,8 @@ if [ "$count" -lt 1 ]; then
 fi
 index=0
 attempt=0
-while [ "$attempt" -lt 16 ]; do
+new=""
+while [ "$attempt" -lt 16 ] && [ "$(date +%s)" -lt "$deadline" ]; do
     index=$((index % count + 1))
     endpoint=$(sed -n "${index}p" "$endpoints")
     attempt=$((attempt + 1))
@@ -52,7 +42,12 @@ while [ "$attempt" -lt 16 ]; do
         echo "restart failed for $endpoint" >&2
         continue
     fi
-    new=$(wait_egress || true)
+    new=""
+    while [ "$(date +%s)" -lt "$deadline" ]; do
+        new=$(egress || true)
+        [ -n "$new" ] && break
+        sleep 1
+    done
     if [ -n "$new" ] && [ "$new" != "$old" ] && ! grep -qxF "$new" "$bad"; then
         systemctl reset-failed nginx 2>/dev/null || true
         systemctl restart nginx
@@ -61,8 +56,11 @@ while [ "$attempt" -lt 16 ]; do
     fi
 done
 echo "rotation failed: no clean egress after $attempt attempts (last ${new:-unknown})" >&2
+if [ -n "$original" ]; then
+    sed -i "s#^Endpoint = .*#Endpoint = $original#" __WG_CONF__
+fi
 systemctl reset-failed wg-quick@__IFACE__ nginx 2>/dev/null || true
-systemctl start wg-quick@__IFACE__ || true
+systemctl restart wg-quick@__IFACE__ || true
 systemctl reset-failed nginx 2>/dev/null || true
 systemctl restart nginx || true
 exit 1
