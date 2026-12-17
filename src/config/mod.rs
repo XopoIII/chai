@@ -38,6 +38,10 @@ pub(crate) struct Config {
     pub(crate) smart_dns_providers: Vec<String>,
     /// Fall back to a provider's `DoH` endpoint when plain DNS is filtered.
     pub(crate) smart_dns_doh: bool,
+    /// Never fall back to the real network path: protected browser names keep
+    /// their last relay or answer no address, and the proxy refuses a host with
+    /// no relay instead of dialling it directly.
+    pub(crate) fail_closed: bool,
     /// Secret a WSL distribution presents when it reaches the proxy over the
     /// host interface. Loopback peers never need it.
     pub(crate) wsl_token: Option<String>,
@@ -69,6 +73,7 @@ impl Default for Config {
             relay_rotate: None,
             smart_dns_providers: Vec::new(),
             smart_dns_doh: true,
+            fail_closed: false,
             wsl_token: None,
             warp_proxy: None,
         }
@@ -288,6 +293,12 @@ impl Config {
                         "0" | "no" | "false" | "off"
                     );
                 }
+                "fail_closed" | "strict" | "kill_switch" => {
+                    config.fail_closed = matches!(
+                        value.to_ascii_lowercase().as_str(),
+                        "1" | "yes" | "true" | "on"
+                    );
+                }
                 "smart_dns_provider" | "smart_dns_providers" => {
                     config.smart_dns_providers.extend(
                         value
@@ -352,6 +363,7 @@ impl Config {
             && self.smart_dns == other.smart_dns
             && self.smart_dns_fallback == other.smart_dns_fallback
             && self.relay_rotate == other.relay_rotate
+            && self.fail_closed == other.fail_closed
             && left_providers == right_providers
     }
 
@@ -426,7 +438,12 @@ smart_dns_fallback = yes\n\
 #\n\
 # warp_proxy - optional loopback SOCKS5 listener of an external WARP MASQUE\n\
 # client (for example `usque socks5`). Relay TCP connections go through it.\n\
-# warp_proxy = 127.0.0.1:1080\n";
+# warp_proxy = 127.0.0.1:1080\n\
+#\n\
+# fail_closed - never use the real network path for chai names when a relay\n\
+# is missing: browser names keep their last relay or answer no address, and\n\
+# the proxy returns 502 for a host without a relay instead of dialling direct.\n\
+# fail_closed = no\n";
 
 #[cfg(test)]
 mod tests;

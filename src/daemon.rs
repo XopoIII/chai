@@ -429,6 +429,7 @@ fn update_tick(style: &Style, config: &Config, announced: &mut Option<String>) {
 fn start_proxy(style: &Style, config: &Config, pins: Pins, summary: &str) -> Option<Proxy> {
     match Proxy::start_on(config.proxy_port, pins, config.wsl_token.clone()) {
         Ok(started) => {
+            started.set_fail_closed(config.fail_closed);
             style.ok("proxy", &format!("{} · relay {summary}", started.url()));
             Some(started)
         }

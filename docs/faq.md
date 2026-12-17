@@ -77,6 +77,20 @@ Yes. chai routes only its own names and answers only its own DNS, so a full-tunn
 simply carries the relay traffic. With a split tunnel, keep the relay addresses
 outside the tunnel and re-check after a network change.
 
+## Will my real IP leak if a relay fails?
+
+Not through chai's own path when `fail_closed = yes` is set in the configuration. In that
+mode the DNS table always keeps the relay-capable browser groups (Gemini, Antigravity,
+OAuth, Accounts, ChatGPT, Claude) and the configured CLI hosts: a name previously routed
+keeps its last relay when a fresh plan cannot verify another one, and a protected name
+that has never had a relay is answered with no address (NODATA) instead of being
+forwarded to the real resolver. The loopback proxy refuses a host with no relay with a
+502 instead of dialling it directly, and the shell block keeps the proxy variables even
+when the liveness probe fails, so a dead service becomes a refused connection rather
+than a silent direct one. Copilot and Grok stay direct by design when no relay serves
+them, and traffic that does not go through chai's names, proxy or DNS is still your
+normal network; only a VPN or firewall block covers everything.
+
 ## What is the most common mistake?
 
 Treating every refusal as a network problem. `User location is not supported` is about

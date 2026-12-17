@@ -237,6 +237,10 @@ fn forward_cached(
 fn respond(rules: &Rules, packet: &[u8]) -> Option<Vec<u8>> {
     let question = parse_question(packet)?;
     if let Some(addresses) = lookup(rules, &question.name) {
+        if addresses.is_empty() {
+            // Fail-closed entry: NODATA for every type, never forwarded upstream.
+            return build_empty(packet, &question);
+        }
         return match question.qtype {
             TYPE_A => build_response(packet, &question, &addresses, 60),
             // NODATA: the name exists but has no record of this type. This keeps
@@ -375,6 +379,19 @@ mod tests {
             assert_eq!(parse_answers(&response), Vec::<Ipv4Addr>::new());
             assert_eq!(response[3] & 0x0F, 0, "rcode must be NOERROR");
         }
+    }
+
+    #[test]
+    fn a_blocked_rule_answers_no_address_instead_of_forwarding() {
+        let mut rules = BTreeMap::new();
+        rules.insert("gemini.google.com".to_owned(), Vec::new());
+        let query = build_query_type(7, "gemini.google.com", TYPE_A);
+        let response = respond(&rules, &query).expect("local blocked answer");
+        assert_eq!(parse_answers(&response), Vec::<Ipv4Addr>::new());
+        assert_eq!(response[3] & 0x0F, 0, "rcode must be NOERROR");
+        let aaaa = build_query_type(8, "gemini.google.com", TYPE_AAAA);
+        let response = respond(&rules, &aaaa).expect("local blocked answer");
+        assert_eq!(parse_answers(&response), Vec::<Ipv4Addr>::new());
     }
 
     #[test]

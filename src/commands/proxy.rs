@@ -61,7 +61,10 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     let pins = route::pins_with_oauth(&config, &ordered, &oauth_ordered);
 
     let started = match Proxy::start(pins) {
-        Ok(started) => started,
+        Ok(started) => {
+            started.set_fail_closed(config.fail_closed);
+            started
+        }
         Err(error) => {
             style.err("proxy", &error.to_string());
             return ExitCode::from(1);

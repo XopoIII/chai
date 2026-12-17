@@ -87,6 +87,7 @@ pub(crate) fn handle(
     routes: &Pins,
     health: &Health,
     token: Option<&str>,
+    fail_closed: bool,
 ) -> std::io::Result<()> {
     client.set_read_timeout(Some(Duration::from_secs(20)))?;
     let Some(head) = read_head(&mut client)? else {
@@ -106,7 +107,7 @@ pub(crate) fn handle(
     };
     crate::keepalive::tune_stream(&client);
 
-    let targets = targets(&host, routes, health);
+    let targets = targets(&host, routes, health, fail_closed);
     let Some((mut upstream, index)) = open_retry(&targets, &host, port, health) else {
         let _ = client.write_all(gateway_timeout(&targets).as_bytes());
         return Ok(());
@@ -276,10 +277,14 @@ fn is_complete_tls(payload: &[u8]) -> bool {
 }
 
 /// Candidate addresses for one host, failed relays last.
-fn targets(host: &str, routes: &Pins, health: &Health) -> Vec<Target> {
+fn targets(host: &str, routes: &Pins, health: &Health, fail_closed: bool) -> Vec<Target> {
     let addresses = routes.get(host).cloned().unwrap_or_default();
     if addresses.is_empty() {
-        return vec![Target::Direct];
+        return if fail_closed {
+            Vec::new()
+        } else {
+            vec![Target::Direct]
+        };
     }
     health
         .order(addresses)
@@ -324,6 +329,9 @@ fn open_retry(
     health: &Health,
 ) -> Option<(TcpStream, usize)> {
     let started = std::time::Instant::now();
+    if targets.is_empty() {
+        return None;
+    }
     loop {
         if let Some(found) = open(targets, 0, host, port, health) {
             return Some(found);

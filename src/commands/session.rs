@@ -77,6 +77,7 @@ pub(crate) fn start_proxy(
 
     match Proxy::start(pins) {
         Ok(started) => {
+            started.set_fail_closed(config.fail_closed);
             if !quiet {
                 style.ok("proxy", &started.url());
                 if args.verbose {

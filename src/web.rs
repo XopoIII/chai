@@ -216,6 +216,34 @@ pub(crate) const GROUPS: &[Group] = &[
     },
 ];
 
+/// Every name chai claims to protect: domains of relay-capable browser groups
+/// and the CLI hosts. Copilot and Grok stay direct when no relay serves them,
+/// so strict mode does not block them.
+///
+/// The strict mode keeps all of them in the DNS rule table, so a name that no
+/// relay can serve is answered with no address instead of falling through to
+/// the real resolver and exposing the direct network path.
+pub(crate) fn protected_domains(
+    config: &crate::config::Config,
+) -> std::collections::BTreeSet<String> {
+    let mut names = std::collections::BTreeSet::new();
+    for group in GROUPS {
+        if !group.smart {
+            continue;
+        }
+        for domain in group.domains {
+            names.insert((*domain).to_ascii_lowercase());
+        }
+    }
+    for host in &config.hosts {
+        let host = host.trim().to_ascii_lowercase();
+        if !host.is_empty() {
+            names.insert(host);
+        }
+    }
+    names
+}
+
 /// Browser rules are implemented for macOS (resolver files), Windows (NRPT)
 /// and Linux (systemd-resolved).
 pub(crate) fn supported() -> bool {

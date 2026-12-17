@@ -99,7 +99,7 @@ pub(crate) fn settle_plan(
 ) -> Option<Planning> {
     let job = job?;
     if let Some(fresh) = job.poll() {
-        apply_plan(style, port, fresh, resolver, applied, watch, proxy);
+        apply_plan(style, config, port, fresh, resolver, applied, watch, proxy);
         return None;
     }
     if job.expired() {
@@ -165,10 +165,12 @@ fn now_seconds() -> u64 {
 #[expect(
     clippy::too_many_lines,
     clippy::cognitive_complexity,
+    clippy::too_many_arguments,
     reason = "two symmetric branches: an existing resolver and a new one"
 )]
 fn apply_plan(
     style: &Style,
+    config: &Config,
     port: u16,
     fresh: Plan,
     resolver: &mut Option<DnsRelay>,
@@ -176,20 +178,26 @@ fn apply_plan(
     watch: &mut crate::watch::Watch,
     proxy: Option<&crate::proxy::Proxy>,
 ) {
-    if fresh.timed_out && fresh.rules.is_empty() {
+    let strict = config.fail_closed;
+    if fresh.timed_out && fresh.rules.is_empty() && !strict {
         style.warn(
             "plan",
             "the routing check timed out; keeping the current rules",
         );
         return;
     }
-    if fresh.rules.is_empty() {
+    if fresh.rules.is_empty() && !strict {
         mark_hold();
         report_empty(style, &fresh, resolver.is_some());
         return;
     }
     let timed_out = fresh.timed_out;
-    if timed_out {
+    if timed_out && strict && fresh.rules.is_empty() {
+        style.warn(
+            "plan",
+            "the routing check timed out; fail-closed keeps protected names off the direct path",
+        );
+    } else if timed_out {
         style.warn(
             "plan",
             "the routing check timed out; applying the verified domains",
@@ -213,8 +221,26 @@ fn apply_plan(
         throttled,
         ..
     } = fresh;
-    if timed_out && let Some(previous) = rules::load(&rules::path(&crate::config::data_dir())) {
+    if (timed_out || strict)
+        && let Some(previous) = rules::load(&rules::path(&crate::config::data_dir()))
+    {
         merge_previous(&mut rules, &mut domains, previous);
+    }
+    if strict {
+        block_unrouted(config, &mut rules, &mut domains);
+        let blocked = rules
+            .values()
+            .filter(|addresses| addresses.is_empty())
+            .count();
+        if blocked > 0 {
+            style.warn(
+                "fail-closed",
+                &format!(
+                    "{blocked} protected name(s) have no relay; DNS answers no address \
+                     instead of going direct"
+                ),
+            );
+        }
     }
     if let Err(error) = rules::save(&crate::config::data_dir(), &rules) {
         style.warn("dns", &format!("cannot save the browser rules: {error}"));
@@ -329,6 +355,22 @@ fn report_empty(style: &Style, plan: &Plan, active: bool) {
     }
 }
 
+/// Fail-closed mode: every protected name stays in the table. A name without a
+/// relay that was never routed before gets an empty address list, which the DNS
+/// relay answers with NODATA instead of forwarding to the real resolver.
+fn block_unrouted(
+    config: &Config,
+    rules: &mut BTreeMap<String, Vec<Ipv4Addr>>,
+    domains: &mut BTreeSet<String>,
+) {
+    for domain in browser::protected_domains(config) {
+        if let Entry::Vacant(slot) = rules.entry(domain.clone()) {
+            domains.insert(domain);
+            slot.insert(Vec::new());
+        }
+    }
+}
+
 /// Keeps a previous rule for any domain the fresh plan did not cover.
 fn merge_previous(
     rules: &mut BTreeMap<String, Vec<Ipv4Addr>>,
@@ -416,6 +458,28 @@ mod tests {
             vec![Ipv4Addr::new(45, 91, 138, 24)]
         );
         assert!(domains.contains("gemini.google.com"));
+    }
+
+    #[test]
+    fn fail_closed_blocks_unrouted_protected_names_and_keeps_existing_relays() {
+        let config = Config::default();
+        let mut rules = BTreeMap::new();
+        rules.insert(
+            "gemini.google.com".to_owned(),
+            vec![Ipv4Addr::new(45, 91, 138, 24)],
+        );
+        let mut domains: BTreeSet<String> = rules.keys().cloned().collect();
+        block_unrouted(&config, &mut rules, &mut domains);
+        assert_eq!(
+            rules["gemini.google.com"],
+            vec![Ipv4Addr::new(45, 91, 138, 24)]
+        );
+        assert_eq!(rules.get("claude.ai"), Some(&Vec::new()));
+        assert_eq!(rules.get("accounts.google.com"), Some(&Vec::new()));
+        assert!(!rules.contains_key("api.github.com"));
+        assert!(!rules.contains_key("grok.com"));
+        assert!(domains.contains("claude.ai"));
+        assert!(domains.contains("accounts.google.com"));
     }
 
     #[test]

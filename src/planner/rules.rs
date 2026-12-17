@@ -40,19 +40,27 @@ pub(super) fn save(dir: &Path, rules: &BTreeMap<String, Vec<Ipv4Addr>>) -> Resul
 pub(super) fn load(file: &Path) -> Option<BTreeMap<String, Vec<Ipv4Addr>>> {
     let text = std::fs::read_to_string(file).ok()?;
     let mut rules = BTreeMap::new();
-    for line in text.lines() {
-        let line = line.trim();
+    for raw in text.lines() {
+        let line = raw.trim();
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
-        let Some((domain, rest)) = line.split_once('\t') else {
-            continue;
+        // A blocked entry is written as `domain<TAB>`; `trim()` removes that
+        // trailing tab, so check the raw line for its presence.
+        let (domain, rest) = match line.split_once('\t') {
+            Some(pair) => pair,
+            None if raw.contains('\t') => (line, ""),
+            None => continue,
         };
         let addresses: Vec<Ipv4Addr> = rest
             .split(',')
-            .filter_map(|value| value.trim().parse().ok())
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .filter_map(|value| value.parse().ok())
             .collect();
-        if !domain.is_empty() && !addresses.is_empty() {
+        // A blank address list is a deliberate blocked entry: the name must
+        // answer no address instead of being forwarded upstream.
+        if !domain.is_empty() && (rest.trim().is_empty() || !addresses.is_empty()) {
             rules.insert(domain.to_owned(), addresses);
         }
     }
@@ -82,11 +90,28 @@ mod tests {
     }
 
     #[test]
+    fn a_blocked_entry_round_trips_empty() {
+        let dir = std::env::temp_dir().join(format!("chai-rules-blocked-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut rules = BTreeMap::new();
+        rules.insert("gemini.google.com".to_owned(), Vec::new());
+        save(&dir, &rules).expect("save");
+        let loaded = load(&path(&dir)).expect("load");
+        assert_eq!(loaded, rules);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn malformed_lines_are_ignored() {
         let file = std::env::temp_dir().join(format!("chai-rules-bad-{}.tsv", std::process::id()));
-        std::fs::write(&file, "# header\nbroken\nexample.com\tnot-an-ip\n").expect("fixture");
+        std::fs::write(
+            &file,
+            "# header\nbroken\nexample.com\tnot-an-ip\nblocked.example\t\n",
+        )
+        .expect("fixture");
         let loaded = load(&file).expect("load");
-        assert!(loaded.is_empty());
+        assert!(!loaded.contains_key("example.com"));
+        assert_eq!(loaded.get("blocked.example"), Some(&Vec::<Ipv4Addr>::new()));
         let _ = std::fs::remove_file(&file);
     }
 }

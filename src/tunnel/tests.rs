@@ -41,9 +41,18 @@ fn only_complete_tls_records_are_replayable() {
 }
 
 #[test]
-fn an_unknown_host_goes_direct() {
-    let targets = targets("example.com", &Pins::new(), &Health::default());
-    assert_eq!(targets, vec![Target::Direct]);
+fn an_unknown_host_goes_direct_unless_fail_closed() {
+    let direct = targets("example.com", &Pins::new(), &Health::default(), false);
+    assert_eq!(direct, vec![Target::Direct]);
+    let strict = targets("example.com", &Pins::new(), &Health::default(), true);
+    assert_eq!(strict, Vec::<Target>::new());
+}
+
+#[test]
+fn fail_closed_returns_a_502_without_dialling_the_target() {
+    let health = Health::default();
+    assert!(open_retry(&[], "example.com", 443, &health).is_none());
+    assert_eq!(health.epoch(), 0, "nothing was dialled or recorded");
 }
 
 #[test]
@@ -55,7 +64,7 @@ fn failed_relays_are_tried_last() {
         "example.com".to_owned(),
         vec!["1.1.1.1".to_owned(), "2.2.2.2".to_owned()],
     );
-    let targets = targets("example.com", &pins, &health);
+    let targets = targets("example.com", &pins, &health, false);
     assert_eq!(
         targets,
         vec![
@@ -133,7 +142,7 @@ fn a_silent_relay_is_skipped_for_the_next_one() {
         vec!["::1".to_owned(), "127.0.0.1".to_owned()],
     );
     let (accepted, _) = server.accept().unwrap();
-    handle(accepted, &pins, &health, None).unwrap();
+    handle(accepted, &pins, &health, None, false).unwrap();
 
     let reply = client.join().unwrap();
     let text = String::from_utf8_lossy(&reply);
@@ -177,7 +186,14 @@ fn one_connect(head: &str, token: Option<&str>) -> String {
     });
     let (accepted, _) = listener.accept().expect("accepted");
     let token = token.map(str::to_owned);
-    handle(accepted, &Pins::new(), &Health::default(), token.as_deref()).expect("handled");
+    handle(
+        accepted,
+        &Pins::new(),
+        &Health::default(),
+        token.as_deref(),
+        false,
+    )
+    .expect("handled");
     client.join().expect("client")
 }
 

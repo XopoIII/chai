@@ -78,6 +78,8 @@ pub(crate) struct Proxy {
     /// periodic pin refresh never drops a browser surface.
     plan_routes: Arc<RwLock<Pins>>,
     health: Arc<Health>,
+    /// Refuse a host without a relay instead of dialling it directly.
+    fail_closed: Arc<AtomicBool>,
 }
 
 impl Proxy {
@@ -103,6 +105,7 @@ impl Proxy {
         let routes = Arc::new(RwLock::new(pins));
         let plan_routes: Arc<RwLock<Pins>> = Arc::new(RwLock::new(Pins::new()));
         let health = Arc::new(Health::default());
+        let fail_closed = Arc::new(AtomicBool::new(false));
 
         let stop = Arc::clone(&running);
         let shared = Shared {
@@ -110,6 +113,7 @@ impl Proxy {
             plan_routes: Arc::clone(&plan_routes),
             accepted: Arc::clone(&connections),
             health: Arc::clone(&health),
+            fail_closed: Arc::clone(&fail_closed),
             token: Arc::new(token),
             active: Arc::new(AtomicUsize::new(0)),
         };
@@ -127,7 +131,14 @@ impl Proxy {
             routes,
             plan_routes,
             health,
+            fail_closed,
         })
+    }
+
+    /// Enables the fail-closed switch: a host without a relay gets a 502
+    /// instead of a direct connection from the machine's own address.
+    pub(crate) fn set_fail_closed(&self, enabled: bool) {
+        self.fail_closed.store(enabled, Ordering::Relaxed);
     }
 
     /// Returns false when the accept loop stopped unexpectedly.
@@ -205,6 +216,7 @@ struct Shared {
     plan_routes: Arc<RwLock<Pins>>,
     accepted: Arc<AtomicU64>,
     health: Arc<Health>,
+    fail_closed: Arc<AtomicBool>,
     token: Arc<Option<String>>,
     active: Arc<AtomicUsize>,
 }
@@ -294,13 +306,14 @@ fn spawn_connection(stream: TcpStream, peer: IpAddr, shared: &Shared) {
     let accepted = Arc::clone(&shared.accepted);
     let health = Arc::clone(&shared.health);
     let active = Arc::clone(&shared.active);
+    let fail_closed = shared.fail_closed.load(Ordering::Relaxed);
     active.fetch_add(1, Ordering::Relaxed);
     let spawned = thread::Builder::new()
         .name("chai-tunnel".to_owned())
         .spawn(move || {
             accepted.fetch_add(1, Ordering::Relaxed);
             let snapshot = snapshot(&routes, &plan_routes);
-            let _ = tunnel::handle(stream, &snapshot, &health, required.as_deref());
+            let _ = tunnel::handle(stream, &snapshot, &health, required.as_deref(), fail_closed);
             active.fetch_sub(1, Ordering::Relaxed);
         });
     if spawned.is_err() {

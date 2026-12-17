@@ -4,6 +4,26 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## 0.31.0 - 2026-12-17
+
+### Added
+
+- `fail_closed = yes` (aliases `strict`, `kill_switch`) keeps chai's own path off the real
+  network when a relay is missing: the DNS table always keeps relay-capable browser groups
+  and configured CLI hosts, keeps the last relay for a previously routed name, and answers
+  NODATA for a protected name with no relay instead of forwarding it to the real resolver.
+- In the same mode the loopback proxy refuses a host without a relay with 502 instead of
+  dialling it directly (`tunnel::Target::Direct` is gone from that path), and the managed
+  shell block exports the proxy without a liveness probe so a stopped service fails instead
+  of silently going direct.
+- The DNS rule table persists blocked entries (an empty address list) across service
+  restarts.
+
+### Documentation
+
+- Added the FAQ section about real IP leaks when a relay fails and documented `fail_closed`
+  in the default config template.
+
 ## 0.30.2 - 2026-12-17
 
 ### Fixed

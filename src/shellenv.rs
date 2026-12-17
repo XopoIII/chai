@@ -42,24 +42,32 @@ pub(crate) fn env_block(config: &Config, shell: Shell) -> String {
         format!("{BEGIN}\n# chai background proxy; `chai uninstall` removes this block\n");
     match shell {
         Shell::Posix => {
-            let _ = writeln!(
-                out,
-                "if ! command -v nc >/dev/null 2>&1 || nc -z -w 1 127.0.0.1 {port} >/dev/null 2>&1; then"
-            );
+            if !config.fail_closed {
+                let _ = writeln!(
+                    out,
+                    "if ! command -v nc >/dev/null 2>&1 || nc -z -w 1 127.0.0.1 {port} >/dev/null 2>&1; then"
+                );
+            }
             for (key, value) in lines {
                 let _ = writeln!(out, "  export {key}=\"{value}\"");
             }
-            out.push_str("fi\n");
+            if !config.fail_closed {
+                out.push_str("fi\n");
+            }
         }
         Shell::Fish => {
-            let _ = writeln!(
-                out,
-                "if not command -q nc; or nc -z -w 1 127.0.0.1 {port} >/dev/null 2>&1"
-            );
+            if !config.fail_closed {
+                let _ = writeln!(
+                    out,
+                    "if not command -q nc; or nc -z -w 1 127.0.0.1 {port} >/dev/null 2>&1"
+                );
+            }
             for (key, value) in lines {
                 let _ = writeln!(out, "    set -gx {key} \"{value}\"");
             }
-            out.push_str("end\n");
+            if !config.fail_closed {
+                out.push_str("end\n");
+            }
         }
     }
     out.push_str(END);
@@ -195,6 +203,20 @@ mod tests {
         assert!(first.starts_with(original));
         let second = upsert_block(&first, &env_block(&Config::default(), Shell::Posix));
         assert_eq!(first, second);
+    }
+
+    #[test]
+    fn fail_closed_keeps_proxy_variables_without_a_liveness_probe() {
+        let config = Config {
+            fail_closed: true,
+            ..Config::default()
+        };
+        let block = env_block(&config, Shell::Posix);
+        assert!(!block.contains("nc -z"));
+        assert!(block.contains("export HTTPS_PROXY=\"http://127.0.0.1:8899\""));
+        let fish = env_block(&config, Shell::Fish);
+        assert!(!fish.contains("nc -z"));
+        assert!(fish.contains("set -gx HTTPS_PROXY"));
     }
 
     #[test]
