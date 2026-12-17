@@ -135,8 +135,9 @@ impl Proxy {
         })
     }
 
-    /// Enables the fail-closed switch: a host without a relay gets a 502
-    /// instead of a direct connection from the machine's own address.
+    /// Enables the fail-closed switch for deliberately blocked hosts (empty
+    /// pin lists): they get a 502 instead of a direct connection. Hosts outside
+    /// chai stay direct through the proxy as before.
     pub(crate) fn set_fail_closed(&self, enabled: bool) {
         self.fail_closed.store(enabled, Ordering::Relaxed);
     }

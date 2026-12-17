@@ -277,8 +277,15 @@ fn is_complete_tls(payload: &[u8]) -> bool {
 }
 
 /// Candidate addresses for one host, failed relays last.
+///
+/// A host absent from the table is outside chai: the loopback proxy keeps
+/// passing it directly, which is how `chai exec`, WSL and other tools use the
+/// proxy for names chai does not route. An empty list is a deliberate blocked
+/// entry from fail-closed mode and gets no direct dial there.
 fn targets(host: &str, routes: &Pins, health: &Health, fail_closed: bool) -> Vec<Target> {
-    let addresses = routes.get(host).cloned().unwrap_or_default();
+    let Some(addresses) = routes.get(host).cloned() else {
+        return vec![Target::Direct];
+    };
     if addresses.is_empty() {
         return if fail_closed {
             Vec::new()

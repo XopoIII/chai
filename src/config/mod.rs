@@ -442,7 +442,8 @@ smart_dns_fallback = yes\n\
 #\n\
 # fail_closed - never use the real network path for chai names when a relay\n\
 # is missing: browser names keep their last relay or answer no address, and\n\
-# the proxy returns 502 for a host without a relay instead of dialling direct.\n\
+# the proxy returns 502 for a protected host marked blocked instead of\n\
+# dialling it direct; unrelated hosts still pass through the proxy.\n\
 # fail_closed = no\n";
 
 #[cfg(test)]

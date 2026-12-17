@@ -4,6 +4,15 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## 0.31.2 - 2026-12-17
+
+### Fixed
+
+- Fail-closed mode no longer refuses unrelated hosts through the loopback proxy. Only a
+  protected host that the routing plan marked blocked (an empty pin list) gets a `502`;
+  hosts outside chai's names still pass through the proxy, so tools in WSL such as
+  `opencode` keep working.
+
 ## 0.31.1 - 2026-12-17
 
 ### Fixed

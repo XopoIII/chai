@@ -41,11 +41,21 @@ fn only_complete_tls_records_are_replayable() {
 }
 
 #[test]
-fn an_unknown_host_goes_direct_unless_fail_closed() {
-    let direct = targets("example.com", &Pins::new(), &Health::default(), false);
-    assert_eq!(direct, vec![Target::Direct]);
-    let strict = targets("example.com", &Pins::new(), &Health::default(), true);
-    assert_eq!(strict, Vec::<Target>::new());
+fn an_unknown_host_passes_direct_but_a_blocked_entry_is_refused_in_fail_closed() {
+    assert_eq!(
+        targets("example.com", &Pins::new(), &Health::default(), true),
+        vec![Target::Direct]
+    );
+    let mut pins = Pins::new();
+    pins.insert("blocked.example".to_owned(), Vec::new());
+    assert_eq!(
+        targets("blocked.example", &pins, &Health::default(), true),
+        Vec::<Target>::new()
+    );
+    assert_eq!(
+        targets("blocked.example", &pins, &Health::default(), false),
+        vec![Target::Direct]
+    );
 }
 
 #[test]

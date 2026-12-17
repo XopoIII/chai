@@ -390,11 +390,14 @@ fn open_resolver(port: u16, rules: BTreeMap<String, Vec<Ipv4Addr>>) -> Result<Dn
         .map_err(|error| format!("cannot bind 127.0.0.1:{port}: {error}"))
 }
 
-/// Turns verified DNS rules into proxy pins for the same hosts.
+/// Turns DNS rules into proxy pins for the same hosts.
+///
+/// Empty entries are kept: fail-closed mode marks a protected host without a
+/// relay with an empty list, so the proxy can answer 502 instead of dialling it
+/// directly while still passing unrelated hosts through.
 fn plan_pins(rules: &BTreeMap<String, Vec<Ipv4Addr>>) -> crate::proxy::Pins {
     rules
         .iter()
-        .filter(|(_, addresses)| !addresses.is_empty())
         .map(|(host, addresses)| {
             (
                 host.clone(),
@@ -421,7 +424,7 @@ mod tests {
             pins.get("gemini.google.com"),
             Some(&vec!["2.2.2.2".to_owned()])
         );
-        assert!(!pins.contains_key("empty.example"));
+        assert_eq!(pins.get("empty.example"), Some(&Vec::new()));
     }
 
     #[test]
