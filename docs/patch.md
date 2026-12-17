@@ -65,9 +65,18 @@ it still carries the signature Google shipped, so the untouched seal is valid ag
 
 ## After an Antigravity update
 
-The app replaces its language server, and the next start downloads the build that matches
-the new app version. The patch is gone until `chai patch apply` runs again; `chai doctor`
-shows `stock` and `chai doctor --fix` (or the next `chai install`) patches it.
+The app replaces its language server, and the CLI can update `agy` in the background on its
+own. A replaced binary is stock again until it is patched. While the service runs it watches
+the known `agy` and language-server files, notices a new fingerprint and re-patches the
+changed build right away; the service log says `updated on its own; re-patched`. A build with
+no known signature is reported and left untouched, and `chai update` may bring the signature.
+Backups written by the service under the system state root are read by `chai patch status`
+and `chai patch restore` together with the user's own backups.
+
+On Windows the service runs as SYSTEM, so discovery also looks inside the local user profiles
+for `agy` (including WinGet's `Links` directory), the app's language server and the
+Antigravity logs; without that the service would only see the SYSTEM profile. `chai doctor`
+lists every `agy` copy and warns when two installed versions differ.
 
 On Windows the app checks only `test -x` before it decides to download the WSL server, so a
 file written from Windows must keep the executable bit. chai sets it with `chmod 755`

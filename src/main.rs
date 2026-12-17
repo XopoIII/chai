@@ -61,6 +61,7 @@ mod term;
 mod theme;
 mod tunnel;
 mod ui;
+mod users;
 mod warp;
 mod watch;
 mod web;

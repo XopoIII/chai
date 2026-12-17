@@ -128,10 +128,6 @@ fn collect(style: &Style, config: &Config) -> Vec<Check> {
 }
 
 /// Rows about the local build: `agy`, installs, patches, the model, set-aside relays.
-#[expect(
-    clippy::too_many_lines,
-    reason = "one list of local build checks reads better together"
-)]
 fn tool_checks(config: &Config) -> Vec<Check> {
     let mut checks = Vec::new();
     checks.push(match provider::detect_agy() {
@@ -151,56 +147,38 @@ fn tool_checks(config: &Config) -> Vec<Check> {
             detail: error,
         },
     });
-    // A second installation is not an error, but it is the reason a patch or a
-    // version check can look at a build the user is not running.
+    // Another installation is worth naming: it is the reason a patch or a
+    // version check can look at a build the user is not running. Different
+    // versions mean an update left one of them behind, so that row warns.
     let installs = provider::installed();
     if installs.len() > 1 {
+        let first = &installs[0];
         let others: Vec<String> = installs
             .iter()
             .skip(1)
             .take(3)
             .map(|agy| format!("v{} at {}", agy.version, agy.path.display()))
             .collect();
+        let differ = installs.iter().any(|agy| agy.version != first.version);
         checks.push(Check {
             name: "agy installs".to_owned(),
-            ok: true,
+            ok: !differ,
             detail: format!(
-                "{} found · using {} · also {}",
+                "{} found · using v{} at {} · also {}{}",
                 installs.len(),
-                installs[0].path.display(),
-                others.join("; ")
+                first.version,
+                first.path.display(),
+                others.join("; "),
+                if differ {
+                    "; versions differ - remove the stale copy or fix PATH"
+                } else {
+                    ""
+                }
             ),
         });
     }
     if !installs.is_empty() {
-        checks.push(match crate::patch::state() {
-            Ok(crate::patch::State::Stock) => Check {
-                name: "patch".to_owned(),
-                ok: false,
-                detail: "stock · `chai patch apply --yes` removes the location gate".to_owned(),
-            },
-            Ok(crate::patch::State::Partial) => Check {
-                name: "patch".to_owned(),
-                ok: false,
-                detail: "partially patched · `chai patch apply` patches the remaining gate"
-                    .to_owned(),
-            },
-            Ok(crate::patch::State::Patched) => Check {
-                name: "patch".to_owned(),
-                ok: true,
-                detail: "patched".to_owned(),
-            },
-            Ok(crate::patch::State::Unsupported) => Check {
-                name: "patch".to_owned(),
-                ok: false,
-                detail: "no signature for this agy build; `chai update` may add one".to_owned(),
-            },
-            Err(error) => Check {
-                name: "patch".to_owned(),
-                ok: false,
-                detail: error,
-            },
-        });
+        checks.push(agy_patch_check(&installs));
     }
     checks.extend(ide_check());
     checks.extend(signature_checks());
@@ -243,6 +221,57 @@ fn tool_checks(config: &Config) -> Vec<Check> {
         },
     });
     checks
+}
+
+/// One row over every `agy` copy: a second stock or partial copy must not hide
+/// behind a patched first one.
+fn agy_patch_check(installs: &[provider::Agy]) -> Check {
+    let mut patched = 0_usize;
+    let mut stock = Vec::new();
+    let mut unsupported = Vec::new();
+    let mut errors = Vec::new();
+    for agy in installs {
+        match crate::patch::state_at(&agy.path) {
+            Ok(crate::patch::State::Patched) => patched += 1,
+            Ok(crate::patch::State::Stock | crate::patch::State::Partial) => {
+                stock.push(format!("v{} at {}", agy.version, agy.path.display()));
+            }
+            Ok(crate::patch::State::Unsupported) => {
+                unsupported.push(format!("v{} at {}", agy.version, agy.path.display()));
+            }
+            Err(error) => errors.push(error),
+        }
+    }
+    if stock.is_empty() && unsupported.is_empty() && errors.is_empty() {
+        return Check {
+            name: "patch".to_owned(),
+            ok: true,
+            detail: if installs.len() == 1 {
+                "patched".to_owned()
+            } else {
+                format!("{patched} copies patched")
+            },
+        };
+    }
+    let mut parts = Vec::new();
+    if !stock.is_empty() {
+        parts.push(format!(
+            "stock {} · `chai patch apply --yes` patches every copy",
+            stock.join("; ")
+        ));
+    }
+    if !unsupported.is_empty() {
+        parts.push(format!(
+            "no signature for {}; `chai update` may add one",
+            unsupported.join("; ")
+        ));
+    }
+    parts.extend(errors);
+    Check {
+        name: "patch".to_owned(),
+        ok: false,
+        detail: parts.join(" · "),
+    }
 }
 
 /// One row about the language-server copies: how many are patched or stock.

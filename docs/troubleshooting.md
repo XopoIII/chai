@@ -122,11 +122,11 @@ config and state paths it uses.
 
 ## Two `agy` builds are installed
 
-`chai doctor` lists them as `agy installs` when it finds more than one. The
-first one in `PATH` is the one that runs and the one a patch would touch; the
-other is invisible until a check runs it. Remove the extra copy or put the
-wanted directory first in `PATH`. `chai status --verbose` shows the full path of
-the build in effect.
+`chai doctor` lists them as `agy installs` when it finds more than one and warns when their
+versions differ. The first one in `PATH` is the one that runs; `chai patch apply` patches every
+copy it finds, and the `patch` row is green only when all of them are patched. Remove the stale
+copy or put the wanted directory first in `PATH`. `chai status --verbose` shows the full path
+of the build in effect.
 
 ## The server rejects the relay's region
 
@@ -158,7 +158,9 @@ The VPS configuration and rotation helper are in
 
 `chai check --json` also names the failure class: `region`, `quota`, `auth`, `timeout`,
 `unpatched` or `http`. A support bundle built from it separates a wrong relay from a wrong
-local build without reading the raw answer.
+local build without reading the raw answer. If the same `400` returns through relays in
+supported countries, or the account's own region is known to be unsupported, the remaining
+limit is on the account side: see [the country note](blog/user-location-not-supported.md).
 
 ## The provider rejects the request body
 
@@ -195,8 +197,9 @@ why it names the boundary instead.
 That message comes from the client after `loadCodeAssist` returns an ineligible flag. It is
 an account-level check, not DNS. `chai patch apply` flips that one client-side flag, keeps
 a backup of the original binary and re-signs it; `chai patch restore --yes` puts the
-original bytes back. `agy` updates replace the binary, so re-apply after a major update and
-check with `chai patch status`.
+original bytes back. `agy` updates replace the binary, but the running service notices the
+new file and re-patches it; if the new build has no known signature yet, `chai patch apply`
+says so and `chai update` may bring it.
 
 ## The Antigravity app says "this account is not eligible"
 

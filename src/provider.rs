@@ -82,20 +82,36 @@ fn executable_mode(_metadata: &std::fs::Metadata) -> bool {
 }
 
 fn fallback_paths() -> Vec<PathBuf> {
-    let home = std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .map_or_else(PathBuf::default, PathBuf::from);
     let mut paths = Vec::new();
     #[cfg(windows)]
     {
         if let Some(local) = std::env::var_os("LOCALAPPDATA") {
             paths.push(PathBuf::from(local).join("agy").join("bin").join("agy.exe"));
         }
-        paths.push(home.join(".local").join("bin").join("agy.exe"));
+        for home in crate::users::homes() {
+            paths.push(home.join(".local").join("bin").join("agy.exe"));
+            paths.push(
+                home.join("AppData")
+                    .join("Local")
+                    .join("agy")
+                    .join("bin")
+                    .join("agy.exe"),
+            );
+            paths.push(
+                home.join("AppData")
+                    .join("Local")
+                    .join("Microsoft")
+                    .join("WinGet")
+                    .join("Links")
+                    .join("agy.exe"),
+            );
+        }
     }
     #[cfg(not(windows))]
     {
-        paths.push(home.join(".local").join("bin").join("agy"));
+        for home in crate::users::homes() {
+            paths.push(home.join(".local").join("bin").join("agy"));
+        }
         paths.push(PathBuf::from("/opt/homebrew/bin/agy"));
         paths.push(PathBuf::from("/usr/local/bin/agy"));
     }
@@ -125,13 +141,13 @@ pub(crate) fn detect_agy() -> Result<Agy, String> {
     })
 }
 
-/// Every `agy` binary chai can find, the one in effect first.
+/// Existing `agy` binaries chai can find, the one in effect first.
 ///
 /// Two installations are common after a manual update, a second package
 /// manager or a leftover `~/.local/bin` copy: the first one in `PATH` wins and
 /// the rest stay invisible until a check runs a different build. Listing them
 /// makes the choice explicit instead of silent.
-pub(crate) fn installed() -> Vec<Agy> {
+pub(crate) fn installed_paths() -> Vec<PathBuf> {
     let mut candidates: Vec<PathBuf> = Vec::new();
     if let Some(path) = std::env::var_os("PATH") {
         for directory in std::env::split_paths(&path) {
@@ -156,14 +172,42 @@ pub(crate) fn installed() -> Vec<Agy> {
         if !seen.insert(key) {
             continue;
         }
-        let size = std::fs::metadata(&path).map_or(0, |metadata| metadata.len());
-        found.push(Agy {
-            version: version_of(&path),
-            size,
-            path,
-        });
+        found.push(path);
     }
     found
+}
+
+/// Every `agy` binary chai can find, the one in effect first.
+pub(crate) fn installed() -> Vec<Agy> {
+    installed_paths()
+        .into_iter()
+        .map(|path| {
+            let size = std::fs::metadata(&path).map_or(0, |metadata| metadata.len());
+            Agy {
+                version: version_of(&path),
+                size,
+                path,
+            }
+        })
+        .collect()
+}
+
+/// The same copies with metadata only: no binary is executed to ask its version.
+///
+/// The service runs as SYSTEM and must not run a binary from a user's profile
+/// just to learn its version; service-side patching works with the path alone.
+pub(crate) fn installed_meta() -> Vec<Agy> {
+    installed_paths()
+        .into_iter()
+        .map(|path| {
+            let size = std::fs::metadata(&path).map_or(0, |metadata| metadata.len());
+            Agy {
+                version: "unknown".to_owned(),
+                size,
+                path,
+            }
+        })
+        .collect()
 }
 
 /// Follows a symlink to the file it names, leaving ordinary paths alone.

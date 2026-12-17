@@ -1,0 +1,213 @@
+//! Re-patches Antigravity builds that update themselves while chai runs.
+//!
+//! The CLI and the app replace their binaries on their own schedule. A replaced
+//! binary is stock again and brings the eligibility gate back; that is the
+//! `Eligibility check failed` report right after an update. The service watches
+//! the copies it already knows and patches a changed build as soon as it sees
+//! the new fingerprint. Between changes one stat per file every half a minute
+//! is the whole cost.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
+
+use crate::provider::Agy;
+use crate::ui::Style;
+
+/// Ticks between fingerprint scans; the service loop ticks once per second.
+const TICKS: u32 = 30;
+/// Upper bound on client binaries tracked in one snapshot.
+const MAX_FILES: usize = 16;
+
+/// Size and modification time of one client binary.
+type Fingerprint = (u64, u128);
+
+/// State carried across service ticks: the last seen fingerprint of each file.
+#[derive(Debug, Default)]
+pub(super) struct Watch {
+    seen: Option<BTreeMap<PathBuf, Fingerprint>>,
+}
+
+/// One discovery pass over the CLI and the language servers.
+struct Snapshot {
+    files: BTreeMap<PathBuf, Fingerprint>,
+    agy: Vec<Agy>,
+    servers: Vec<crate::lspatch::Target>,
+}
+
+/// Checks the known client binaries and patches a build that changed on disk.
+pub(super) fn due(style: &Style, watch: &mut Watch, ticks: u32) {
+    if watch.seen.is_some() && !ticks.is_multiple_of(TICKS) {
+        return;
+    }
+    let current = snapshot();
+    let changed = changed_paths(watch.seen.as_ref(), &current.files);
+    // Record the observed fingerprints before patching: a failed attempt should
+    // be reported once, not retried every tick on an unchanged file.
+    watch.seen = Some(current.files);
+    if changed.is_empty() {
+        return;
+    }
+    let agy: Vec<Agy> = current
+        .agy
+        .into_iter()
+        .filter(|item| changed.contains(&item.path))
+        .collect();
+    let servers: Vec<crate::lspatch::Target> = current
+        .servers
+        .into_iter()
+        .filter(|item| changed.contains(&item.path))
+        .collect();
+    patch_agy(style, &agy);
+    patch_servers(style, &servers);
+    // Absorb chai's own writes so the next tick does not scan them again.
+    watch.seen = Some(snapshot().files);
+}
+
+/// Files that are new or whose fingerprint differs from the previous scan.
+fn changed_paths(
+    previous: Option<&BTreeMap<PathBuf, Fingerprint>>,
+    current: &BTreeMap<PathBuf, Fingerprint>,
+) -> BTreeSet<PathBuf> {
+    match previous {
+        None => current.keys().cloned().collect(),
+        Some(previous) => current
+            .iter()
+            .filter(|(path, fingerprint)| previous.get(*path) != Some(*fingerprint))
+            .map(|(path, _)| path.clone())
+            .collect(),
+    }
+}
+
+fn snapshot() -> Snapshot {
+    let agy = crate::provider::installed_meta();
+    let servers = crate::lspatch::local_targets();
+    let mut files = BTreeMap::new();
+    let paths = agy
+        .iter()
+        .map(|item| &item.path)
+        .chain(servers.iter().map(|item| &item.path))
+        .take(MAX_FILES);
+    for path in paths {
+        if let Some(fingerprint) = fingerprint(path) {
+            files.insert(path.clone(), fingerprint);
+        }
+    }
+    Snapshot {
+        files,
+        agy,
+        servers,
+    }
+}
+
+fn fingerprint(path: &Path) -> Option<Fingerprint> {
+    let metadata = std::fs::metadata(path).ok()?;
+    let modified = metadata
+        .modified()
+        .ok()?
+        .duration_since(UNIX_EPOCH)
+        .ok()?
+        .as_nanos();
+    Some((metadata.len(), modified))
+}
+
+/// Patches changed CLI builds; the service runs as SYSTEM and never executes
+/// a user-profile binary to read its version.
+fn patch_agy(style: &Style, items: &[Agy]) {
+    for agy in items {
+        match crate::patch::state_at(&agy.path) {
+            Ok(crate::patch::State::Stock | crate::patch::State::Partial) => {
+                match crate::patch::apply_at(agy) {
+                    Ok(applied) => style.ok(
+                        "patch",
+                        &format!(
+                            "{} updated on its own; re-patched ({})",
+                            agy.path.display(),
+                            applied.signature
+                        ),
+                    ),
+                    Err(error) => style.warn("patch", &error),
+                }
+            }
+            Ok(crate::patch::State::Unsupported) => style.warn(
+                "patch",
+                &format!(
+                    "{} changed and has no verified signature; run `chai update` \
+                     or report the build",
+                    agy.path.display()
+                ),
+            ),
+            Ok(crate::patch::State::Patched) | Err(_) => {}
+        }
+    }
+}
+
+/// Patches changed language servers, including a fresh app or WSL version.
+fn patch_servers(style: &Style, targets: &[crate::lspatch::Target]) {
+    for target in targets {
+        match crate::lspatch::state(&target.path) {
+            Ok(crate::lspatch::State::Stock) => match crate::lspatch::apply(target) {
+                Ok(applied) => style.ok(
+                    "ide patch",
+                    &format!(
+                        "{} updated on its own; re-patched · {} occurrences · {}",
+                        crate::lspatch::label(&applied.version),
+                        applied.occurrences,
+                        applied.path.display()
+                    ),
+                ),
+                Err(error) => style.warn("ide patch", &error),
+            },
+            Ok(crate::lspatch::State::Unsupported) => style.warn(
+                "ide patch",
+                &format!(
+                    "{} changed and has no recognised eligibility literal; left untouched",
+                    target.path.display()
+                ),
+            ),
+            Ok(crate::lspatch::State::Patched) | Err(_) => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn map(entries: &[(&str, u64, u128)]) -> BTreeMap<PathBuf, Fingerprint> {
+        entries
+            .iter()
+            .map(|(path, size, modified)| (PathBuf::from(path), (*size, *modified)))
+            .collect()
+    }
+
+    #[test]
+    fn a_new_or_changed_file_is_observed_and_unchanged_ones_are_skipped() {
+        let previous = map(&[("agy", 10, 1), ("server", 20, 2)]);
+        let current = map(&[("agy", 10, 1), ("server", 21, 3), ("new", 5, 4)]);
+        let changed = changed_paths(Some(&previous), &current);
+        assert!(changed.contains(&PathBuf::from("server")));
+        assert!(changed.contains(&PathBuf::from("new")));
+        assert!(!changed.contains(&PathBuf::from("agy")));
+    }
+
+    #[test]
+    fn the_first_scan_checks_every_known_file() {
+        let current = map(&[("agy", 10, 1), ("server", 20, 2)]);
+        assert_eq!(changed_paths(None, &current).len(), 2);
+    }
+
+    #[test]
+    fn a_replaced_binary_changes_the_fingerprint() {
+        let dir = std::env::temp_dir().join(format!("chai-repatch-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join("agy");
+        std::fs::write(&path, b"old").expect("old");
+        let before = fingerprint(&path).expect("before");
+        std::fs::write(&path, b"a newer stock build").expect("new");
+        let after = fingerprint(&path).expect("after");
+        assert_ne!(before, after);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

@@ -8,7 +8,7 @@ people reinstall Antigravity, change a relay and still see the same line.
 
 | Message | Layer | First move |
 | --- | --- | --- |
-| `400 User location is not supported for the API use` | network | the relay leaves from a country the API does not serve: [read](blog/user-location-not-supported.md) |
+| `400 User location is not supported for the API use` | network / account | the relay leaves from a country the API does not serve; if several relays from supported countries return the same `400`, check the account's country: [read](blog/user-location-not-supported.md) |
 | `Your current account is not eligible` | account | the account's country is the decision: [read](blog/account-not-eligible.md) |
 | `#3501`, `You do not have a valid license`, `SUBSCRIPTION_REQUIRED` | account / licence | check the subscription or the account's access: [read](blog/antigravity-3501.md) |
 | `Verification Required`, `not eligible for Gemini Code Assist` | account | verify the Google account, or use another one |

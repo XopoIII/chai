@@ -15,6 +15,12 @@ This is the server talking. The request arrived, the account may be fine, and th
 because the address it saw belongs to a country it does not serve. That is the relay's exit
 country, not yours.
 
+A green connectivity check does not contradict this answer. A tool that only tests DNS, TLS
+or latency never makes a model request, so the refusal appears only when chat actually reaches
+the API. If the error is intermittent, several egress paths are in play: a proxy pool with
+nodes in different countries, split-tunnel rules that send one API host around the proxy, or
+QUIC/IPv6 bypassing it. Clearing caches and reinstalling do not change any of that.
+
 ## Not the same as "account not eligible"
 
 Two different refusals share the word "location", and mixing them wastes hours:
@@ -66,11 +72,21 @@ TLS probe can hide a flagged datacenter ASN or prefix: test a real generation re
 `chai check`. The complete server setup, clean tunnel egress and `relay_rotate` recipe are in
 [Running your own relay server](../relay-server.md).
 
+If the same `400` keeps coming back through different relays in supported countries, or the
+account's own Google region is known to be unsupported, the remaining decision is on the
+account side: another relay or patch cannot move it. Check the region shown on the Google Terms
+of Service page for that account and use an eligible account or the region-change flow from the
+Antigravity FAQ.
+
 ## What does not help
 
 - Adding more addresses from the same country: they will all be rejected the same way.
 - The patch: it removes a local gate, not a server decision.
 - A different browser: the CLI request never touches it.
+- Clearing the cache or reinstalling the client: the refusal is a policy answer, not a leaked
+  local state.
+- A connectivity test that never sends a model request: green DNS and TLS rows say nothing about
+  whether the API accepts the exit country.
 - Waiting: the rejection is not a temporary rate limit; it is a policy answer about the exit
   country.
 

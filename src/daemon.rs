@@ -19,6 +19,7 @@ use crate::watch::{Reason, Watch};
 use crate::web as browser;
 
 mod refusal;
+mod repatch;
 mod rotate;
 
 const TICK: Duration = Duration::from_secs(1);
@@ -72,6 +73,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     let mut last_update_check: Option<Instant> = None;
     let mut antigravity_logs = crate::logs::Monitor::new();
     let mut rotation = rotate::Rotation::default();
+    let mut repatch = repatch::Watch::default();
 
     loop {
         if signals::stopped() {
@@ -130,6 +132,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
             );
         }
 
+        repatch::due(style, &mut repatch, ticks);
         update_checkpoint(style, &config, &mut announced, &mut last_update_check);
         ticks = ticks.wrapping_add(1);
         sleep(TICK);

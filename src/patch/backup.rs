@@ -20,6 +20,22 @@ fn backup_dir() -> PathBuf {
     config::data_dir().join("agy")
 }
 
+/// Every backup directory a restore can see.
+///
+/// The running Windows service saves under `%ProgramData%`; a later user
+/// command looks in its own state root, so both roots are merged there.
+fn backup_dirs() -> Vec<PathBuf> {
+    let current = backup_dir();
+    let mut dirs = vec![current.clone()];
+    if !config::system_mode() {
+        let system = config::system_data_dir().join("agy");
+        if system != current {
+            dirs.push(system);
+        }
+    }
+    dirs
+}
+
 fn read_meta(path: &Path) -> Option<(String, String)> {
     let text = std::fs::read_to_string(path).ok()?;
     let mut version = String::new();
@@ -37,30 +53,32 @@ fn read_meta(path: &Path) -> Option<(String, String)> {
 /// Lists backups recorded on disk.
 pub(crate) fn backups() -> Vec<Backup> {
     let mut found = Vec::new();
-    let Ok(entries) = std::fs::read_dir(backup_dir()) else {
-        return found;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.extension().and_then(|ext| ext.to_str()) != Some("bak") {
+    for dir in backup_dirs() {
+        let Ok(entries) = std::fs::read_dir(dir) else {
             continue;
-        }
-        let meta = path.with_extension("bak.meta");
-        if let Some((version, hash)) = read_meta(&meta) {
-            let source = std::fs::read_to_string(&meta)
-                .ok()
-                .and_then(|text| {
-                    text.lines()
-                        .find_map(|line| line.strip_prefix("source="))
-                        .map(|value| PathBuf::from(value.trim()))
-                })
-                .unwrap_or_default();
-            found.push(Backup {
-                path,
-                source,
-                version,
-                hash,
-            });
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|ext| ext.to_str()) != Some("bak") {
+                continue;
+            }
+            let meta = path.with_extension("bak.meta");
+            if let Some((version, hash)) = read_meta(&meta) {
+                let source = std::fs::read_to_string(&meta)
+                    .ok()
+                    .and_then(|text| {
+                        text.lines()
+                            .find_map(|line| line.strip_prefix("source="))
+                            .map(|value| PathBuf::from(value.trim()))
+                    })
+                    .unwrap_or_default();
+                found.push(Backup {
+                    path,
+                    source,
+                    version,
+                    hash,
+                });
+            }
         }
     }
     found.sort_by(|left, right| left.path.cmp(&right.path));

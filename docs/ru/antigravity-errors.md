@@ -8,7 +8,7 @@
 
 | Сообщение | Слой | Первый шаг |
 | --- | --- | --- |
-| `400 User location is not supported for the API use` | сеть | релей выходит из страны, которую API не обслуживает: [читать](blog/user-location-not-supported.md) |
+| `400 User location is not supported for the API use` | сеть / аккаунт | релей выходит из страны, которую API не обслуживает: [читать](blog/user-location-not-supported.md); если несколько релеев из поддерживаемых стран дают тот же `400`, проверьте страну аккаунта |
 | `Your current account is not eligible` | аккаунт | решение принимает страна аккаунта: [читать](blog/account-not-eligible.md) |
 | `#3501`, `You do not have a valid license`, `SUBSCRIPTION_REQUIRED` | аккаунт / лицензия | проверьте подписку или доступ аккаунта: [читать](blog/antigravity-3501.md) |
 | `Verification Required`, `not eligible for Gemini Code Assist` | аккаунт | подтвердите аккаунт Google или используйте другой |

@@ -8,11 +8,25 @@ use super::Target;
 const MIN_SIZE: u64 = 10_000_000;
 
 pub(crate) fn targets() -> Vec<Target> {
+    collect(true)
+}
+
+/// Language servers on the local filesystem only.
+///
+/// The running service polls this list; skipping the WSL copies avoids
+/// spawning `wsl.exe` and touching `\\wsl.localhost` on every poll.
+pub(crate) fn local_targets() -> Vec<Target> {
+    collect(false)
+}
+
+fn collect(include_wsl: bool) -> Vec<Target> {
     let mut candidates = Vec::new();
     #[cfg(windows)]
     {
         candidates.extend(windows_paths());
-        candidates.extend(wsl_paths());
+        if include_wsl {
+            candidates.extend(wsl_paths());
+        }
     }
     #[cfg(target_os = "macos")]
     {
@@ -26,15 +40,17 @@ pub(crate) fn targets() -> Vec<Target> {
     {
         candidates.extend(linux_paths());
     }
-    candidates.extend(server_bin_dirs(
-        &home_dir().join("Applications"),
-        "language_server",
-    ));
-    // The layout a server install and a WSL/Remote-SSH extension use: one
-    // directory per version under `~/.antigravity-server/bin`. The insiders
-    // flavour keeps its own directory and carries the same binary.
-    for root in installed_server_bins(&home_dir()) {
-        candidates.extend(server_bin_dirs(&root, "language_server"));
+    for home in crate::users::homes() {
+        candidates.extend(server_bin_dirs(
+            &home.join("Applications"),
+            "language_server",
+        ));
+        // The layout a server install and a WSL/Remote-SSH extension use: one
+        // directory per version under `~/.antigravity-server/bin`. The insiders
+        // flavour keeps its own directory and carries the same binary.
+        for root in installed_server_bins(&home) {
+            candidates.extend(server_bin_dirs(&root, "language_server"));
+        }
     }
 
     let mut seen = std::collections::BTreeSet::new();
@@ -71,25 +87,24 @@ pub(crate) fn targets() -> Vec<Target> {
 #[cfg(windows)]
 fn windows_paths() -> Vec<PathBuf> {
     let mut found = Vec::new();
-    let Some(local) = std::env::var_os("LOCALAPPDATA") else {
-        return found;
-    };
-    let programs = PathBuf::from(local).join("Programs");
-    let Ok(entries) = std::fs::read_dir(&programs) else {
-        return found;
-    };
-    for entry in entries.flatten() {
-        let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
-        if !name.contains("antigravity") {
+    for local in crate::users::local_app_data_dirs() {
+        let programs = local.join("Programs");
+        let Ok(entries) = std::fs::read_dir(&programs) else {
             continue;
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+            if !name.contains("antigravity") {
+                continue;
+            }
+            found.push(
+                entry
+                    .path()
+                    .join("resources")
+                    .join("bin")
+                    .join("language_server.exe"),
+            );
         }
-        found.push(
-            entry
-                .path()
-                .join("resources")
-                .join("bin")
-                .join("language_server.exe"),
-        );
     }
     found
 }
@@ -144,11 +159,15 @@ fn server_bin_dirs(bin: &Path, name: &str) -> Vec<PathBuf> {
 
 #[cfg(target_os = "macos")]
 fn macos_paths() -> Vec<PathBuf> {
-    vec![
+    let mut found = vec![
         PathBuf::from("/Applications/Antigravity.app/Contents/Resources/bin/language_server"),
-        home_dir().join("Applications/Antigravity.app/Contents/Resources/bin/language_server"),
         PathBuf::from("/Applications/Antigravity IDE.app/Contents/Resources/bin/language_server"),
-    ]
+    ];
+    for home in crate::users::homes() {
+        found
+            .push(home.join("Applications/Antigravity.app/Contents/Resources/bin/language_server"));
+    }
+    found
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
@@ -166,12 +185,6 @@ fn linux_paths() -> Vec<PathBuf> {
         );
     }
     found
-}
-
-fn home_dir() -> PathBuf {
-    std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .map_or_else(|| PathBuf::from("."), PathBuf::from)
 }
 
 /// The version shown to the user: the version directory, or `unknown`.

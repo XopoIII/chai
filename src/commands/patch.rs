@@ -202,9 +202,9 @@ fn status(style: &Style) -> ExitCode {
                     style.info(
                         "backup",
                         &format!(
-                            "{} · v{} · {}",
+                            "{} · {} · {}",
                             backup.path.display(),
-                            backup.version,
+                            backup_version(&backup.version),
                             marker
                         ),
                     );
@@ -245,6 +245,15 @@ fn status(style: &Style) -> ExitCode {
         }
     }
     ExitCode::SUCCESS
+}
+
+/// A backup's version label; the service patches without executing the build.
+fn backup_version(version: &str) -> String {
+    if version.is_empty() || version == "unknown" {
+        "version unknown".to_owned()
+    } else {
+        format!("v{version}")
+    }
 }
 
 /// One-word state of a language server copy for `chai patch status`.

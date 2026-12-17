@@ -32,6 +32,26 @@ fn macos_library_logs_and_gemini_language_server_logs_are_found() {
 }
 
 #[test]
+fn windows_ide_logs_are_found_below_window_directories() {
+    let home = temp_home("ide");
+    let appdata = home.join("AppData/Roaming");
+    let log = appdata.join(
+        "Antigravity IDE/logs/20261217T110000/window1/exthost/google.google-antigravity/output.log",
+    );
+    write(&log, "User location is not supported for the API use\n");
+    let paths = candidates_for(&home, Some(&appdata), "windows");
+    assert!(paths.contains(&log));
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn a_fresh_region_refusal_in_an_ide_log_is_classified_again() {
+    let text = "E1217 11:00:00.000000 1 x.go:1] FAILED_PRECONDITION: \
+                User location is not supported for the API use.\n";
+    assert_eq!(verdict_in(text), Some(Verdict::LocationBlock));
+}
+
+#[test]
 fn the_newest_file_wins_and_old_evidence_is_ignored() {
     let home = temp_home("newest");
     let old = home.join(".gemini/antigravity/log/cli-old.log");

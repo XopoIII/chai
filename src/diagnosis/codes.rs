@@ -148,15 +148,21 @@ fn exact(name: &str) -> Option<(&'static str, Zone, &'static str)> {
             Zone::Setup,
             "an endpoint named here overrides the config; unset it to use the file",
         ),
-        "agy" | "agy installs" => (
+        "agy" => (
             "client_build",
             Zone::Client,
             "install the CLI, or fix `PATH` so chai finds the build you run",
         ),
+        "agy installs" => (
+            "client_duplicates",
+            Zone::Client,
+            "remove the stale copy or put the build you run first in `PATH`; \
+             `chai patch apply` patches every copy",
+        ),
         "patch" | "ide patch" => (
             "client_patch",
             Zone::Client,
-            "`chai patch apply` patches every copy it finds",
+            "`chai patch apply` patches every copy it finds; `chai update` when a build has no signature",
         ),
         "model" => (
             "model_access",

@@ -15,6 +15,14 @@ fn the_rename_keeps_every_offset_and_reverses_exactly() {
 }
 
 #[test]
+fn every_gate_literal_is_renamed_without_changing_length() {
+    for pair in PAIRS {
+        assert_eq!(pair.from.len(), pair.to.len());
+        assert_ne!(pair.from, pair.to);
+    }
+}
+
+#[test]
 fn the_license_gate_is_renamed_with_the_same_length() {
     let sample = b"failure_kind=license_required licenseRequired".to_vec();
     let patched = replace_all(&sample);

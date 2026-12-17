@@ -20,6 +20,20 @@ fn backup_dir() -> PathBuf {
     config::data_dir().join("ide")
 }
 
+/// Every backup directory a restore can see, merging the service root for a
+/// user command so a copy the running service patched stays restorable.
+fn backup_dirs() -> Vec<PathBuf> {
+    let current = backup_dir();
+    let mut dirs = vec![current.clone()];
+    if !config::system_mode() {
+        let system = config::system_data_dir().join("ide");
+        if system != current {
+            dirs.push(system);
+        }
+    }
+    dirs
+}
+
 fn renamed_count(data: &[u8]) -> usize {
     PAIRS.iter().map(|pair| count_in(data, pair.to)).sum()
 }
@@ -80,27 +94,29 @@ pub(super) fn remember(target: &Target, data: &[u8]) -> Result<PathBuf, String> 
 /// Lists backups recorded on disk.
 pub(crate) fn backups() -> Vec<Backup> {
     let mut found = Vec::new();
-    let Ok(entries) = std::fs::read_dir(backup_dir()) else {
-        return found;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.extension().and_then(|ext| ext.to_str()) != Some("bak") {
-            continue;
-        }
-        let meta = path.with_extension("bak.meta");
-        let Some((version, hash, source)) = super::meta::fields(&meta, &path) else {
+    for dir in backup_dirs() {
+        let Ok(entries) = std::fs::read_dir(dir) else {
             continue;
         };
-        if source.is_empty() || hash.is_empty() {
-            continue;
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|ext| ext.to_str()) != Some("bak") {
+                continue;
+            }
+            let meta = path.with_extension("bak.meta");
+            let Some((version, hash, source)) = super::meta::fields(&meta, &path) else {
+                continue;
+            };
+            if source.is_empty() || hash.is_empty() {
+                continue;
+            }
+            found.push(Backup {
+                path,
+                source: PathBuf::from(source),
+                version,
+                hash,
+            });
         }
-        found.push(Backup {
-            path,
-            source: PathBuf::from(source),
-            version,
-            hash,
-        });
     }
     found.sort_by(|left, right| left.path.cmp(&right.path));
     found

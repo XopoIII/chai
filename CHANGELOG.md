@@ -4,6 +4,28 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## 0.30.0 - 2026-12-17
+
+### Added
+
+- The service watches `agy` and language-server files and re-patches a build that updated
+  itself in the background, so a stock binary after an Antigravity CLI or app update is
+  patched without waiting for `chai patch apply`.
+- Windows system-mode discovery also inspects local user profiles for `agy` (including
+  WinGet's `Links`), the app language server and Antigravity logs; previously the SYSTEM
+  service only saw its own profile.
+- `chai doctor` checks the patch state of every `agy` copy, warns when installed CLI versions
+  differ, and has the `client_duplicates` code for that row. Backups written by the service
+  under the system state root are read by user-mode `chai patch status` and `restore`.
+
+### Documentation
+
+- Clarified `400 User location is not supported`: a green transport check is not a model
+  request, intermittent errors mean several egress paths, and a refusal that persists across
+  relays in supported countries points to the account's country.
+- Documented service-side detection of IDE logs, automatic re-patching and the patch checks
+  over every `agy` copy.
+
 ## 0.29.1 - 2026-12-16
 
 ### Fixed

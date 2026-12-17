@@ -6,12 +6,15 @@
 //! blamed for the current failure) and maps the newest refusal to the layer
 //! that owns it: location, plans/licence, verification or an unpatched build.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::checks::Check;
+
+mod monitor;
+pub(crate) use monitor::Monitor;
 
 /// A log older than this is stale: it cannot describe the current session.
 const STALE_SECS: u64 = 30 * 60;
@@ -134,11 +137,8 @@ pub(crate) fn doctor_check() -> Check {
 
 /// Known log roots for the current user and the local accounts a service may run for.
 fn default_paths() -> Vec<PathBuf> {
-    let mut homes: Vec<PathBuf> = std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .map(PathBuf::from)
-        .into_iter()
-        .collect();
+    let current_home = crate::users::current_home();
+    let mut homes: Vec<PathBuf> = current_home.iter().cloned().collect();
     add_local_homes(&mut homes);
     let appdata = std::env::var_os("APPDATA").map(PathBuf::from);
     let platform = if cfg!(target_os = "macos") {
@@ -150,7 +150,16 @@ fn default_paths() -> Vec<PathBuf> {
     };
     let mut paths = Vec::new();
     for home in &homes {
-        paths.extend(candidates_for(home, appdata.as_deref(), platform));
+        // A profile discovered under another account carries its own Roaming
+        // directory; only the current profile may use a redirected `%APPDATA%`.
+        let own_appdata;
+        let appdata = if current_home.as_deref() == Some(home.as_path()) {
+            appdata.as_deref()
+        } else {
+            own_appdata = home.join("AppData").join("Roaming");
+            Some(own_appdata.as_path())
+        };
+        paths.extend(candidates_for(home, appdata, platform));
     }
     paths.sort();
     paths.dedup();
@@ -162,12 +171,22 @@ fn candidates_for(home: &Path, appdata: Option<&Path>, platform: &str) -> Vec<Pa
     let mut paths = Vec::new();
     if platform == "macos" {
         push_glob(&mut paths, &home.join("Library/Logs/Antigravity"), "*.log");
+        push_glob(
+            &mut paths,
+            &home.join("Library/Logs/Antigravity IDE"),
+            "*.log",
+        );
         for base in [
             home.join("Library/Application Support/Antigravity/logs"),
             home.join("Library/Application Support/antigravity/logs"),
         ] {
             push_logs_tree(&mut paths, &base);
         }
+        push_logs_deep(
+            &mut paths,
+            &home.join("Library/Application Support/Antigravity IDE/logs"),
+            5,
+        );
     } else if platform == "windows" {
         if let Some(appdata) = appdata {
             for base in [
@@ -177,6 +196,9 @@ fn candidates_for(home: &Path, appdata: Option<&Path>, platform: &str) -> Vec<Pa
             ] {
                 push_logs_tree(&mut paths, &base);
             }
+            // The IDE writes one directory per window under `logs`; the
+            // extension host output there carries the same refusal lines.
+            push_logs_deep(&mut paths, &appdata.join("Antigravity IDE/logs"), 5);
         }
     } else {
         for base in [
@@ -185,6 +207,7 @@ fn candidates_for(home: &Path, appdata: Option<&Path>, platform: &str) -> Vec<Pa
         ] {
             push_logs_tree(&mut paths, &base);
         }
+        push_logs_deep(&mut paths, &home.join(".config/Antigravity IDE/logs"), 5);
     }
     let gemini = home.join(".gemini");
     for sub in ["antigravity", "antigravity-cli"] {
@@ -210,6 +233,22 @@ fn push_logs_tree(paths: &mut Vec<PathBuf>, base: &Path) {
     for entry in entries.flatten() {
         if entry.path().is_dir() {
             push_glob(paths, &entry.path(), "*.log");
+        }
+    }
+}
+
+/// Collects `.log` files a bounded number of directories below `base`.
+fn push_logs_deep(paths: &mut Vec<PathBuf>, base: &Path, depth: u8) {
+    push_glob(paths, base, "*.log");
+    if depth == 0 {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(base) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if entry.path().is_dir() {
+            push_logs_deep(paths, &entry.path(), depth - 1);
         }
     }
 }
@@ -319,7 +358,15 @@ fn add_local_homes(homes: &mut Vec<PathBuf>) {
             }
         }
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    if crate::config::system_mode() {
+        for home in crate::users::homes() {
+            if !homes.contains(&home) {
+                homes.push(home);
+            }
+        }
+    }
+    #[cfg(not(any(unix, windows)))]
     let _ = homes;
 }
 
@@ -408,75 +455,6 @@ fn now_secs() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |duration| duration.as_secs())
-}
-
-/// Watches Antigravity logs for region refusals appended while the service runs.
-#[derive(Debug, Default)]
-pub(crate) struct Monitor {
-    seen: BTreeMap<PathBuf, u64>,
-    initialized: bool,
-}
-
-impl Monitor {
-    pub(crate) fn new() -> Self {
-        Self::default()
-    }
-
-    /// Returns the log when it gained a location refusal since the last call.
-    pub(crate) fn location_block(&mut self) -> Option<PathBuf> {
-        self.poll(&default_paths())
-    }
-
-    fn poll(&mut self, paths: &[PathBuf]) -> Option<PathBuf> {
-        if !self.initialized {
-            for path in paths {
-                if let Ok(len) = std::fs::metadata(path).map(|meta| meta.len()) {
-                    self.seen.insert(path.clone(), len);
-                }
-            }
-            self.initialized = true;
-            return None;
-        }
-        let mut found = None;
-        for path in paths {
-            let Ok(len) = std::fs::metadata(path).map(|meta| meta.len()) else {
-                continue;
-            };
-            let start = self.seen.get(path).copied().unwrap_or(0);
-            let begin = if len >= start {
-                start.max(len.saturating_sub(TAIL_BYTES))
-            } else {
-                len.saturating_sub(TAIL_BYTES)
-            };
-            self.seen.insert(path.clone(), len);
-            if len <= begin {
-                continue;
-            }
-            if let Some(chunk) = read_range(path, begin, len - begin)
-                && location_block_in(&chunk)
-            {
-                found.get_or_insert_with(|| path.clone());
-            }
-        }
-        found
-    }
-}
-
-/// Reads at most one tail window starting at `start`.
-fn read_range(path: &Path, start: u64, len: u64) -> Option<String> {
-    let mut file = std::fs::File::open(path).ok()?;
-    file.seek(SeekFrom::Start(start)).ok()?;
-    let mut bytes = Vec::new();
-    file.take(len.min(TAIL_BYTES))
-        .read_to_end(&mut bytes)
-        .ok()?;
-    Some(String::from_utf8_lossy(&bytes).into_owned())
-}
-
-/// True when any line in `text` names a location refusal.
-fn location_block_in(text: &str) -> bool {
-    text.lines()
-        .any(|line| classify_line(&line.to_ascii_lowercase()) == Some(Verdict::LocationBlock))
 }
 
 #[cfg(test)]
