@@ -4,6 +4,16 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## 0.30.1 - 2026-12-17
+
+### Fixed
+
+- `chai relay add|remove|replace` no longer misreads the verb as a top-level command (for
+  example `remove` as the uninstall alias) in the elevated copy, which could show the
+  uninstall prompt instead of changing the relay.
+- Command words are only recognized before the top-level command is chosen, so arguments to
+  `exec` and `run` such as `remove` or `version` reach the program unchanged.
+
 ## 0.30.0 - 2026-12-17
 
 ### Added

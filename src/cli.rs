@@ -80,24 +80,34 @@ pub(crate) struct Args {
 }
 
 /// Parses `std::env::args`, treating unknown arguments as `agy` arguments.
+pub(crate) fn parse_args() -> Result<Args, String> {
+    let raw: Vec<String> = std::env::args().skip(1).collect();
+    parse_from(&raw)
+}
+
+/// Parses one argument list; tests call it without touching the process.
 #[expect(
     clippy::too_many_lines,
+    clippy::cognitive_complexity,
     reason = "one match arm per switch; splitting hides the grammar"
 )]
-pub(crate) fn parse_args() -> Result<Args, String> {
+fn parse_from(raw: &[String]) -> Result<Args, String> {
     let mut args = Args::default();
-    let raw: Vec<String> = std::env::args().skip(1).collect();
     let mut index = 0;
     while index < raw.len() {
         let value = raw[index].clone();
+        // Command words matter only before the top-level command is chosen.
+        // After `relay apply`, `exec` or `run`, a word like `remove` is an
+        // argument for that command, not the uninstall alias.
+        let at_command = args.command == Command::Menu;
         match value.as_str() {
             "--" => {
                 args.passthrough = raw[index + 1..].to_vec();
                 break;
             }
-            "doctor" => args.command = Command::Doctor,
-            "check" => args.command = Command::Check,
-            "probe" => {
+            "doctor" if at_command => args.command = Command::Doctor,
+            "check" if at_command => args.command = Command::Check,
+            "probe" if at_command => {
                 args.command = Command::Probe;
                 if let Some(next) = raw.get(index + 1)
                     && !next.starts_with('-')
@@ -106,16 +116,16 @@ pub(crate) fn parse_args() -> Result<Args, String> {
                     index += 1;
                 }
             }
-            "status" => args.command = Command::Status,
-            "support" | "diagnostics" => args.command = Command::Support,
-            "run" => args.command = Command::Run,
-            "exec" | "x" => args.command = Command::Exec,
-            "menu" => args.command = Command::Menu,
-            "install" | "setup" => args.command = Command::Install,
-            "uninstall" | "remove" => args.command = Command::Uninstall,
-            "update" | "upgrade" => args.command = Command::Update,
-            "revert" | "restore" => args.command = Command::Revert,
-            "patch" => {
+            "status" if at_command => args.command = Command::Status,
+            "support" | "diagnostics" if at_command => args.command = Command::Support,
+            "run" if at_command => args.command = Command::Run,
+            "exec" | "x" if at_command => args.command = Command::Exec,
+            "menu" if at_command => args.command = Command::Menu,
+            "install" | "setup" if at_command => args.command = Command::Install,
+            "uninstall" | "remove" if at_command => args.command = Command::Uninstall,
+            "update" | "upgrade" if at_command => args.command = Command::Update,
+            "revert" | "restore" if at_command => args.command = Command::Revert,
+            "patch" if at_command => {
                 args.command = Command::Patch;
                 if let Some(next) = raw.get(index + 1)
                     && !next.starts_with('-')
@@ -124,13 +134,13 @@ pub(crate) fn parse_args() -> Result<Args, String> {
                     index += 1;
                 }
             }
-            "wsl" => {
+            "wsl" if at_command => {
                 args.command = Command::Wsl;
-                args.service_action = take_action(&raw, &mut index);
+                args.service_action = take_action(raw, &mut index);
             }
-            "relay" => {
+            "relay" if at_command => {
                 args.command = Command::Relay;
-                args.relay_action = take_action(&raw, &mut index);
+                args.relay_action = take_action(raw, &mut index);
                 if matches!(
                     args.relay_action.as_deref(),
                     Some("add" | "remove" | "clear")
@@ -141,11 +151,11 @@ pub(crate) fn parse_args() -> Result<Args, String> {
                     index += 1;
                 }
             }
-            "service" => {
+            "service" if at_command => {
                 args.command = Command::Service;
-                args.service_action = take_action(&raw, &mut index);
+                args.service_action = take_action(raw, &mut index);
             }
-            "web" => args.command = Command::Web,
+            "web" if at_command => args.command = Command::Web,
             "--dry-run" => args.dry_run = true,
             "--persist" => args.persist = true,
             "--force" => args.force = true,
@@ -181,9 +191,9 @@ pub(crate) fn parse_args() -> Result<Args, String> {
                 );
             }
             "yes" | "--yes" | "-y" => args.yes = true,
-            "proxy" => args.command = Command::Proxy,
-            "version" | "--version" | "-V" => args.command = Command::Version,
-            "help" | "--help" | "-h" => args.command = Command::Help,
+            "proxy" if at_command => args.command = Command::Proxy,
+            "version" | "--version" | "-V" if at_command => args.command = Command::Version,
+            "help" | "--help" | "-h" if at_command => args.command = Command::Help,
             "--no-proxy" => args.no_proxy = true,
             "--no-patch" => args.no_patch = true,
             "--no-verify" => args.no_verify = true,
@@ -294,4 +304,54 @@ Config: ~/.config/chai/config.conf
 Service config: /usr/local/etc/chai/config.conf (macOS), /etc/chai/config.conf (Linux)",
         env!("CARGO_PKG_VERSION")
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn words(args: &[&str]) -> Vec<String> {
+        args.iter().map(|word| (*word).to_owned()).collect()
+    }
+
+    #[test]
+    fn the_elevated_relay_apply_keeps_its_verb_as_an_argument() {
+        let args = parse_from(&words(&[
+            "relay",
+            "apply",
+            "--elevated",
+            "--system",
+            "remove",
+            "31.77.51.245",
+        ]))
+        .expect("parse");
+        assert_eq!(args.command, Command::Relay);
+        assert_eq!(args.relay_action.as_deref(), Some("apply"));
+        assert!(args.elevated);
+        assert!(args.system);
+        assert_eq!(args.passthrough, words(&["remove", "31.77.51.245"]));
+    }
+
+    #[test]
+    fn a_public_relay_remove_still_takes_the_address() {
+        let args = parse_from(&words(&["relay", "remove", "31.77.51.245"])).expect("parse");
+        assert_eq!(args.command, Command::Relay);
+        assert_eq!(args.relay_action.as_deref(), Some("remove"));
+        assert_eq!(args.relay_value.as_deref(), Some("31.77.51.245"));
+    }
+
+    #[test]
+    fn a_command_word_after_exec_is_passed_to_the_program() {
+        let args = parse_from(&words(&["exec", "remove", "--version"])).expect("parse");
+        assert_eq!(args.command, Command::Exec);
+        assert_eq!(args.passthrough, words(&["remove", "--version"]));
+    }
+
+    #[test]
+    fn flags_before_the_command_do_not_block_it() {
+        let args = parse_from(&words(&["--plain", "doctor", "--json"])).expect("parse");
+        assert_eq!(args.command, Command::Doctor);
+        assert!(args.plain);
+        assert!(args.json);
+    }
 }
