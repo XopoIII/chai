@@ -28,6 +28,8 @@ fn collect(include_wsl: bool) -> Vec<Target> {
             candidates.extend(wsl_paths());
         }
     }
+    #[cfg(not(windows))]
+    let _ = include_wsl;
     #[cfg(target_os = "macos")]
     {
         candidates.extend(macos_paths());
