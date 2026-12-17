@@ -287,6 +287,12 @@ restrict the forced command to the rotation helper, and test the read-only `stat
 before relying on automatic rotation. If your provider offers a clean dedicated egress or
 another subnet, prefer that over a shared tunnel that can be flagged again.
 
+Cloudflare WARP is a shared exit pool and its addresses can be refused across several
+countries; a rotation that keeps finding every WARP address rejected means the pool itself
+is flagged, not that the script is broken. In that case move the relay to a clean dedicated
+egress (another VPS or a proxy in a supported country) instead of adding more WARP
+endpoints.
+
 ## Troubleshooting
 
 | Symptom | Check | What it means |

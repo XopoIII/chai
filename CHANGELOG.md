@@ -4,6 +4,17 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## 0.30.2 - 2026-12-17
+
+### Fixed
+
+- The relay-server WARP rotation helper keeps the whole rotation inside the 25-second
+  command budget, exits nonzero when another rotation holds the lock, and restores the
+  previous endpoint and units when no clean egress is found. Previously a timed-out run
+  could hold the lock and let the next call report a false success.
+- The relay-server guide now notes that shared WARP exits can be rejected by the API
+  across countries; use a clean VPS or proxy egress when rotation finds no accepted exit.
+
 ## 0.30.1 - 2026-12-17
 
 ### Fixed
