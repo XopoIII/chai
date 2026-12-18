@@ -87,6 +87,29 @@ fn an_adaptive_gate_outside_the_file_is_refused() {
 }
 
 #[test]
+#[ignore = "official fixture; run scripts/verify-upstream-artifacts.py"]
+fn official_cli_fixture_patches_cleanly() {
+    let Some(path) = std::env::var_os("CHAI_AGY_FIXTURE") else {
+        assert!(
+            std::env::var_os("CHAI_REQUIRE_FIXTURES").is_none(),
+            "CHAI_AGY_FIXTURE is missing"
+        );
+        return;
+    };
+    let path = PathBuf::from(path);
+    let data = std::fs::read(&path).expect("official CLI fixture");
+    crate::vendor::verify(&path, &data).expect("official CLI vendor check");
+    let set = collect_gates(&data);
+    assert!(!set.blocked, "official CLI gate shape is ambiguous");
+    assert!(
+        !set.stock.is_empty(),
+        "official CLI fixture has no stock gate"
+    );
+    let patched = apply_gates(&data, &set.stock).expect("apply official gates");
+    assert_eq!(classify_state(&patched), State::Patched);
+}
+
+#[test]
 fn restore_refuses_a_backup_that_carries_a_patched_gate() {
     let dir = std::env::temp_dir().join(format!("chai-patch-restore-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);

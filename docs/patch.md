@@ -1,4 +1,4 @@
-# Patch: the account gate in `agy` and in the language server
+# Patch: the account gate in `agy`, the language server and the IDE
 
 English · [Russian](ru/patch.md)
 
@@ -7,6 +7,11 @@ account is registered in a country Antigravity does not serve. The client reads 
 and shows "this account is not eligible". The check is client-side, so `chai patch` removes
 it from every binary that carries it. The original bytes are backed up first, and the change
 is reversible.
+
+Before a stock binary is rewritten, chai verifies that it is an official build: Google's
+team identifier in the macOS signature, a valid Google LLC Authenticode signer on Windows,
+or an ELF Go binary carrying Go build info on Linux. A file that fails the check is left
+untouched and reported.
 
 ```
 chai patch status     # every copy, its version and state
@@ -22,12 +27,16 @@ Every copy is named with its size before the check, and a spinner runs while it 
 `chai install`, `chai update` and `chai doctor --fix` run `apply` themselves, so an update
 of Antigravity or of chai does not leave a stock binary behind for long.
 
-## Two kinds of gate
+## Three kinds of gate
 
 | Target | Where it lives | Method |
 | --- | --- | --- |
 | `agy` / `agy.exe` | every installation on `PATH`, `~/.antigravity/bin`, `Programs\*\bin`, IDE extension folders | the known login and consumer-plan branch signatures, plus the adaptive free-tier branch decoder |
-| `language_server` / `language_server.exe` | `Programs\*\resources\bin`, `~/.antigravity-server/bin/<version>/`, `~/.antigravity-server-insiders/bin/<version>/`, inside the macOS bundle, `/opt` on Linux | every `ineligible` literal renamed to `inexigible`; on 2.40+ also `license_required` / `licenseRequired` |
+| `language_server` / `language_server.exe` | `Programs\*\resources\bin`, `~/.antigravity-server/bin/<version>/`, `~/.antigravity-server-insiders/bin/<version>/`, VS Code-family extension folders, Remote-SSH server pins, inside the macOS bundle, `/opt` on Linux | every `ineligible` literal renamed to `inexigible`; on 2.40+ also `license_required` / `licenseRequired` |
+| IDE `main.js` / `app.asar` | `resources/app/out/.../main.js`, `app.asar` with IDE entries, extension `extension.js` | the expression after `resetIsTierGCPTos()` is replaced with `true` and space padding, keeping the file and archive length |
+
+For the language server, the version label is the version directory when one exists;
+otherwise chai reads `package.json` from the header of the app's `app.asar`.
 
 The language-server patch keeps the string length: `ineligible` and `inexigible` are both
 ten bytes, and so are `license_required` / `licenxe_required` and `licenseRequired` /
@@ -49,6 +58,11 @@ table is dropped.
 A copy with neither the literal nor its replacement is left alone: that is an unknown build,
 and chai reports it instead of writing a guess into a 200 MB binary.
 
+A partially patched copy is reported as `partially patched` and `chai patch apply` finishes
+the remaining literals. The IDE patch replaces the tier expression with `true` and spaces of
+the same length, so the script and archive offsets stay fixed. Archives whose IDE script
+entry carries `integrity` metadata are refused instead of rewritten.
+
 ## What is found automatically
 
 - Windows: `%LOCALAPPDATA%\Programs\*\resources\bin\language_server.exe`.
@@ -58,6 +72,13 @@ and chai reports it instead of writing a guess into a 200 MB binary.
 - macOS: `/Applications/Antigravity.app/Contents/Resources/bin/language_server` and the
   user's own `Applications` folder.
 - Linux: `/opt/antigravity`, `/opt/Antigravity` and `/usr/share/antigravity`.
+- VS Code-family extension folders under `~/.vscode`, `~/.vscode-insiders`, `~/.cursor`,
+  `~/.windsurf`, `~/.vscodium`, and Remote-SSH server directories under
+  `~/.vscode-server` and `~/.vscode-server-insiders`: language servers named
+  `language_server_linux_x64`, `language_server_darwin_arm64`, `language_server_windows_x64.exe`
+  and their variants.
+- The IDE gate: loose `main.js` and `extension.js` scripts and IDE `app.asar` archives in the
+  application folders. A verified non-IDE `app.asar` from the separate app is skipped.
 
 Every copy is patched, not only the one in `PATH`: the Windows app starts the Windows
 server, and a WSL workspace starts the Linux one inside the distribution.
@@ -70,17 +91,20 @@ therefore breaks the seal even when macOS reports the binary itself as signed, a
 answers with "the application is damaged" instead of the usual warning.
 
 chai signs the patched binary ad hoc and then re-signs the enclosing bundle, which rewrites
-the seal over the new bytes. If the bundle cannot be signed, the original binary is put back:
-it still carries the signature Google shipped, so the untouched seal is valid again.
-`chai doctor` verifies the seal and names the bundle when it does not hold.
+the seal over the new bytes. An IDE `app.asar` or script inside the bundle is rewritten in
+place and the enclosing bundle is re-signed the same way. If the bundle cannot be signed, the
+original resource is put back: it still carries the signature Google shipped, so the
+untouched seal is valid again. `chai doctor` verifies the seal and names the bundle when it
+does not hold.
 
 ## After an Antigravity update
 
 The app replaces its language server, and the CLI can update `agy` in the background on its
 own. A replaced binary is stock again until it is patched. While the service runs it watches
-the known `agy` and language-server files, notices a new fingerprint and re-patches the
-changed build right away; the service log says `updated on its own; re-patched`. A build with
-no known signature is reported and left untouched, and `chai update` may bring the signature.
+the known `agy`, language-server and IDE script/archive files, notices a new fingerprint and
+re-patches the changed build right away; the service log says `updated on its own;
+re-patched`. A build with no known signature is reported and left untouched, and `chai
+update` may bring the signature.
 Backups written by the service under the system state root are read by `chai patch status`
 and `chai patch restore` together with the user's own backups.
 
@@ -96,9 +120,10 @@ stock server over the patched one.
 
 ## Reverting
 
-`chai patch restore --yes` restores every recorded backup. A copy whose backup was deleted
-still has an exact inverse: `chai patch restore` falls back to the reverse rename. `chai
-uninstall` restores everything it patched before it removes the files.
+`chai patch restore --yes` restores every recorded backup. A language-server copy whose
+backup was deleted still has an exact inverse: `chai patch restore` falls back to the
+reverse rename. The IDE gate needs its stock backup because the original identifier chain was
+replaced; `chai uninstall` restores everything it patched before it removes the files.
 
 ## Limits
 
@@ -107,7 +132,7 @@ uninstall` restores everything it patched before it removes the files.
   account blocked server-side stays blocked.
 - Antigravity CLI 1.5.28+ carries a second gate, `checkConsumerPlanEligibility`, next to the
   sign-in gate, and `checkFreeTierEligibility` checks the free tier. chai patches all of them,
-  together with the language-server literals for 2.40+.
+  together with the language-server literals for 2.40+ and the IDE tier gate.
 - Antigravity's terms do not allow modifying the client. The change is local, reversible
   and made by the person who runs the command; `--no-patch` skips it during install.
 - Each app update is a new binary: patch it again.

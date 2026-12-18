@@ -399,6 +399,9 @@ pub(crate) fn apply_at(agy: &crate::provider::Agy) -> Result<Applied, String> {
             agy.path.display()
         ));
     }
+    if !was_partial {
+        crate::vendor::verify(&agy.path, &data)?;
+    }
     // Close the CLI before its bytes are rewritten: a running copy would keep
     // the old code in memory and, on Windows, keep the file locked.
     stop_agy();

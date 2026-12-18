@@ -4,6 +4,36 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## 0.33.0 - 2026-12-19
+
+### Added
+
+- The IDE main-process tier gate is patched in loose `main.js` / `extension.js` files and
+  IDE `app.asar` archives: the expression after `resetIsTierGCPTos()` becomes `true` with
+  space padding, preserving offsets and length, with backup/restore, macOS bundle re-sign,
+  integrity-metadata refusal and service re-patching. The separate app's non-IDE archive is
+  skipped.
+- Stock `agy` and language-server binaries are verified as official builds before patching:
+  Google's macOS team identifier, a valid Google LLC Authenticode signer on Windows, or an
+  ELF Go binary with Go build info on Linux and WSL copies.
+- `tests/upstream-versions.json` pins official App/CLI archives; the new `upstream.yml`
+  workflow monitors published versions and runs ignored `official_*` fixture tests against
+  disposable copies.
+- Language-server discovery covers VS Code-family extensions and Remote-SSH server bundles,
+  including suffixed server binary names.
+
+### Changed
+
+- A partially renamed language server reports `partially patched`; `chai patch apply`
+  finishes it.
+- Bundled app language servers take their version label from `app.asar`'s `package.json`
+  when no version directory exists.
+- The service watches and re-patches IDE gate files after an IDE update.
+
+### Fixed
+
+- macOS service unload waits for launchd to drop the job after `launchctl bootout`.
+
 ## 0.32.3 - 2026-12-18
 
 ### Fixed

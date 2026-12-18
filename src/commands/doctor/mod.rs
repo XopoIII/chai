@@ -181,6 +181,7 @@ fn tool_checks(config: &Config) -> Vec<Check> {
         checks.push(agy_patch_check(&installs));
     }
     checks.extend(ide_check());
+    checks.extend(ide_gate_check());
     checks.extend(signature_checks());
     checks.push(updates_check(config));
     let refused = crate::deny::configured(config);
@@ -284,7 +285,7 @@ fn ide_check() -> Vec<Check> {
     for target in &servers {
         match crate::lspatch::state(&target.path) {
             Ok(crate::lspatch::State::Patched) => patched += 1,
-            Ok(crate::lspatch::State::Stock) => stock += 1,
+            Ok(crate::lspatch::State::Stock | crate::lspatch::State::Partial) => stock += 1,
             _ => unknown += 1,
         }
     }
@@ -299,6 +300,30 @@ fn ide_check() -> Vec<Check> {
     }]
 }
 
+/// One row about the IDE main-process tier gate scripts and archives.
+fn ide_gate_check() -> Vec<Check> {
+    let targets = crate::idepatch::targets();
+    if targets.is_empty() {
+        return Vec::new();
+    }
+    let (mut patched, mut stock, mut unknown) = (0, 0, 0);
+    for target in &targets {
+        match crate::idepatch::state(&target.path) {
+            Ok(crate::idepatch::State::Patched) => patched += 1,
+            Ok(crate::idepatch::State::Stock | crate::idepatch::State::Partial) => stock += 1,
+            _ => unknown += 1,
+        }
+    }
+    vec![Check {
+        name: "ide gate".to_owned(),
+        ok: stock == 0 && unknown == 0,
+        detail: format!(
+            "{} file(s) · {patched} patched · {stock} stock · {unknown} skipped",
+            targets.len()
+        ),
+    }]
+}
+
 /// macOS only: the bundle seal around every language server chai can see.
 ///
 /// Replacing a resource inside an `.app` invalidates `CodeResources`; when the
@@ -308,8 +333,16 @@ fn ide_check() -> Vec<Check> {
 fn signature_checks() -> Vec<Check> {
     let mut seen = std::collections::BTreeSet::new();
     let mut checks = Vec::new();
-    for target in crate::lspatch::targets() {
-        let Some(bundle) = crate::lspatch::resign::bundle_root(&target.path) else {
+    let server_paths = crate::lspatch::targets()
+        .into_iter()
+        .map(|target| target.path)
+        .collect::<Vec<_>>();
+    let gate_paths = crate::idepatch::targets()
+        .into_iter()
+        .map(|target| target.path)
+        .collect::<Vec<_>>();
+    for path in server_paths.iter().chain(gate_paths.iter()) {
+        let Some(bundle) = crate::lspatch::resign::bundle_root(path) else {
             continue;
         };
         if !seen.insert(bundle.clone()) {

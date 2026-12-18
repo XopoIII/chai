@@ -97,7 +97,7 @@ pub(crate) fn patch_ide_row(style: &Style, args: &Args) -> (char, String, String
     let mut errors = Vec::new();
     for target in &targets {
         match crate::lspatch::state(&target.path) {
-            Ok(crate::lspatch::State::Stock) => {
+            Ok(crate::lspatch::State::Stock | crate::lspatch::State::Partial) => {
                 // A WSL copy is read and written over \\wsl.localhost and can
                 // take a minute; name the file before the long operation.
                 style.info(
@@ -149,6 +149,79 @@ pub(crate) fn patch_ide_row(style: &Style, args: &Args) -> (char, String, String
     )
 }
 
+/// Patches the IDE main-process tier gate in loose scripts and `app.asar`.
+pub(crate) fn patch_ide_gate_row(style: &Style, args: &Args) -> (char, String, String) {
+    if args.no_patch {
+        return (
+            'i',
+            "ide gate".to_owned(),
+            "skipped by --no-patch".to_owned(),
+        );
+    }
+    let targets = crate::idepatch::targets();
+    if targets.is_empty() {
+        return (
+            'i',
+            "ide gate".to_owned(),
+            "no Antigravity IDE script found".to_owned(),
+        );
+    }
+    let mut patched = 0;
+    let mut already = 0;
+    let mut skipped = 0;
+    let mut errors = Vec::new();
+    for target in &targets {
+        match crate::idepatch::state(&target.path) {
+            Ok(crate::idepatch::State::Stock | crate::idepatch::State::Partial) => {
+                style.info(
+                    "ide gate",
+                    &format!(
+                        "patching {} · {:.0} MB",
+                        target.path.display(),
+                        target.size as f64 / 1_000_000.0
+                    ),
+                );
+                let label = format!("patching {}", target.path.display());
+                match crate::ui::spin(style, &label, || crate::idepatch::apply(target)) {
+                    Ok(_) => patched += 1,
+                    Err(error) => errors.push(error),
+                }
+            }
+            Ok(crate::idepatch::State::Patched) => already += 1,
+            Ok(crate::idepatch::State::Unsupported) => skipped += 1,
+            Err(error) => {
+                if matches!(
+                    crate::idepatch::state(&target.path),
+                    Ok(crate::idepatch::State::Patched)
+                ) {
+                    already += 1;
+                } else {
+                    errors.push(error);
+                }
+            }
+        }
+    }
+    if let Some(error) = errors.first() {
+        return (
+            '!',
+            "ide gate".to_owned(),
+            format!("{patched} patched, {} failed: {error}", errors.len()),
+        );
+    }
+    if patched > 0 {
+        return (
+            'o',
+            "ide gate".to_owned(),
+            format!("{patched} copie(s) patched · {already} already · {skipped} skipped"),
+        );
+    }
+    (
+        'o',
+        "ide gate".to_owned(),
+        format!("{already} already patched · {skipped} skipped"),
+    )
+}
+
 /// Repairs everything `doctor` reports that belongs to chai after an install
 /// or update: patches, stale persistent proxy variables and list caches.
 pub(crate) fn repair_rows(
@@ -160,6 +233,8 @@ pub(crate) fn repair_rows(
     let (kind, label, detail) = patch_row(style, args);
     rows.push((kind, label, detail));
     let (kind, label, detail) = patch_ide_row(style, args);
+    rows.push((kind, label, detail));
+    let (kind, label, detail) = patch_ide_gate_row(style, args);
     rows.push((kind, label, detail));
     #[cfg(windows)]
     match crate::environment::clean_registry_proxies(config) {

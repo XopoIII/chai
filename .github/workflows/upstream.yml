@@ -1,0 +1,139 @@
+name: Upstream monitor
+
+on:
+  schedule:
+    - cron: "23 6 * * *"
+  workflow_dispatch:
+
+defaults:
+  run:
+    shell: bash
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  versions:
+    name: Published versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Python checks
+        run: |
+          python3 -m py_compile tests/verify_upstream_versions.py tests/verify_upstream_artifacts.py
+          python3 tests/verify_upstream_versions.py --self-test
+      - name: Compare published versions with pinned fixtures
+        id: check
+        run: |
+          mkdir -p .ci
+          set +e
+          python3 tests/verify_upstream_versions.py --json-out .ci/upstream-versions-report.json
+          status=$?
+          set -e
+          echo "exit_code=${status}" >> "$GITHUB_OUTPUT"
+      - name: Open or update an issue on scheduled drift
+        if: github.event_name == 'schedule' && steps.check.outputs.exit_code != '0'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const reportPath = '.ci/upstream-versions-report.json';
+            if (!fs.existsSync(reportPath)) {
+              core.info('No upstream report file found; skipping issue update.');
+              return;
+            }
+            const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
+            if (!report.has_changes) {
+              core.info('No confirmed upstream drift; skipping issue update.');
+              return;
+            }
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const label = 'upstream-update';
+            const marker = '<!-- chai-upstream-versions-monitor -->';
+            try {
+              await github.rest.issues.createLabel({
+                owner,
+                repo,
+                name: label,
+                color: 'fbca04',
+                description: 'Upstream Antigravity App/IDE/CLI/extension version drift detected',
+              });
+            } catch (err) {
+              if (err.status !== 422) {
+                core.info(`createLabel(${label}) skipped: ${err.message}`);
+              }
+            }
+            const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+            const checked = new Date().toISOString().slice(0, 10);
+            const changed = Array.isArray(report.changed) ? report.changed : [];
+            const fullText = String(report.report || '').trim().replace(/```/g, '``\u200b`');
+            const title = 'Upstream Antigravity version update detected';
+            const body = [
+              marker,
+              '## Upstream Antigravity version drift detected',
+              '',
+              `Last checked: **${checked}** ([workflow run](${runUrl}))`,
+              '',
+              '### Changed products',
+              ...changed.map((line) => `- \`${String(line).replace(/`/g, "'")}\``),
+              '',
+              '### Full comparison report',
+              '```text',
+              fullText,
+              '```',
+              '',
+              '### Next steps',
+              '1. Inspect the new upstream App/IDE/CLI/extension artifacts against the patcher.',
+              '2. Update `tests/upstream-versions.json` once verified.',
+              '3. Close this issue when the upstream monitor returns green.',
+            ].join('\n');
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
+              owner,
+              repo,
+              state: 'open',
+              labels: label,
+              per_page: 100,
+            });
+            const existing = issues.find(
+              (issue) => !issue.pull_request && String(issue.body || '').includes(marker)
+            ) || issues.find((issue) => !issue.pull_request);
+            if (existing) {
+              await github.rest.issues.update({
+                owner,
+                repo,
+                issue_number: existing.number,
+                title,
+                body,
+              });
+              core.info(`Updated existing issue #${existing.number}.`);
+            } else {
+              const { data: created } = await github.rest.issues.create({
+                owner,
+                repo,
+                title,
+                body,
+                labels: [label],
+              });
+              core.info(`Opened issue #${created.number}.`);
+            }
+      - name: Fail when upstream drift or a fetch error is reported
+        if: steps.check.outputs.exit_code != '0'
+        run: exit 1
+
+  artifacts:
+    name: Official fixture tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/cache@v4
+        with:
+          path: .ci/upstream-fixtures
+          key: upstream-fixtures-${{ hashFiles('tests/upstream-versions.json') }}
+      - name: Download pinned archives and run fixture tests
+        run: python3 tests/verify_upstream_artifacts.py --fixture-dir .ci/upstream-fixtures

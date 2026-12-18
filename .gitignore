@@ -2,6 +2,9 @@
 /target
 .DS_Store
 *.log
+/.ci
+__pycache__/
+*.pyc
 
 # AI assistants and agent instructions are working notes, never part of the project.
 # The same patterns live in .gitignore.ai and can be installed into the local exclude

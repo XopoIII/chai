@@ -55,6 +55,10 @@ jobs:
           ./actionlint
       - name: Shell scripts
         run: shellcheck scripts/*.sh install.sh
+      - name: Python checks
+        run: |
+          python3 -m py_compile tests/verify_upstream_versions.py tests/verify_upstream_artifacts.py
+          python3 tests/verify_upstream_versions.py --self-test
 
   docs:
     name: Docs site

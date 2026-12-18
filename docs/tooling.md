@@ -44,6 +44,22 @@ machine per operating system. CI keeps the scheduled `network.yml` job for the p
 run anywhere: it asks the public providers and keeps the doctor report as an artefact, and it
 never fails a pull request.
 
+## Upstream checks
+
+`tests/upstream-versions.json` pins the official Linux x64 App and CLI archives with their
+versions and checksums. `tests/verify_upstream_versions.py` compares the pins with Google's
+download page, the CLI manifest service and the VS Code extension registries; the scheduled
+`upstream.yml` workflow opens or updates an issue when they drift. `tests/verify_upstream_artifacts.py`
+downloads the pinned archives, verifies their hashes and runs the ignored `official_*` Rust
+tests against disposable copies:
+
+```sh
+python3 tests/verify_upstream_versions.py --self-test
+python3 tests/verify_upstream_artifacts.py --current-only
+```
+
+The fixture tests never execute the downloaded App or CLI binaries.
+
 ## Go (if a Go tool is added)
 
 - **Latest Go release, currently 1.27.4.** The `go` directive in `go.mod` matches it.

@@ -16,8 +16,8 @@ use crate::ui::Style;
 
 /// Ticks between fingerprint scans; the service loop ticks once per second.
 const TICKS: u32 = 30;
-/// Upper bound on client binaries tracked in one snapshot.
-const MAX_FILES: usize = 16;
+/// Upper bound on client files tracked in one snapshot.
+const MAX_FILES: usize = 32;
 
 /// Size and modification time of one client binary.
 type Fingerprint = (u64, u128);
@@ -28,11 +28,12 @@ pub(super) struct Watch {
     seen: Option<BTreeMap<PathBuf, Fingerprint>>,
 }
 
-/// One discovery pass over the CLI and the language servers.
+/// One discovery pass over the CLI, the language servers and the IDE scripts.
 struct Snapshot {
     files: BTreeMap<PathBuf, Fingerprint>,
     agy: Vec<Agy>,
     servers: Vec<crate::lspatch::Target>,
+    gates: Vec<crate::idepatch::Target>,
 }
 
 /// True when a scan belongs on this tick.
@@ -71,8 +72,14 @@ pub(super) fn due(style: &Style, watch: &mut Watch, ticks: u32) {
         .into_iter()
         .filter(|item| changed.contains(&item.path))
         .collect();
+    let gates: Vec<crate::idepatch::Target> = current
+        .gates
+        .into_iter()
+        .filter(|item| changed.contains(&item.path))
+        .collect();
     patch_agy(style, &agy);
     patch_servers(style, &servers);
+    patch_gates(style, &gates);
     // Absorb chai's own writes so the next tick does not scan them again.
     watch.seen = Some(snapshot().files);
 }
@@ -95,11 +102,13 @@ fn changed_paths(
 fn snapshot() -> Snapshot {
     let agy = crate::provider::installed_meta();
     let servers = crate::lspatch::local_targets();
+    let gates = crate::idepatch::targets();
     let mut files = BTreeMap::new();
     let paths = agy
         .iter()
         .map(|item| &item.path)
         .chain(servers.iter().map(|item| &item.path))
+        .chain(gates.iter().map(|item| &item.path))
         .take(MAX_FILES);
     for path in paths {
         if let Some(fingerprint) = fingerprint(path) {
@@ -110,6 +119,7 @@ fn snapshot() -> Snapshot {
         files,
         agy,
         servers,
+        gates,
     }
 }
 
@@ -171,30 +181,32 @@ fn patch_agy(style: &Style, items: &[Agy]) {
 fn patch_servers(style: &Style, targets: &[crate::lspatch::Target]) {
     for target in targets {
         match crate::lspatch::state(&target.path) {
-            Ok(crate::lspatch::State::Stock) => match crate::lspatch::apply(target) {
-                Ok(applied) => style.ok(
-                    "ide patch",
-                    &format!(
-                        "{} updated on its own; re-patched · {} occurrences · {}",
-                        crate::lspatch::label(&applied.version),
-                        applied.occurrences,
-                        applied.path.display()
+            Ok(crate::lspatch::State::Stock | crate::lspatch::State::Partial) => {
+                match crate::lspatch::apply(target) {
+                    Ok(applied) => style.ok(
+                        "ide patch",
+                        &format!(
+                            "{} updated on its own; re-patched · {} occurrences · {}",
+                            crate::lspatch::label(&applied.version),
+                            applied.occurrences,
+                            applied.path.display()
+                        ),
                     ),
-                ),
-                Err(error) => {
-                    if matches!(
-                        crate::lspatch::state(&target.path),
-                        Ok(crate::lspatch::State::Patched)
-                    ) {
-                        style.ok(
-                            "ide patch",
-                            &format!("{} is already patched", target.path.display()),
-                        );
-                    } else {
-                        style.warn("ide patch", &error);
+                    Err(error) => {
+                        if matches!(
+                            crate::lspatch::state(&target.path),
+                            Ok(crate::lspatch::State::Patched)
+                        ) {
+                            style.ok(
+                                "ide patch",
+                                &format!("{} is already patched", target.path.display()),
+                            );
+                        } else {
+                            style.warn("ide patch", &error);
+                        }
                     }
                 }
-            },
+            }
             Ok(crate::lspatch::State::Unsupported) => style.warn(
                 "ide patch",
                 &format!(
@@ -203,6 +215,48 @@ fn patch_servers(style: &Style, targets: &[crate::lspatch::Target]) {
                 ),
             ),
             Ok(crate::lspatch::State::Patched) | Err(_) => {}
+        }
+    }
+}
+
+/// Patches changed IDE scripts and archives after an IDE update.
+fn patch_gates(style: &Style, targets: &[crate::idepatch::Target]) {
+    for target in targets {
+        match crate::idepatch::state(&target.path) {
+            Ok(crate::idepatch::State::Stock | crate::idepatch::State::Partial) => {
+                match crate::idepatch::apply(target) {
+                    Ok(applied) => style.ok(
+                        "ide gate",
+                        &format!(
+                            "{} updated on its own; re-patched · {} occurrences · {}",
+                            crate::idepatch::label(&applied.version),
+                            applied.occurrences,
+                            applied.path.display()
+                        ),
+                    ),
+                    Err(error) => {
+                        if matches!(
+                            crate::idepatch::state(&target.path),
+                            Ok(crate::idepatch::State::Patched)
+                        ) {
+                            style.ok(
+                                "ide gate",
+                                &format!("{} is already patched", target.path.display()),
+                            );
+                        } else {
+                            style.warn("ide gate", &error);
+                        }
+                    }
+                }
+            }
+            Ok(crate::idepatch::State::Unsupported) => style.warn(
+                "ide gate",
+                &format!(
+                    "{} changed and has no recognised IDE tier gate; left untouched",
+                    target.path.display()
+                ),
+            ),
+            Ok(crate::idepatch::State::Patched) | Err(_) => {}
         }
     }
 }

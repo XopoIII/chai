@@ -30,14 +30,14 @@ English · [Russian](ru/README.md)
   passthrough, allowlist, a clean egress tunnel, `relay_rotate` and verification.
 - [`service.md`](service.md) — the background service: install, units, the shell
   block, browser access, WSL2, updates, full removal.
-- [`patch.md`](patch.md) - the account gate in `agy` and the Antigravity language server:
-  what is patched, how it is found, and how to revert.
+- [`patch.md`](patch.md) - the account gate in `agy`, the Antigravity language server
+  and the IDE: what is patched, how it is found, and how to revert.
 - [`browser-web.md`](browser-web.md) - `chai web`: domain groups, the DNS relay,
   resolver rules, browser caveats.
 - [`homebrew.md`](homebrew.md) — installing and updating through Homebrew, the
   tap, notarization.
 - [`tooling.md`](tooling.md) — lints, formatting and thresholds for Rust and Go.
 - [`json.md`](json.md) — the JSON shapes of `status`, `doctor`, `check` and `support --report`.
-- [`releases/0.32.3.md`](releases/0.32.3.md) — what changed in the current release.
+- [`releases/0.33.0.md`](releases/0.33.0.md) — what changed in the current release.
 
 Russian versions live in [`docs/ru/`](ru/README.md).

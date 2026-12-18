@@ -53,6 +53,7 @@ fn collect(include_wsl: bool) -> Vec<Target> {
         for root in installed_server_bins(&home) {
             candidates.extend(server_bin_dirs(&root, "language_server"));
         }
+        candidates.extend(extension_paths(&home));
     }
 
     let mut seen = std::collections::BTreeSet::new();
@@ -159,6 +160,76 @@ fn server_bin_dirs(bin: &Path, name: &str) -> Vec<PathBuf> {
     found
 }
 
+/// Language servers bundled with the Antigravity extension for VS Code-family
+/// editors and with Remote-SSH server installs.
+fn extension_paths(home: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for root in [
+        ".vscode/extensions",
+        ".vscode-insiders/extensions",
+        ".vscode-server/extensions",
+        ".vscode-server-insiders/extensions",
+        ".cursor/extensions",
+        ".windsurf/extensions",
+        ".vscodium/extensions",
+    ] {
+        collect_extension_root(&home.join(root), &mut found);
+    }
+    for server in [".vscode-server", ".vscode-server-insiders"] {
+        let bin = home.join(server).join("bin");
+        let Ok(entries) = std::fs::read_dir(bin) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            collect_extension_root(&entry.path().join("extensions"), &mut found);
+        }
+    }
+    found
+}
+
+fn collect_extension_root(root: &Path, found: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+        if !name.contains("antigravity") && !name.starts_with("google.antigravity") {
+            continue;
+        }
+        collect_servers(&entry.path(), 5, found);
+    }
+}
+
+fn collect_servers(dir: &Path, depth: u8, found: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_dir() {
+            let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+            if depth > 0 && !matches!(name.as_str(), "node_modules" | ".git") {
+                collect_servers(&path, depth - 1, found);
+            }
+            continue;
+        }
+        if file_type.is_file() && is_server_name(&entry.file_name().to_string_lossy()) {
+            found.push(path);
+        }
+    }
+}
+
+fn is_server_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    let is_exe = Path::new(&lower)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"));
+    lower.starts_with("language_server") && (is_exe || !lower.contains('.'))
+}
+
 #[cfg(target_os = "macos")]
 fn macos_paths() -> Vec<PathBuf> {
     let mut found = vec![
@@ -189,18 +260,28 @@ fn linux_paths() -> Vec<PathBuf> {
     found
 }
 
-/// The version shown to the user: the version directory, or `unknown`.
+/// The version shown to the user: the version directory, then the app's
+/// `app.asar` `package.json`, or `unknown`.
 fn version_of(path: &Path) -> String {
-    path.parent()
+    if let Some(name) = path
+        .parent()
         .and_then(Path::file_name)
-        .filter(|name| {
-            let name = name.to_string_lossy();
-            name != "bin" && name != "resources"
-        })
-        .map_or_else(
-            || "unknown".to_owned(),
-            |name| name.to_string_lossy().into_owned(),
-        )
+        .map(|name| name.to_string_lossy().into_owned())
+        .filter(|name| name != "bin" && name != "resources")
+    {
+        return name;
+    }
+    asar_version(path).unwrap_or_else(|| "unknown".to_owned())
+}
+
+/// Reads the version from the `app.asar` beside a bundled language server.
+///
+/// The app layout is `<root>/resources/bin/language_server` on Linux and
+/// Windows and `<App>.app/Contents/Resources/bin/language_server` on macOS;
+/// in both cases the archive is one level above `bin`.
+fn asar_version(server: &Path) -> Option<String> {
+    let resources = server.parent()?.parent()?;
+    crate::asar::package_version(&resources.join("app.asar"))
 }
 
 #[cfg(test)]
@@ -223,5 +304,30 @@ mod tests {
             version_of(Path::new("/opt/Antigravity/resources/bin")),
             "unknown"
         );
+    }
+
+    #[test]
+    fn extension_and_remote_server_layouts_are_discovered() {
+        let home = std::env::temp_dir().join(format!("chai-lspatch-home-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let local = home.join(".vscode-server/extensions/google.google-antigravity-1.14.0/bin");
+        let remote = home.join(".vscode-server/bin/abc123/extensions/antigravity/bin");
+        let unrelated = home.join(".vscode/extensions/ms-python.python-2025.0.0/bin");
+        for dir in [&local, &remote, &unrelated] {
+            std::fs::create_dir_all(dir).expect("temp dir");
+        }
+        let local_bin = local.join("language_server_linux_x64");
+        let remote_bin = remote.join("language_server_linux_arm64");
+        std::fs::write(&local_bin, b"x").expect("binary");
+        std::fs::write(&remote_bin, b"x").expect("binary");
+        std::fs::write(unrelated.join("language_server_linux_x64"), b"x").expect("binary");
+        let found = extension_paths(&home);
+        assert!(found.contains(&local_bin), "{found:?}");
+        assert!(found.contains(&remote_bin), "{found:?}");
+        assert!(
+            !found.iter().any(|path| path.starts_with(&unrelated)),
+            "{found:?}"
+        );
+        let _ = std::fs::remove_dir_all(&home);
     }
 }

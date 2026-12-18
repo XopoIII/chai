@@ -20,7 +20,7 @@ its questions a single time: the background service, update checks, and one live
 that proves the path. `chai check` repeats that verdict whenever you want it:
 
 ```text
-  chai 0.32.3
+  chai 0.33.0
   ✓ models  34 available
   ✓ live    the proxied path works end to end
   · relay   45.91.138.24
@@ -130,11 +130,12 @@ rules of its own, the installer shows them and offers to clean them up.
 `chai install` asks once whether chai may check for and install updates daily; answer no to
 keep updates manual with `chai update`. After that `chai` opens the menu, and `agy` works in
 any new terminal. It also
-patches both account gates: `agy` when a known signature matches (four bytes, backup kept,
-re-signed) and the Antigravity language server (one same-length literal, every copy it can
-find, Windows and WSL). It then lists other AI CLIs it found: they inherit the same proxy
-automatically. `--no-patch` skips both; `chai patch restore --yes` reverts them, and
-`chai uninstall` restores them for you.
+patches every account gate: `agy` when a known signature matches (four bytes, backup kept,
+re-signed), the Antigravity language server (one same-length literal, every copy it can
+find, Windows, WSL and editor extensions) and the IDE main-process tier gate (`true` with
+space padding, original backed up). It then lists other AI CLIs it found: they inherit the
+same proxy automatically. `--no-patch` skips the patches; `chai patch restore --yes`
+reverts them, and `chai uninstall` restores them for you.
 
 From source:
 
@@ -169,7 +170,7 @@ cargo build --release --locked
 | `chai relay check <ip>...` | test addresses from any source against every routed surface |
 | `chai revert` | restore files recorded in the journal |
 | `chai support [--report]` | write `chai-support.txt` for a bug report (no secrets); `--report` writes the same facts as JSON |
-| `chai patch status\|apply\|restore` | account-gate patch for `agy` and the Antigravity language server, with backup and revert |
+| `chai patch status\|apply\|restore` | account-gate patch for `agy`, the Antigravity language server and the IDE gate, with backup and revert |
 | `chai wsl install\|remove` | repeat or revert the WSL2 proxy block and firewall rule |
 
 ### Terminal output
@@ -312,8 +313,9 @@ relay address, not the VPN exit.
 
 - `chai` and `chai run` change nothing on disk. Only `chai install` writes system files.
 - Resolver files that belong to another tool are never overwritten without `--force`.
-- `chai patch apply` changes the account gate in the `agy` binary and in the Antigravity
-  language server; the originals are backed up first and `chai patch restore` puts them
+- `chai patch apply` changes the account gate in the `agy` binary, in the Antigravity
+  language server and in the IDE main-process script or archive; the originals are backed
+  up first, only a verified official build is touched, and `chai patch restore` puts them
   back.
 - `chai uninstall` or the menu's Uninstall item removes everything; nothing is left behind.
 - The installer asks before touching a hosts line or DNS rule left by another tool; nothing
@@ -326,9 +328,9 @@ chai is an independent research and interoperability project. It is not affiliat
 endorsed by or supported by Google, OpenAI, Anthropic, GitHub, Roblox or anyone else. It
 does not touch accounts or credentials and does not bypass authentication or payment.
 
-The optional `chai patch apply` changes a few bytes of the `agy` binary and renames one
-literal inside the Antigravity language server after keeping a backup; without it the
-binaries are left untouched. Traffic is routed through a relay you configure; use it at
+The optional `chai patch apply` changes a few bytes of the `agy` binary, renames one
+literal inside the Antigravity language server and replaces the IDE tier expression after
+keeping a backup; without it the binaries and scripts are left untouched. Traffic is routed through a relay you configure; use it at
 your own risk, in line with the terms of the services you use and the laws that apply to
 you. Provided "as is", without warranty of any kind.
 
@@ -336,7 +338,8 @@ you. Provided "as is", without warranty of any kind.
 
 Implemented: macOS, Windows 11 with WSL2 and Linux with systemd-resolved; relay failover
 with several addresses; five-minute plan rebuild; protocol matrix; environment diagnostics;
-daily self-update; account-gate patches for `agy` and the Antigravity language server;
+daily self-update; account-gate patches for `agy`, the Antigravity language server and the
+IDE main-process gate;
 shared relay list; a generated public relay list; configurable ECS subnet; a Homebrew tap;
 Smart DNS providers for every routed surface; routing for region-blocked APIs such as
 GitHub Copilot.
@@ -346,9 +349,10 @@ Still open:
 - Browser rules on Linux without systemd-resolved: there is no per-domain resolver API, so
   chai creates a dummy link only when resolved is running and reports a clear error
   otherwise.
-- Antigravity's Electron bundle is not patched; the gate lives in its language server,
-  which is. An app update replaces that server, so the patch is re-applied by the next
-  `chai install`, `chai update` or `chai doctor --fix`.
+- Antigravity's IDE main-process gate is patched in `main.js` or its IDE `app.asar` (and the
+  macOS bundle is re-signed); the separate app's `app.asar` is left alone because its gate
+  lives in the language server. An update replaces these files, so the patch is re-applied by
+  the next `chai install`, `chai update` or `chai doctor --fix`.
 - macOS notarization: it needs an Apple Developer ID and a paid membership, so the
   archives stay ad-hoc signed.
 - Some CloudFront distributions throttle a few domains (Roblox devforum assets) regardless

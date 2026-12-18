@@ -9,10 +9,17 @@ use crate::journal;
 use crate::provider;
 use crate::ui::Style;
 
-/// Patches every stock `agy` and language server; returns true on a change.
+/// Patches every stock `agy`, language server and IDE gate; returns true on a change.
 ///
-/// An app update replaces the language server, so every copy found is patched.
+/// An update replaces those files, so every copy found is patched again.
 pub(super) fn repair_patches(style: &Style) -> bool {
+    let agy = repair_agy(style);
+    let servers = repair_servers(style);
+    let gates = repair_gates(style);
+    agy || servers || gates
+}
+
+fn repair_agy(style: &Style) -> bool {
     let mut fixed = false;
     for agy in provider::installed() {
         if !matches!(
@@ -43,10 +50,15 @@ pub(super) fn repair_patches(style: &Style) -> bool {
             }
         }
     }
+    fixed
+}
+
+fn repair_servers(style: &Style) -> bool {
+    let mut fixed = false;
     for target in crate::lspatch::targets() {
         if !matches!(
             crate::lspatch::state(&target.path),
-            Ok(crate::lspatch::State::Stock)
+            Ok(crate::lspatch::State::Stock | crate::lspatch::State::Partial)
         ) {
             continue;
         }
@@ -75,6 +87,47 @@ pub(super) fn repair_patches(style: &Style) -> bool {
                     fixed = true;
                 } else {
                     style.warn("ide", &error);
+                }
+            }
+        }
+    }
+    fixed
+}
+
+fn repair_gates(style: &Style) -> bool {
+    let mut fixed = false;
+    for target in crate::idepatch::targets() {
+        if !matches!(
+            crate::idepatch::state(&target.path),
+            Ok(crate::idepatch::State::Stock | crate::idepatch::State::Partial)
+        ) {
+            continue;
+        }
+        match crate::idepatch::apply(&target) {
+            Ok(applied) => {
+                style.ok(
+                    "ide gate",
+                    &format!(
+                        "{} patched · {} occurrences · {}",
+                        crate::idepatch::label(&applied.version),
+                        applied.occurrences,
+                        applied.backup.display()
+                    ),
+                );
+                fixed = true;
+            }
+            Err(error) => {
+                if matches!(
+                    crate::idepatch::state(&target.path),
+                    Ok(crate::idepatch::State::Patched)
+                ) {
+                    style.ok(
+                        "ide gate",
+                        &format!("{} is already patched", target.path.display()),
+                    );
+                    fixed = true;
+                } else {
+                    style.warn("ide gate", &error);
                 }
             }
         }

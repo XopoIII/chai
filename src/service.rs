@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", test))]
 #[path = "service_macos.rs"]
 mod macos;
 
@@ -218,7 +218,7 @@ pub(crate) fn load() -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
         let _ = exec("launchctl", &["bootout", "system/dev.chai.daemon"]);
-        wait_until_inactive();
+        macos::wait_until_unloaded();
         macos::bootstrap()
     }
     #[cfg(target_os = "linux")]
@@ -336,8 +336,11 @@ pub(crate) fn restart() -> Result<(), String> {
 pub(crate) fn stop() -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
-        if exec("launchctl", &["bootout", "system/dev.chai.daemon"]) {
+        let removed = exec("launchctl", &["bootout", "system/dev.chai.daemon"]);
+        if macos::wait_until_unloaded() {
             Ok(())
+        } else if removed {
+            Err("launchd still holds the service job; retry the command".to_owned())
         } else {
             Err("launchctl bootout failed".to_owned())
         }
@@ -389,7 +392,11 @@ pub(crate) fn unload() -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
         let _ = exec("launchctl", &["bootout", "system/dev.chai.daemon"]);
-        Ok(())
+        if macos::wait_until_unloaded() {
+            Ok(())
+        } else {
+            Err("launchd still holds the service job; retry uninstall".to_owned())
+        }
     }
     #[cfg(target_os = "linux")]
     {

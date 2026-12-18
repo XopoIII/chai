@@ -46,6 +46,22 @@ cargo machete
 для той части, что запускается где угодно: он спрашивает публичных провайдеров,
 сохраняет отчёт доктора артефактом и никогда не валит pull request.
 
+## Проверки upstream
+
+`tests/upstream-versions.json` закрепляет официальные Linux x64 архивы App и CLI с их
+версиями и контрольными суммами. `tests/verify_upstream_versions.py` сравнивает закреплённые
+версии со страницей загрузки Google, сервисом манифестов CLI и реестрами расширений VS Code;
+плановый workflow `upstream.yml` открывает или обновляет issue при расхождении.
+`tests/verify_upstream_artifacts.py` скачивает закреплённые архивы, проверяет их хеши и
+запускает игнорируемые `official_*` тесты Rust на одноразовых копиях:
+
+```sh
+python3 tests/verify_upstream_versions.py --self-test
+python3 tests/verify_upstream_artifacts.py --current-only
+```
+
+Fixture-тесты никогда не запускают скачанные бинарники App или CLI.
+
 ## Go (если добавится Go-инструмент)
 
 - **Последний релиз Go, сейчас 1.27.4.** Директива `go` в `go.mod` соответствует

@@ -87,6 +87,14 @@ pub(crate) fn after_restore(binary: &Path) {
     }
 }
 
+/// Re-signs the enclosing bundle after a resource (a script or an archive)
+/// was put back, without trying to code-sign the resource file itself.
+pub(crate) fn after_resource_restore(resource: &Path) {
+    if let Some(bundle) = bundle_root(resource) {
+        let _ = sign(&bundle);
+    }
+}
+
 /// True when macOS accepts the signature of this bundle.
 #[cfg(target_os = "macos")]
 pub(crate) fn verified(path: &Path) -> bool {

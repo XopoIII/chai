@@ -30,7 +30,7 @@ English · Русский
   список имён, чистый туннель выхода, `relay_rotate` и проверка.
 - [`service.md`](service.md) — фоновая служба: установка, юниты, блок в шелле,
   доступ из браузера, WSL2, обновления, полное удаление.
-- [`patch.md`](patch.md) — проверка аккаунта в `agy` и language server Antigravity:
+- [`patch.md`](patch.md) — проверка аккаунта в `agy`, language server Antigravity и IDE:
   что патчится, как находится и как откатить.
 - [`browser-web.md`](browser-web.md) — `chai web`: группы доменов, DNS-релей,
   правила резолвера, ограничения браузеров.
@@ -38,6 +38,6 @@ English · Русский
   нотаризация.
 - [`tooling.md`](tooling.md) — линты, форматирование и пороги для Rust и Go.
 - [`json.md`](json.md) — формы JSON у `status`, `doctor`, `check` и `support --report`.
-- [`releases/0.32.3.md`](releases/0.32.3.md) — что изменилось в текущем релизе.
+- [`releases/0.33.0.md`](releases/0.33.0.md) — что изменилось в текущем релизе.
 
 Английские версии лежат на уровень выше, в [`docs/`](../README.md).

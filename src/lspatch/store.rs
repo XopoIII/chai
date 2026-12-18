@@ -129,7 +129,7 @@ fn is_stock_file(path: &Path) -> bool {
 }
 
 /// True when the copy still carries at least one renamed gate literal.
-pub(crate) fn has_patched(path: &Path) -> bool {
+fn has_patched(path: &Path) -> bool {
     counts(path).is_ok_and(|(_, patched)| patched > 0)
 }
 

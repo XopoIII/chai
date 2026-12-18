@@ -7,14 +7,15 @@
 > creates no VPN tunnel, installs no certificate, and does not replace TLS certificates: the
 > client still performs its own handshake with the real hostname.
 >
-> `chai patch` can also remove the client-side account gate from `agy` and from the
-> Antigravity language server, keeping a backup and reverting with one command.
+> `chai patch` can also remove the client-side account gate from `agy`, from the
+> Antigravity language server and from the IDE main-process tier gate, keeping a backup
+> and reverting with one command.
 >
 > `chai check` proves the path with one real request and names the layer that refused when
 > it fails: relay, uplink, DNS, service, client or account. `chai doctor` reports the same
 > findings without changing anything.
 
-Version: 0.32.3. Last verified: 2026-12-18.
+Version: 0.33.0. Last verified: 2026-12-19.
 
 Key facts:
 

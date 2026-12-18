@@ -4,4 +4,4 @@ version = 4
 
 [[package]]
 name = "chipai"
-version = "0.32.3"
+version = "0.33.0"

@@ -95,6 +95,32 @@ fn a_single_license_spelling_classifies_as_patched() {
 }
 
 #[test]
+#[ignore = "official fixture; run scripts/verify-upstream-artifacts.py"]
+fn official_language_server_fixture_patches_cleanly() {
+    let Some(path) = std::env::var_os("CHAI_LANGUAGE_SERVER_FIXTURE") else {
+        assert!(
+            std::env::var_os("CHAI_REQUIRE_FIXTURES").is_none(),
+            "CHAI_LANGUAGE_SERVER_FIXTURE is missing"
+        );
+        return;
+    };
+    let path = PathBuf::from(path);
+    let data = std::fs::read(&path).expect("official language server fixture");
+    crate::vendor::verify(&path, &data).expect("official language server vendor check");
+    let stock: usize = PAIRS.iter().map(|pair| count_in(&data, pair.from)).sum();
+    let renamed: usize = PAIRS.iter().map(|pair| count_in(&data, pair.to)).sum();
+    assert!(stock > 0, "official language server has no stock literal");
+    assert_eq!(classify(stock, renamed), State::Stock);
+    let patched = replace_all(&data);
+    assert_eq!(patched.len(), data.len());
+    let stock_after: usize = PAIRS.iter().map(|pair| count_in(&patched, pair.from)).sum();
+    let renamed_after: usize = PAIRS.iter().map(|pair| count_in(&patched, pair.to)).sum();
+    assert_eq!(stock_after, 0);
+    assert!(renamed_after >= stock);
+    assert_eq!(unreplace_all(&patched), data);
+}
+
+#[test]
 fn a_backup_with_renamed_literals_is_refused_by_restore() {
     let dir = std::env::temp_dir().join(format!("chai-ide3-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("temp dir");

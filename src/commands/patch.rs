@@ -7,6 +7,7 @@
 
 use std::process::ExitCode;
 
+use super::patch_gate;
 use crate::lspatch;
 use crate::patch;
 use crate::ui::Style;
@@ -92,6 +93,7 @@ fn apply(style: &Style) -> ExitCode {
         }
     }
     failed |= !patch_servers(style);
+    failed |= !patch_gate::apply(style);
     if failed {
         ExitCode::from(1)
     } else {
@@ -124,7 +126,7 @@ fn patch_servers(style: &Style) -> bool {
                     &format!("{} is already patched", target.path.display()),
                 );
             }
-            Ok(lspatch::State::Stock) => {
+            Ok(lspatch::State::Stock | lspatch::State::Partial) => {
                 match crate::ui::spin(style, "patching the language server", || {
                     lspatch::apply(target)
                 }) {
@@ -264,6 +266,7 @@ fn status(style: &Style) -> ExitCode {
             );
         }
     }
+    patch_gate::status(style);
     ExitCode::SUCCESS
 }
 
@@ -279,10 +282,8 @@ fn backup_version(version: &str) -> String {
 /// One-word state of a language server copy for `chai patch status`.
 fn ide_state_label(path: &std::path::Path) -> &'static str {
     match lspatch::state(path) {
-        Ok(lspatch::State::Stock) if lspatch::has_patched(path) => {
-            "partially patched · `chai patch apply` renames the rest"
-        }
         Ok(lspatch::State::Stock) => "stock · `chai patch apply` renames the field",
+        Ok(lspatch::State::Partial) => "partially patched · `chai patch apply` renames the rest",
         Ok(lspatch::State::Patched) => "patched",
         Ok(lspatch::State::Unsupported) => "no verified literal · left untouched",
         Err(_) => "unreadable",
@@ -311,6 +312,9 @@ fn backup(style: &Style) -> ExitCode {
             }
         }
     }
+    if patch_gate::backup(style) {
+        failed = true;
+    }
     if failed {
         ExitCode::from(1)
     } else {
@@ -321,12 +325,20 @@ fn backup(style: &Style) -> ExitCode {
 fn restore(style: &Style, confirm: bool) -> ExitCode {
     let agy = patch::stock_backup();
     let plan = lspatch::restore_plan();
-    if agy.is_none() && plan.backups.is_empty() && plan.inverse.is_empty() {
+    let gate_backups = patch_gate::restore_plan();
+    if agy.is_none()
+        && plan.backups.is_empty()
+        && plan.inverse.is_empty()
+        && gate_backups.is_empty()
+    {
         style.err("restore", "nothing patched or no stock backup found");
         return ExitCode::from(1);
     }
     if !confirm {
-        style.warn("restore", "this overwrites the patched binaries");
+        style.warn(
+            "restore",
+            "this overwrites the patched binaries and scripts",
+        );
         if let Some(backup) = &agy {
             style.info("agy", &backup.path.display().to_string());
         }
@@ -339,6 +351,7 @@ fn restore(style: &Style, confirm: bool) -> ExitCode {
                 &format!("{} (inverse rename)", target.path.display()),
             );
         }
+        patch_gate::print_plan(style, &gate_backups);
         style.hint("close the apps, then re-run with --yes to restore");
         return ExitCode::from(1);
     }
@@ -374,6 +387,9 @@ fn restore(style: &Style, confirm: bool) -> ExitCode {
                 failed = true;
             }
         }
+    }
+    if patch_gate::restore(style, &gate_backups) {
+        failed = true;
     }
     if failed {
         ExitCode::from(1)

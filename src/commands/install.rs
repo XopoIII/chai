@@ -15,7 +15,7 @@ use crate::ui::Style;
 use crate::web;
 
 mod restore;
-use restore::{restore_agy, restore_servers};
+use restore::{restore_agy, restore_gates, restore_servers};
 
 /// Installs the service, its configuration and the shell environment.
 pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
@@ -226,6 +226,7 @@ pub(crate) fn uninstall(style: &Style, args: &Args) -> ExitCode {
     }
     restore_agy(style);
     restore_servers(style);
+    restore_gates(style);
     #[cfg(not(windows))]
     let shell_removed = match crate::shellenv::remove(&home) {
         Ok(true) => {

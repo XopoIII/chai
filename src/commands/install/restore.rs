@@ -42,3 +42,16 @@ pub(super) fn restore_servers(style: &Style) {
         }
     }
 }
+
+/// Puts the original IDE scripts and archives back during uninstall.
+pub(super) fn restore_gates(style: &Style) {
+    for backup in crate::idepatch::restore_plan() {
+        match crate::idepatch::restore(&backup) {
+            Ok(()) => style.ok(
+                "patch",
+                &format!("IDE gate restored: {}", backup.source.display()),
+            ),
+            Err(error) => style.warn("patch", &error),
+        }
+    }
+}

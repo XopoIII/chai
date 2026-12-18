@@ -25,7 +25,7 @@ mod meta;
 pub(crate) mod resign;
 mod store;
 pub(crate) use discover::{local_targets, targets};
-pub(crate) use store::{backup, backups, has_patched, restore, restore_in_place, restore_plan};
+pub(crate) use store::{backup, backups, restore, restore_in_place, restore_plan};
 
 /// The literal the client gate reads. Renaming it keeps the length.
 pub(crate) const STOCK: &[u8] = b"ineligible";
@@ -87,6 +87,8 @@ pub(crate) struct Applied {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum State {
     Stock,
+    /// Some literals are renamed and at least one stock literal remains.
+    Partial,
     Patched,
     /// Neither the literal nor its replacement: a build this version does not
     /// recognise. It is left alone and reported instead of touched.
@@ -111,12 +113,11 @@ pub(crate) fn state(path: &Path) -> Result<State, String> {
 }
 
 fn classify(stock: usize, patched: usize) -> State {
-    if stock > 0 {
-        State::Stock
-    } else if patched > 0 {
-        State::Patched
-    } else {
-        State::Unsupported
+    match (stock > 0, patched > 0) {
+        (true, true) => State::Partial,
+        (true, false) => State::Stock,
+        (false, true) => State::Patched,
+        (false, false) => State::Unsupported,
     }
 }
 
@@ -171,6 +172,9 @@ pub(crate) fn apply(target: &Target) -> Result<Applied, String> {
              recognised and was left untouched",
             target.path.display()
         ));
+    }
+    if already == 0 {
+        crate::vendor::verify(&target.path, &data)?;
     }
     // A running copy holds the file on Windows and would keep the old bytes in
     // memory everywhere. Stop it; the app starts a new one from the patched file.
