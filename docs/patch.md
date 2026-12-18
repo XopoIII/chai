@@ -26,14 +26,25 @@ of Antigravity or of chai does not leave a stock binary behind for long.
 
 | Target | Where it lives | Method |
 | --- | --- | --- |
-| `agy` / `agy.exe` | every installation on `PATH`, `~/.antigravity/bin`, `Programs\*\bin`, IDE extension folders | the known four-byte branch signature, flipped in place |
-| `language_server` / `language_server.exe` | `Programs\*\resources\bin`, `~/.antigravity-server/bin/<version>/`, `~/.antigravity-server-insiders/bin/<version>/`, inside the macOS bundle, `/opt` on Linux | every `ineligible` literal renamed to `inexigible` |
+| `agy` / `agy.exe` | every installation on `PATH`, `~/.antigravity/bin`, `Programs\*\bin`, IDE extension folders | the known login and consumer-plan branch signatures, plus the adaptive free-tier branch decoder |
+| `language_server` / `language_server.exe` | `Programs\*\resources\bin`, `~/.antigravity-server/bin/<version>/`, `~/.antigravity-server-insiders/bin/<version>/`, inside the macOS bundle, `/opt` on Linux | every `ineligible` literal renamed to `inexigible`; on 2.40+ also `license_required` / `licenseRequired` |
 
 The language-server patch keeps the string length: `ineligible` and `inexigible` are both
-ten bytes. Offsets, relocations, the Go symbol table and the file size stay untouched, so
-the inverse rename is exact and a stored backup is optional. Renaming the literal also
-renames the protobuf field name the client decodes, which is why the field the server sends
-is simply not read.
+ten bytes, and so are `license_required` / `licenxe_required` and `licenseRequired` /
+`licenxeRequired`. Offsets, relocations, the Go symbol table and the file size stay
+untouched, so the inverse rename is exact and a stored backup is optional. Renaming the
+literal also renames the protobuf field name the client decodes, which is why the field the
+server sends is simply not read.
+
+The CLI patch first applies the fixed byte signatures, then decodes the free-tier branch
+inside the `checkFreeTierEligibility` and `ValidateAndOnboardAccount` functions named by the
+Go symbol table. A build that rearranges those instructions still patches; an ambiguous or
+partially patched shape is reported and left untouched. The symbol-table reader handles Go
+1.26 binaries whose pcHeader leaves `textStart` zero and keeps it in
+`runtime.firstmoduledata`, and PE builds where the table is folded into `.rdata` instead of
+its own section. After a Windows patch the PE checksum is recalculated, the stale
+Authenticode directory and `FORCE_INTEGRITY` flag are cleared, and a trailing certificate
+table is dropped.
 
 A copy with neither the literal nor its replacement is left alone: that is an unknown build,
 and chai reports it instead of writing a guess into a 200 MB binary.
@@ -95,8 +106,8 @@ uninstall` restores everything it patched before it removes the files.
   GPT-OSS answer from a blocked region, Gemini needs the relay path (`chai web`), and an
   account blocked server-side stays blocked.
 - Antigravity CLI 1.5.28+ carries a second gate, `checkConsumerPlanEligibility`, next to the
-  sign-in gate. It checks the account's consumer plan, not its location, so chai leaves it in
-  place: the patch removes only the refusal that names a country.
+  sign-in gate, and `checkFreeTierEligibility` checks the free tier. chai patches all of them,
+  together with the language-server literals for 2.40+.
 - Antigravity's terms do not allow modifying the client. The change is local, reversible
   and made by the person who runs the command; `--no-patch` skips it during install.
 - Each app update is a new binary: patch it again.

@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use crate::sha256;
 
 mod backup;
+mod freetier;
 pub(crate) use backup::{Backup, backup, backups, restore, stock_backup};
 
 /// The observed state of the installed `agy`.
@@ -67,6 +68,15 @@ pub(crate) struct Applied {
     pub(crate) backup: PathBuf,
 }
 
+/// A gate located by instruction analysis rather than a fixed signature.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct BranchPatch {
+    offset: usize,
+    len: u8,
+    bytes: [u8; 6],
+    label: &'static str,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Gate {
     /// arm64: the flag load `LDRB W2,[X0,#8]` becomes `MOV W2,#1`.
@@ -75,19 +85,23 @@ enum Gate {
     X64Long(usize),
     /// `x86_64` with the flag checked in a backend helper.
     X64Backend(usize),
+    /// A branch found by the adaptive free-tier analyzer.
+    Adaptive(BranchPatch),
 }
 
 impl Gate {
-    fn patched(self) -> &'static [u8] {
+    fn patched(self) -> ([u8; 6], usize) {
         match self {
-            Gate::Arm64(_) => &[0x22, 0x00, 0x80, 0x52],
-            Gate::X64Long(_) | Gate::X64Backend(_) => &[0x90, 0x90, 0x90, 0x90],
+            Gate::Arm64(_) => ([0x22, 0x00, 0x80, 0x52, 0, 0], 4),
+            Gate::X64Long(_) | Gate::X64Backend(_) => ([0x90, 0x90, 0x90, 0x90, 0, 0], 4),
+            Gate::Adaptive(patch) => (patch.bytes, usize::from(patch.len)),
         }
     }
 
     fn offset(self) -> usize {
         match self {
             Gate::Arm64(offset) | Gate::X64Long(offset) | Gate::X64Backend(offset) => offset,
+            Gate::Adaptive(patch) => patch.offset,
         }
     }
 
@@ -105,6 +119,7 @@ impl Gate {
                     "x86_64-plan"
                 }
             }
+            Gate::Adaptive(patch) => patch.label,
         }
     }
 }
@@ -137,12 +152,43 @@ const REGION_FUNCTIONS: &[&str] = &[
     "checkConsumerPlanEligibility",
 ];
 
-/// Every gate still present in its original form, in file order.
+/// The stock and patched gate state of one binary.
+struct GateSet {
+    stock: Vec<Gate>,
+    patched: bool,
+    blocked: bool,
+}
+
+/// Collects every gate the fixed signatures and the adaptive analyzer know.
 ///
-/// The whole-file scan is tried first. When a newer build moves the byte
-/// layout, the Go symbol table narrows the search to the functions that own
-/// the gates instead of giving up on the binary.
+/// The fixed scan covers the login and consumer-plan gates. The adaptive
+/// analyzer adds the free-tier branch inside `checkFreeTierEligibility`, which
+/// no fixed signature addresses, and keeps working when a newer build moves
+/// the instructions. A blocked analyzer (ambiguous or partially patched
+/// shape) contributes nothing so the fixed gates still work.
+fn collect_gates(data: &[u8]) -> GateSet {
+    let mut stock = fixed_stock_gates(data);
+    let fixed_patched = !patched_gates(data).is_empty();
+    let analysis = freetier::analyze(data);
+    if !analysis.blocked {
+        stock.extend(adaptive_gates(analysis.stock));
+    }
+    stock.sort_by_key(|gate| gate.offset());
+    stock.dedup_by_key(|gate| gate.offset());
+    let patched = fixed_patched || (!analysis.blocked && !analysis.patched.is_empty());
+    GateSet {
+        stock,
+        patched,
+        blocked: analysis.blocked,
+    }
+}
+
+#[cfg(test)]
 fn stock_gates(data: &[u8]) -> Vec<Gate> {
+    collect_gates(data).stock
+}
+
+fn fixed_stock_gates(data: &[u8]) -> Vec<Gate> {
     let gates = stock_gates_range(data, 0, data.len());
     if !gates.is_empty() {
         return gates;
@@ -155,6 +201,23 @@ fn stock_gates(data: &[u8]) -> Vec<Gate> {
     scoped.sort_by_key(|gate| gate.offset());
     scoped.dedup_by_key(|gate| gate.offset());
     scoped
+}
+
+fn adaptive_gates(findings: Vec<freetier::Finding>) -> Vec<Gate> {
+    findings
+        .into_iter()
+        .map(|finding| {
+            let mut bytes = [0u8; 6];
+            let len = finding.bytes.len().min(bytes.len());
+            bytes[..len].copy_from_slice(&finding.bytes[..len]);
+            Gate::Adaptive(BranchPatch {
+                offset: finding.offset,
+                len: len as u8,
+                bytes,
+                label: finding.label,
+            })
+        })
+        .collect()
 }
 
 fn stock_gates_range(data: &[u8], from: usize, to: usize) -> Vec<Gate> {
@@ -269,17 +332,35 @@ pub(crate) fn state() -> Result<State, String> {
 pub(crate) fn state_at(path: &Path) -> Result<State, String> {
     let data =
         std::fs::read(path).map_err(|error| format!("cannot read {}: {error}", path.display()))?;
-    let stock = stock_gates(&data);
-    let patched = patched_gates(&data);
-    Ok(if !stock.is_empty() && !patched.is_empty() {
+    Ok(classify_state(&data))
+}
+
+fn classify_state(data: &[u8]) -> State {
+    let fixed_stock = fixed_stock_gates(data);
+    let fixed_patched = !patched_gates(data).is_empty();
+    if !fixed_stock.is_empty() {
+        return classify_flags(true, fixed_patched);
+    }
+    let analysis = freetier::analyze(data);
+    if analysis.blocked {
+        return classify_flags(false, fixed_patched);
+    }
+    classify_flags(
+        !analysis.stock.is_empty(),
+        fixed_patched || !analysis.patched.is_empty(),
+    )
+}
+
+fn classify_flags(stock: bool, patched: bool) -> State {
+    if stock && patched {
         State::Partial
-    } else if !stock.is_empty() {
+    } else if stock {
         State::Stock
-    } else if !patched.is_empty() {
+    } else if patched {
         State::Patched
     } else {
         State::Unsupported
-    })
+    }
 }
 
 /// Patches the eligibility flag, keeping a verified backup of the original.
@@ -293,11 +374,19 @@ pub(crate) fn apply_at(agy: &crate::provider::Agy) -> Result<Applied, String> {
     let _lock = crate::atomic::Lock::acquire(&agy.path)?;
     let data = std::fs::read(&agy.path)
         .map_err(|error| format!("cannot read {}: {error}", agy.path.display()))?;
-    let gates = stock_gates(&data);
-    let already = patched_gates(&data);
+    let set = collect_gates(&data);
+    let gates = set.stock;
     if gates.is_empty() {
-        if !already.is_empty() {
+        if set.patched {
             return Err(format!("{} is already patched", agy.path.display()));
+        }
+        if set.blocked {
+            return Err(format!(
+                "ambiguous free-tier gate shape in agy v{} at {}: left untouched so the \
+                 binary is not corrupted; report the version.",
+                agy.version,
+                agy.path.display()
+            ));
         }
         return Err(format!(
             "no verified byte signature for agy v{} at {}: the eligibility gate stays \
@@ -319,16 +408,7 @@ pub(crate) fn apply_at(agy: &crate::provider::Agy) -> Result<Applied, String> {
             names.push(name);
         }
     }
-    let mut patched = data.clone();
-    for gate in &gates {
-        let offset = gate.offset();
-        let fix = gate.patched();
-        if offset + fix.len() > patched.len() {
-            return Err("signature offset is out of range".to_owned());
-        }
-        patched[offset..offset + fix.len()].copy_from_slice(fix);
-    }
-    crate::pe::fixup_if_pe(&mut patched);
+    let patched = apply_gates(&data, &gates)?;
     install_signed(&agy.path, "patch", &patched)?;
     let verified = matches!(state_at(&agy.path), Ok(State::Patched));
     if !verified {
@@ -348,6 +428,24 @@ pub(crate) fn apply_at(agy: &crate::provider::Agy) -> Result<Applied, String> {
         signature: names.join("+"),
         backup: backup.path,
     })
+}
+
+/// Writes every gate into a copy of `data` and fixes the PE headers.
+fn apply_gates(data: &[u8], gates: &[Gate]) -> Result<Vec<u8>, String> {
+    let mut patched = data.to_vec();
+    for gate in gates {
+        let offset = gate.offset();
+        let (bytes, len) = gate.patched();
+        let Some(slot) = offset
+            .checked_add(len)
+            .and_then(|end| patched.get_mut(offset..end))
+        else {
+            return Err("signature offset is out of range".to_owned());
+        };
+        slot.copy_from_slice(&bytes[..len]);
+    }
+    crate::pe::fixup_if_pe(&mut patched);
+    Ok(patched)
 }
 
 /// Stops `agy` so the write is not blocked and the old build is not kept alive.

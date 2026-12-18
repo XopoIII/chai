@@ -61,6 +61,32 @@ fn a_patched_plan_gate_is_recognized_too() {
 }
 
 #[test]
+fn an_adaptive_gate_is_applied_with_its_own_bytes() {
+    let data = vec![0x75, 0x20, 0x00, 0x00];
+    let gate = Gate::Adaptive(BranchPatch {
+        offset: 0,
+        len: 2,
+        bytes: [0xeb, 0x20, 0, 0, 0, 0],
+        label: "x86_64-free-tier",
+    });
+    let patched = apply_gates(&data, &[gate]).expect("apply");
+    assert_eq!(patched, vec![0xeb, 0x20, 0x00, 0x00]);
+    assert_eq!(gate.name(&data), "x86_64-free-tier");
+}
+
+#[test]
+fn an_adaptive_gate_outside_the_file_is_refused() {
+    let data = vec![0x75, 0x20];
+    let gate = Gate::Adaptive(BranchPatch {
+        offset: 1,
+        len: 2,
+        bytes: [0xeb, 0x20, 0, 0, 0, 0],
+        label: "x86_64-free-tier",
+    });
+    assert!(apply_gates(&data, &[gate]).is_err());
+}
+
+#[test]
 fn restore_refuses_a_backup_that_carries_a_patched_gate() {
     let dir = std::env::temp_dir().join(format!("chai-patch-restore-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);

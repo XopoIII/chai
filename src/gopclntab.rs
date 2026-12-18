@@ -8,12 +8,25 @@
 //! using only `std`. The caller can then search for its instruction pattern
 //! inside that function instead of the whole 200 MB file.
 
+mod meta;
+
+/// CPU architecture of a binary slice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Arch {
+    X64,
+    Arm64,
+    Unknown,
+}
+
 /// A named Go function and its byte range in the file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct FuncRange {
     pub(crate) name: String,
     pub(crate) start: usize,
     pub(crate) end: usize,
+    pub(crate) arch: Arch,
+    /// File offset of the container slice this function belongs to.
+    pub(crate) slice: usize,
 }
 
 /// One mapped section of a binary container.
@@ -33,7 +46,7 @@ pub(crate) fn find_functions(data: &[u8], suffixes: &[&str]) -> Vec<FuncRange> {
         if sections.is_empty() {
             continue;
         }
-        let Some(pcln) = find_pclntab_section(&sections) else {
+        let Some(pcln) = meta::find_pclntab(slice, base, &sections) else {
             continue;
         };
         let relative = pcln.file_offset.saturating_sub(base);
@@ -42,7 +55,19 @@ pub(crate) fn find_functions(data: &[u8], suffixes: &[&str]) -> Vec<FuncRange> {
             continue;
         }
         let map = |va: u64| map_va(&sections, va);
-        let mut funcs = parse_pclntab(&slice[relative..end], suffixes, map);
+        let mut funcs = parse_pclntab(
+            data,
+            &slice[relative..end],
+            pcln.va,
+            &sections,
+            suffixes,
+            map,
+        );
+        let arch = meta::arch_of(slice);
+        for func in &mut funcs {
+            func.arch = arch;
+            func.slice = base;
+        }
         found.append(&mut funcs);
     }
     found.sort_by_key(|func| func.start);
@@ -320,17 +345,6 @@ fn parse_macho(data: &[u8], base: usize) -> Vec<Section> {
     sections
 }
 
-/// Finds the `.gopclntab` section by name or in a data section.
-fn find_pclntab_section(sections: &[Section]) -> Option<Section> {
-    if let Some(section) = sections.iter().find(|section| {
-        let name = section.name.to_ascii_lowercase();
-        name.contains("gopclntab")
-    }) {
-        return Some(section.clone());
-    }
-    None
-}
-
 fn map_va(sections: &[Section], va: u64) -> Option<usize> {
     for section in sections {
         let Some(end) = section.va.checked_add(section.size as u64) else {
@@ -348,8 +362,15 @@ fn map_va(sections: &[Section], va: u64) -> Option<usize> {
 }
 
 /// Parses a `.gopclntab` blob and resolves matching function ranges.
+#[expect(
+    clippy::too_many_lines,
+    reason = "pcHeader validation and function table parsing stay together"
+)]
 fn parse_pclntab(
+    data: &[u8],
     blob: &[u8],
+    pc_header_va: u64,
+    sections: &[Section],
     suffixes: &[&str],
     map: impl Fn(u64) -> Option<usize>,
 ) -> Vec<FuncRange> {
@@ -374,7 +395,7 @@ fn parse_pclntab(
     let Some(nfunc) = word(8).map(|value| value as usize) else {
         return Vec::new();
     };
-    let Some(text_start) = word(8 + pointer * 2) else {
+    let Some(header_text_start) = word(8 + pointer * 2) else {
         return Vec::new();
     };
     let Some(funcname_offset) = word(8 + pointer * 3).map(|value| value as usize) else {
@@ -387,6 +408,21 @@ fn parse_pclntab(
     {
         return Vec::new();
     }
+    // Go 1.26+ leaves pcHeader.textStart zero and keeps the address in
+    // runtime.firstmoduledata instead.
+    let text_start = if header_text_start != 0 {
+        header_text_start
+    } else {
+        meta::resolve_text_start(
+            data,
+            sections,
+            pc_header_va,
+            funcname_offset as u64,
+            pcln_offset as u64,
+        )
+        .or_else(|| meta::text_section_va(sections))
+        .unwrap_or(0)
+    };
     let entry_size = 8usize;
     if pcln_offset.saturating_add(nfunc.saturating_mul(entry_size)) > blob.len() {
         return Vec::new();
@@ -397,7 +433,9 @@ fn parse_pclntab(
         |index: usize| -> Option<u32> { read_u32(blob, pcln_offset + index * entry_size + 4) };
     let mut found = Vec::new();
     for index in 0..nfunc {
-        let Some(funcoff) = func_offset(index).map(|value| value as usize) else {
+        let Some(funcoff) =
+            func_offset(index).and_then(|value| pcln_offset.checked_add(value as usize))
+        else {
             continue;
         };
         let Some(end_of_header) = funcoff.checked_add(8) else {
@@ -435,6 +473,8 @@ fn parse_pclntab(
             name,
             start,
             end: end.max(start + 1),
+            arch: Arch::Unknown,
+            slice: 0,
         });
     }
     found

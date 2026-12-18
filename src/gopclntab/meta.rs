@@ -1,0 +1,210 @@
+//! Container metadata for the Go symbol-table reader.
+//!
+//! Newer Go builds (Go 1.26+) leave `pcHeader.textStart` zero and keep the text
+//! virtual address in `runtime.firstmoduledata`. This module resolves that
+//! address from the data sections and reports the CPU architecture of a binary
+//! slice so callers pick the right instruction decoder.
+
+use super::{Arch, Section, read_u16, read_u32, read_u64};
+
+/// Section names that may hold `runtime.firstmoduledata`, in scan order.
+const PRIMARY: &[&str] = &[".data", "__data"];
+const FALLBACK: &[&str] = &[
+    ".noptrdata",
+    "__noptrdata",
+    ".data.rel.ro",
+    "__const",
+    ".rdata",
+];
+
+/// Detects the architecture of one thin binary slice.
+pub(super) fn arch_of(data: &[u8]) -> Arch {
+    if data.len() >= 64 && data.starts_with(b"\x7fELF") {
+        return match read_u16(data, 0x12) {
+            Some(0x3e) => Arch::X64,
+            Some(0xb7) => Arch::Arm64,
+            _ => Arch::Unknown,
+        };
+    }
+    if data.len() >= 64 && data[0] == b'M' && data[1] == b'Z' {
+        let Some(pe_offset) = read_u32(data, 0x3c).map(|value| value as usize) else {
+            return Arch::Unknown;
+        };
+        return match read_u16(data, pe_offset + 4) {
+            Some(0x8664) => Arch::X64,
+            Some(0xaa64) => Arch::Arm64,
+            _ => Arch::Unknown,
+        };
+    }
+    if data.len() >= 32 && data[0..4] == [0xcf, 0xfa, 0xed, 0xfe] {
+        return match read_u32(data, 4) {
+            Some(0x0100_0007) => Arch::X64,
+            Some(0x0100_000c) => Arch::Arm64,
+            _ => Arch::Unknown,
+        };
+    }
+    Arch::Unknown
+}
+
+/// Finds the `.gopclntab` blob in a container.
+///
+/// ELF and Mach-O name their sections, while a modern Go PE folds the table
+/// into `.rdata` and marks it only by the pcHeader magic. The section header is
+/// returned with `file_offset` and `va` moved to the header itself so the
+/// caller gets both the blob and its virtual address.
+pub(super) fn find_pclntab(slice: &[u8], base: usize, sections: &[Section]) -> Option<Section> {
+    if let Some(section) = sections
+        .iter()
+        .find(|section| section.name.to_ascii_lowercase().contains("gopclntab"))
+    {
+        return Some(section.clone());
+    }
+    for section in sections {
+        if section.file_offset < base {
+            continue;
+        }
+        let start = section.file_offset - base;
+        let end = start.saturating_add(section.size).min(slice.len());
+        let Some(area) = slice.get(start..end) else {
+            continue;
+        };
+        let mut cursor = 0usize;
+        while cursor < area.len() {
+            let Some(relative) = area[cursor..]
+                .iter()
+                .position(|byte| matches!(*byte, 0xf0 | 0xf1))
+            else {
+                break;
+            };
+            let position = cursor + relative;
+            let tail = area.get(position + 1..position + 6);
+            if tail == Some(&[0xff, 0xff, 0xff, 0x00, 0x00][..]) && is_pc_header(area, position) {
+                return Some(Section {
+                    name: section.name.clone(),
+                    file_offset: base + start + position,
+                    size: area.len() - position,
+                    va: section.va.wrapping_add(position as u64),
+                });
+            }
+            cursor = position + 1;
+        }
+    }
+    None
+}
+
+fn is_pc_header(area: &[u8], position: usize) -> bool {
+    if position.checked_add(72).is_none_or(|end| end > area.len()) {
+        return false;
+    }
+    let Some(magic) = read_u32(area, position) else {
+        return false;
+    };
+    if magic != 0xffff_fff1 && magic != 0xffff_fff0 {
+        return false;
+    }
+    let Some(min_lc) = area.get(position + 6).copied() else {
+        return false;
+    };
+    let Some(pointer) = area.get(position + 7).copied() else {
+        return false;
+    };
+    if !matches!(min_lc, 1 | 2 | 4) || !matches!(pointer, 4 | 8) {
+        return false;
+    }
+    let word = |offset: usize| -> Option<u64> {
+        let at = position.checked_add(offset)?;
+        if pointer == 8 {
+            read_u64(area, at)
+        } else {
+            read_u32(area, at).map(u64::from)
+        }
+    };
+    let Some(nfunc) = word(8) else {
+        return false;
+    };
+    let Some(funcname) = word(8 + usize::from(pointer) * 3) else {
+        return false;
+    };
+    let Some(pcln) = word(8 + usize::from(pointer) * 7) else {
+        return false;
+    };
+    let remaining = area.len() - position;
+    (1..=5_000_000).contains(&nfunc)
+        && funcname >= 1
+        && pcln >= 1
+        && funcname < remaining as u64
+        && pcln < remaining as u64
+}
+
+/// Resolves `moduledata.text` from the record whose `pcHeader` matches.
+///
+/// The offsets follow the Go runtime layout: pcHeader at 0, funcnametab pointer
+/// at 8, pclntable pointer at 104, ftab pointer at 128, text and etext at 176
+/// and 184. A record is accepted when any of its table pointers matches the
+/// pcHeader address plus the offset the header itself carries.
+pub(super) fn resolve_text_start(
+    data: &[u8],
+    sections: &[Section],
+    pc_header_va: u64,
+    funcname_offset: u64,
+    pcln_offset: u64,
+) -> Option<u64> {
+    if pc_header_va == 0 {
+        return None;
+    }
+    for names in [PRIMARY, FALLBACK] {
+        for section in sections {
+            if !names.contains(&section.name.as_str()) {
+                continue;
+            }
+            if let Some(text) =
+                scan_section(data, section, pc_header_va, funcname_offset, pcln_offset)
+            {
+                return Some(text);
+            }
+        }
+    }
+    None
+}
+
+fn scan_section(
+    data: &[u8],
+    section: &Section,
+    pc_header_va: u64,
+    funcname_offset: u64,
+    pcln_offset: u64,
+) -> Option<u64> {
+    let end = section
+        .file_offset
+        .saturating_add(section.size)
+        .min(data.len());
+    let funcname = pc_header_va.saturating_add(funcname_offset);
+    let pcln = pc_header_va.saturating_add(pcln_offset);
+    let mut offset = section.file_offset;
+    while offset.saturating_add(192) <= end {
+        if read_u64(data, offset) == Some(pc_header_va) {
+            let name_ptr = read_u64(data, offset + 8);
+            let pcln_ptr = read_u64(data, offset + 104);
+            let ftab_ptr = read_u64(data, offset + 128);
+            if name_ptr == Some(funcname) || pcln_ptr == Some(pcln) || ftab_ptr == Some(pcln) {
+                let text = read_u64(data, offset + 176).unwrap_or(0);
+                let etext = read_u64(data, offset + 184).unwrap_or(0);
+                if text != 0 && etext > text {
+                    return Some(text);
+                }
+            }
+        }
+        offset = offset.saturating_add(8);
+    }
+    None
+}
+
+/// Last-resort text address when the header and moduledata both lack it: the
+/// address of the executable section itself.
+pub(super) fn text_section_va(sections: &[Section]) -> Option<u64> {
+    sections
+        .iter()
+        .find(|section| matches!(section.name.as_str(), ".text" | "__text"))
+        .map(|section| section.va)
+        .filter(|va| *va != 0)
+}

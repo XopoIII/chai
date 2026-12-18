@@ -4,6 +4,23 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## 0.32.0 - 2026-12-18
+
+### Added
+
+- The `agy` patch also finds and patches the free-tier eligibility branch by decoding
+  instructions inside `checkFreeTierEligibility` and `ValidateAndOnboardAccount`, so builds
+  that move the fixed signatures still patch and Antigravity CLI 1.6.0 gets all three gates.
+  Ambiguous or partially patched shapes are reported and left untouched.
+
+### Fixed
+
+- The Go `.gopclntab` reader handles Go 1.26 binaries whose pcHeader leaves `textStart`
+  zero (`runtime.firstmoduledata`) and PE builds whose symbol table is folded into `.rdata`;
+  function table offsets are now resolved relative to the functab.
+- The Windows PE fixup drops a trailing Authenticode certificate table after all sections
+  instead of leaving stale signature bytes in the patched binary.
+
 ## 0.31.2 - 2026-12-17
 
 ### Fixed
