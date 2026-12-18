@@ -77,7 +77,10 @@ pub(crate) fn show(style: &Style, verbose: bool, json: bool) -> service::Status 
     let sections = [
         ("NOW", now_rows(active, state, newest.as_deref())),
         ("TOOLS", tool_rows(active, verbose)),
-        ("FILES", file_rows(&user, system.as_ref(), verbose)),
+        (
+            "FILES",
+            file_rows(state.installed, &user, system.as_ref(), verbose),
+        ),
     ];
 
     if json {
@@ -239,25 +242,26 @@ fn tool_rows(config: &Config, verbose: bool) -> Vec<Row> {
 }
 
 fn file_rows(
+    installed: bool,
     user: &Config,
     system: Option<&Config>,
     verbose: bool,
 ) -> Vec<(char, &'static str, String)> {
     let mut rows = Vec::new();
-    let drift = system.is_some_and(|system| !user.same_settings(system));
-    if verbose || drift {
-        rows.push((
-            if drift { '!' } else { 'i' },
-            "config",
-            if drift {
-                format!(
-                    "system copy differs · edit {}",
-                    display_path(&crate::config::system_config_path())
-                )
-            } else {
-                display_path(&crate::config::config_path())
-            },
-        ));
+    if verbose {
+        let uses_system = installed && system.is_some();
+        let drift = uses_system && system.is_some_and(|system| !user.same_settings(system));
+        let path = if uses_system {
+            crate::config::system_config_path()
+        } else {
+            crate::config::config_path()
+        };
+        let detail = if drift {
+            format!("{} (user copy differs)", display_path(&path))
+        } else {
+            display_path(&path)
+        };
+        rows.push(('i', "config", detail));
     }
     rows.push(if journal::is_dirty() {
         (
@@ -342,4 +346,32 @@ fn relay_row(config: &Config) -> (char, &'static str, String) {
         )
     };
     ('i', "relay", detail)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_legacy_user_config_difference_is_not_a_status_warning() {
+        let user = Config::parse("relay = 1.1.1.1\n");
+        let system = Config::parse("relay = 2.2.2.2\nwsl_token = 0123456789abcdef\n");
+        let rows = file_rows(true, &user, Some(&system), false);
+        assert!(rows.iter().all(|(_, label, _)| *label != "config"));
+        assert!(rows.iter().all(|(mark, _, _)| *mark != '!'));
+    }
+
+    #[test]
+    fn verbose_shows_the_effective_config_path() {
+        let user = Config::parse("relay = 1.1.1.1\n");
+        let system = Config::parse("relay = 2.2.2.2\n");
+        let rows = file_rows(true, &user, Some(&system), true);
+        let (mark, label, detail) = rows
+            .iter()
+            .find(|(_, label, _)| *label == "config")
+            .expect("config row");
+        assert_eq!(*mark, 'i');
+        assert_eq!(*label, "config");
+        assert!(detail.contains("user copy differs"));
+    }
 }

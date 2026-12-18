@@ -4,6 +4,14 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## 0.32.2 - 2026-12-18
+
+### Fixed
+
+- `chai status` no longer warns every time that the legacy user config copy differs from
+  the system config the installed service reads. The effective system path (and a note
+  that the user copy differs) appears only with `chai status --verbose`.
+
 ## 0.32.1 - 2026-12-18
 
 ### Fixed
