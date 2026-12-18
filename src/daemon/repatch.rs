@@ -35,9 +35,22 @@ struct Snapshot {
     servers: Vec<crate::lspatch::Target>,
 }
 
+/// True when a scan belongs on this tick.
+///
+/// The first scan waits one interval after the service starts: the install and
+/// update commands run their own repair pass right after starting the service,
+/// and both patchers must not compete for the same binary.
+fn scan_due(seen: bool, ticks: u32) -> bool {
+    if seen {
+        ticks.is_multiple_of(TICKS)
+    } else {
+        ticks >= TICKS
+    }
+}
+
 /// Checks the known client binaries and patches a build that changed on disk.
 pub(super) fn due(style: &Style, watch: &mut Watch, ticks: u32) {
-    if watch.seen.is_some() && !ticks.is_multiple_of(TICKS) {
+    if !scan_due(watch.seen.is_some(), ticks) {
         return;
     }
     let current = snapshot();
@@ -126,7 +139,19 @@ fn patch_agy(style: &Style, items: &[Agy]) {
                             applied.signature
                         ),
                     ),
-                    Err(error) => style.warn("patch", &error),
+                    Err(error) => {
+                        if matches!(
+                            crate::patch::state_at(&agy.path),
+                            Ok(crate::patch::State::Patched)
+                        ) {
+                            style.ok(
+                                "patch",
+                                &format!("{} is already patched", agy.path.display()),
+                            );
+                        } else {
+                            style.warn("patch", &error);
+                        }
+                    }
                 }
             }
             Ok(crate::patch::State::Unsupported) => style.warn(
@@ -156,7 +181,19 @@ fn patch_servers(style: &Style, targets: &[crate::lspatch::Target]) {
                         applied.path.display()
                     ),
                 ),
-                Err(error) => style.warn("ide patch", &error),
+                Err(error) => {
+                    if matches!(
+                        crate::lspatch::state(&target.path),
+                        Ok(crate::lspatch::State::Patched)
+                    ) {
+                        style.ok(
+                            "ide patch",
+                            &format!("{} is already patched", target.path.display()),
+                        );
+                    } else {
+                        style.warn("ide patch", &error);
+                    }
+                }
             },
             Ok(crate::lspatch::State::Unsupported) => style.warn(
                 "ide patch",
@@ -179,6 +216,15 @@ mod tests {
             .iter()
             .map(|(path, size, modified)| (PathBuf::from(path), (*size, *modified)))
             .collect()
+    }
+
+    #[test]
+    fn the_first_scan_waits_for_the_startup_grace_period() {
+        assert!(!scan_due(false, 0));
+        assert!(!scan_due(false, TICKS - 1));
+        assert!(scan_due(false, TICKS));
+        assert!(!scan_due(true, TICKS - 1));
+        assert!(scan_due(true, TICKS));
     }
 
     #[test]

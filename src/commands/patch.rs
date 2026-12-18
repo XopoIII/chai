@@ -47,19 +47,32 @@ fn apply(style: &Style) -> ExitCode {
             }
             Ok(patch::State::Stock | patch::State::Partial) => match patch::apply_at(agy) {
                 Ok(applied) => {
+                    let backup = applied.backup.as_ref().map_or_else(
+                        || "no stock backup found".to_owned(),
+                        |path| path.display().to_string(),
+                    );
                     style.ok(
                         "agy",
                         &format!(
-                            "v{} patched · {} signature · {}",
-                            applied.version,
-                            applied.signature,
-                            applied.backup.display()
+                            "v{} patched · {} signature · {backup}",
+                            applied.version, applied.signature
                         ),
                     );
                 }
                 Err(error) => {
-                    style.warn("agy", &error);
-                    failed = true;
+                    if matches!(patch::state_at(&agy.path), Ok(patch::State::Patched)) {
+                        style.ok(
+                            "agy",
+                            &format!(
+                                "v{} at {} is already patched",
+                                agy.version,
+                                agy.path.display()
+                            ),
+                        );
+                    } else {
+                        style.warn("agy", &error);
+                        failed = true;
+                    }
                 }
             },
             Ok(patch::State::Unsupported) => {
@@ -128,8 +141,15 @@ fn patch_servers(style: &Style) -> bool {
                         );
                     }
                     Err(error) => {
-                        style.warn("ide", &error);
-                        ok = false;
+                        if matches!(lspatch::state(&target.path), Ok(lspatch::State::Patched)) {
+                            style.ok(
+                                "ide",
+                                &format!("{} is already patched", target.path.display()),
+                            );
+                        } else {
+                            style.warn("ide", &error);
+                            ok = false;
+                        }
                     }
                 }
             }

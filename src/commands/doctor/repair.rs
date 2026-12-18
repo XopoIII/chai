@@ -23,17 +23,24 @@ pub(super) fn repair_patches(style: &Style) -> bool {
         }
         match crate::patch::apply_at(&agy) {
             Ok(applied) => {
-                style.ok(
-                    "agy",
-                    &format!(
-                        "v{} patched · {}",
-                        applied.version,
-                        applied.backup.display()
-                    ),
+                let backup = applied.backup.as_ref().map_or_else(
+                    || "no stock backup found".to_owned(),
+                    |path| path.display().to_string(),
                 );
+                style.ok("agy", &format!("v{} patched · {backup}", applied.version));
                 fixed = true;
             }
-            Err(error) => style.warn("agy", &error),
+            Err(error) => {
+                if matches!(
+                    crate::patch::state_at(&agy.path),
+                    Ok(crate::patch::State::Patched)
+                ) {
+                    style.ok("agy", &format!("v{} is already patched", agy.version));
+                    fixed = true;
+                } else {
+                    style.warn("agy", &error);
+                }
+            }
         }
     }
     for target in crate::lspatch::targets() {
@@ -56,7 +63,20 @@ pub(super) fn repair_patches(style: &Style) -> bool {
                 );
                 fixed = true;
             }
-            Err(error) => style.warn("ide", &error),
+            Err(error) => {
+                if matches!(
+                    crate::lspatch::state(&target.path),
+                    Ok(crate::lspatch::State::Patched)
+                ) {
+                    style.ok(
+                        "ide",
+                        &format!("{} is already patched", target.path.display()),
+                    );
+                    fixed = true;
+                } else {
+                    style.warn("ide", &error);
+                }
+            }
         }
     }
     fixed

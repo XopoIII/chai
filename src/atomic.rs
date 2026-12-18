@@ -15,7 +15,11 @@ use std::time::{Duration, SystemTime};
 static SEQUENCE: AtomicU64 = AtomicU64::new(1);
 
 /// How long to wait for another patcher holding the same target.
-const LOCK_WAIT: Duration = Duration::from_secs(3);
+///
+/// Patching a large `agy` build reads it, writes a backup, signs a staged copy
+/// and verifies it again; the installer must wait for the service's own patch
+/// instead of reporting a spurious lock error after a few seconds.
+const LOCK_WAIT: Duration = Duration::from_secs(120);
 
 /// A lock older than this belongs to a crashed process and is reclaimed.
 const LOCK_STALE: Duration = Duration::from_mins(5);
@@ -28,6 +32,10 @@ pub(crate) struct Lock {
 
 impl Lock {
     pub(crate) fn acquire(target: &Path) -> Result<Self, String> {
+        Self::acquire_with_wait(target, LOCK_WAIT)
+    }
+
+    fn acquire_with_wait(target: &Path, wait: Duration) -> Result<Self, String> {
         let path = lock_path(target);
         if let Some(parent) = path.parent() {
             let _ = std::fs::create_dir_all(parent);
@@ -56,9 +64,10 @@ impl Lock {
                     let waited = SystemTime::now()
                         .duration_since(started)
                         .unwrap_or_default();
-                    if waited >= LOCK_WAIT {
+                    if waited >= wait {
                         return Err(format!(
-                            "another chai process is updating {}; retry when it finishes",
+                            "the chai service or another chai command is updating {}; \
+                             wait for it to finish and retry",
                             target.display()
                         ));
                     }
@@ -121,10 +130,7 @@ pub(crate) fn write_staged(target: &Path, tag: &str, data: &[u8]) -> Result<Path
     }
     drop(file);
     #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&temporary, std::fs::Permissions::from_mode(0o755));
-    }
+    preserve_metadata(target, &temporary);
     Ok(temporary)
 }
 
@@ -158,12 +164,55 @@ pub(crate) fn write_atomic(destination: &Path, data: &[u8]) -> Result<(), String
         let _ = std::fs::remove_file(&temporary);
         return Err(error);
     }
+    #[cfg(unix)]
+    preserve_owner(destination, &temporary);
     if let Err(error) = std::fs::rename(&temporary, destination) {
         let _ = std::fs::remove_file(&temporary);
         return Err(format!("cannot replace {}: {error}", destination.display()));
     }
     sync_parent(destination);
     Ok(())
+}
+
+/// Keeps the owner and mode of an existing target on a staged replacement.
+#[cfg(unix)]
+fn preserve_metadata(target: &Path, temporary: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let Ok(metadata) = std::fs::metadata(target) else {
+        let _ = std::fs::set_permissions(temporary, std::fs::Permissions::from_mode(0o755));
+        return;
+    };
+    let mode = metadata.permissions().mode() & 0o777;
+    let _ = std::fs::set_permissions(temporary, std::fs::Permissions::from_mode(mode));
+    let (uid, gid) = owner_for(&metadata, target);
+    let _ = std::os::unix::fs::chown(temporary, Some(uid), Some(gid));
+}
+
+/// Keeps the owner of an existing file when it is replaced from a temp file.
+#[cfg(unix)]
+fn preserve_owner(target: &Path, temporary: &Path) {
+    let Ok(metadata) = std::fs::metadata(target) else {
+        return;
+    };
+    let (uid, gid) = owner_for(&metadata, target);
+    let _ = std::os::unix::fs::chown(temporary, Some(uid), Some(gid));
+}
+
+/// The owner to keep, recovering a user file that a root daemon once replaced.
+///
+/// A root-owned file inside a directory owned by an ordinary user belongs to
+/// that user; taking the directory owner repairs files left by older versions.
+#[cfg(unix)]
+fn owner_for(metadata: &std::fs::Metadata, target: &Path) -> (u32, u32) {
+    use std::os::unix::fs::MetadataExt;
+    if metadata.uid() == 0
+        && let Some(parent) = target.parent()
+        && let Ok(parent_metadata) = std::fs::metadata(parent)
+        && parent_metadata.uid() != 0
+    {
+        return (parent_metadata.uid(), parent_metadata.gid());
+    }
+    (metadata.uid(), metadata.gid())
 }
 
 fn sync_parent(target: &Path) {
@@ -193,9 +242,10 @@ mod tests {
         let root = dir("lock");
         let target = root.join("binary");
         let first = Lock::acquire(&target).expect("first lock");
-        assert!(Lock::acquire(&target).is_err());
+        let wait = Duration::from_millis(30);
+        assert!(Lock::acquire_with_wait(&target, wait).is_err());
         drop(first);
-        assert!(Lock::acquire(&target).is_ok());
+        assert!(Lock::acquire_with_wait(&target, wait).is_ok());
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -207,6 +257,25 @@ mod tests {
         assert_eq!(std::fs::read(&destination).expect("read"), b"first");
         write_atomic(&destination, b"second").expect("atomic replace");
         assert_eq!(std::fs::read(&destination).expect("read"), b"second");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn staging_preserves_the_target_mode() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = dir("mode");
+        let target = root.join("binary");
+        std::fs::write(&target, b"old").expect("old");
+        std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o700)).expect("mode");
+        let staged = write_staged(&target, "mode", b"new").expect("staged");
+        let mode = std::fs::metadata(&staged)
+            .expect("metadata")
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o700);
+        let _ = std::fs::remove_file(&staged);
         let _ = std::fs::remove_dir_all(&root);
     }
 

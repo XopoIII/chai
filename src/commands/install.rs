@@ -96,11 +96,13 @@ fn finish(style: &Style, args: &Args, home: &Path, config: &Config) {
     let _ = home;
     style.blank();
     style.section("REPAIRING");
-    let mut rows: Vec<(char, String, String)> = repair_rows(style, args, config);
+    let repair = repair_rows(style, args, config);
+    show_rows(style, &repair);
     style.blank();
     assess(style, args, config);
     style.blank();
     style.section("FINISHING");
+    let mut rows: Vec<(char, String, String)> = Vec::new();
     if let Some(detail) = clis_detail() {
         rows.push(('o', "cli".to_owned(), detail));
     }

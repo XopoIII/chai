@@ -4,6 +4,23 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## 0.32.3 - 2026-12-18
+
+### Fixed
+
+- Installing or updating chai while `agy` changed no longer races the background service's
+  own re-patch. The first service scan waits one interval after startup, lock waits cover a
+  full large-binary patch, and a copy another chai process already patched counts as
+  success instead of a warning. The lock message now names the service or another chai
+  command.
+- Atomic binary replacement keeps the target's owner and mode on Unix; a root-owned file in
+  a user's directory is repaired from the directory owner, so the service no longer leaves
+  `~/.local/bin/agy` owned by root after re-patching it.
+- A partially patched `agy` no longer writes an unusable backup of its patched bytes; it
+  reuses an existing stock backup or proceeds without a new one.
+- The installer prints repair rows under `REPAIRING` instead of leaving the section empty
+  and showing them later under `FINISHING`.
+
 ## 0.32.2 - 2026-12-18
 
 ### Fixed

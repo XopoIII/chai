@@ -65,7 +65,7 @@ pub(crate) enum State {
 pub(crate) struct Applied {
     pub(crate) version: String,
     pub(crate) signature: String,
-    pub(crate) backup: PathBuf,
+    pub(crate) backup: Option<PathBuf>,
 }
 
 /// A gate located by instruction analysis rather than a fixed signature.
@@ -375,12 +375,14 @@ pub(crate) fn apply_at(agy: &crate::provider::Agy) -> Result<Applied, String> {
     let data = std::fs::read(&agy.path)
         .map_err(|error| format!("cannot read {}: {error}", agy.path.display()))?;
     let set = collect_gates(&data);
+    let was_partial = set.patched;
+    let blocked = set.blocked;
     let gates = set.stock;
     if gates.is_empty() {
-        if set.patched {
+        if was_partial {
             return Err(format!("{} is already patched", agy.path.display()));
         }
-        if set.blocked {
+        if blocked {
             return Err(format!(
                 "ambiguous free-tier gate shape in agy v{} at {}: left untouched so the \
                  binary is not corrupted; report the version.",
@@ -400,7 +402,11 @@ pub(crate) fn apply_at(agy: &crate::provider::Agy) -> Result<Applied, String> {
     // Close the CLI before its bytes are rewritten: a running copy would keep
     // the old code in memory and, on Windows, keep the file locked.
     stop_agy();
-    let backup = backup::write_backup(&agy.path, &agy.version, agy.size)?;
+    let backup = if was_partial {
+        backup::stock_backup_for(&agy.path).map(|found| found.path)
+    } else {
+        Some(backup::write_backup(&agy.path, &agy.version, agy.size)?.path)
+    };
     let mut names: Vec<&str> = Vec::new();
     for gate in &gates {
         let name = gate.name(&data);
@@ -426,7 +432,7 @@ pub(crate) fn apply_at(agy: &crate::provider::Agy) -> Result<Applied, String> {
     Ok(Applied {
         version: agy.version.clone(),
         signature: names.join("+"),
-        backup: backup.path,
+        backup,
     })
 }
 

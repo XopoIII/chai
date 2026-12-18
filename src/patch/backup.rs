@@ -164,6 +164,32 @@ pub(crate) fn restore(backup: &Backup) -> Result<(), String> {
     Ok(())
 }
 
+/// The newest stock backup recorded for one source copy.
+///
+/// A partially patched binary must not write a backup of its own bytes: that
+/// copy already carries a patched gate and cannot be restored as an original.
+pub(super) fn stock_backup_for(source: &Path) -> Option<Backup> {
+    let mut best: Option<(SystemTime, Backup)> = None;
+    for backup in backups() {
+        if !same_path(&backup.source, source) {
+            continue;
+        }
+        if !matches!(state_at(&backup.path), Ok(State::Stock)) {
+            continue;
+        }
+        let modified = std::fs::metadata(&backup.path)
+            .and_then(|metadata| metadata.modified())
+            .unwrap_or(UNIX_EPOCH);
+        if best
+            .as_ref()
+            .is_none_or(|(best_modified, _)| modified > *best_modified)
+        {
+            best = Some((modified, backup));
+        }
+    }
+    best.map(|(_, backup)| backup)
+}
+
 /// The newest stock backup for the installed `agy`, when it is patched.
 ///
 /// A backup taken from an already patched (or partially patched) binary carries

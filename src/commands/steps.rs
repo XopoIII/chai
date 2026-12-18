@@ -39,16 +39,30 @@ pub(crate) fn patch_row(style: &Style, args: &Args) -> (char, String, String) {
         ),
         Ok(crate::patch::State::Stock | crate::patch::State::Partial) => {
             match crate::ui::spin(style, "patching agy", crate::patch::apply) {
-                Ok(applied) => (
-                    'o',
-                    "patch".to_owned(),
-                    format!(
-                        "agy v{} patched · backup {}",
-                        applied.version,
-                        applied.backup.display()
-                    ),
-                ),
-                Err(error) => ('!', "patch".to_owned(), error),
+                Ok(applied) => {
+                    let detail = applied.backup.as_ref().map_or_else(
+                        || format!("agy v{} patched", applied.version),
+                        |path| {
+                            format!(
+                                "agy v{} patched · backup {}",
+                                applied.version,
+                                path.display()
+                            )
+                        },
+                    );
+                    ('o', "patch".to_owned(), detail)
+                }
+                Err(error) => {
+                    if matches!(crate::patch::state(), Ok(crate::patch::State::Patched)) {
+                        (
+                            'o',
+                            "patch".to_owned(),
+                            format!("agy v{} is already patched", agy.version),
+                        )
+                    } else {
+                        ('!', "patch".to_owned(), error)
+                    }
+                }
             }
         }
         Ok(crate::patch::State::Unsupported) => (
@@ -102,7 +116,16 @@ pub(crate) fn patch_ide_row(style: &Style, args: &Args) -> (char, String, String
             }
             Ok(crate::lspatch::State::Patched) => already += 1,
             Ok(crate::lspatch::State::Unsupported) => skipped += 1,
-            Err(error) => errors.push(error),
+            Err(error) => {
+                if matches!(
+                    crate::lspatch::state(&target.path),
+                    Ok(crate::lspatch::State::Patched)
+                ) {
+                    already += 1;
+                } else {
+                    errors.push(error);
+                }
+            }
         }
     }
     if let Some(error) = errors.first() {
