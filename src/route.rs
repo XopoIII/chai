@@ -30,11 +30,15 @@ impl Route {
 }
 
 /// Hosts pinned in the CLI proxy: the configured API hosts plus the OAuth
-/// endpoints needed by the first sign-in, even when an older config predates
-/// the OAuth group.
+/// endpoints needed by the first sign-in and the subagent host used by newer
+/// CLI builds, even when an older config predates them.
 pub(crate) fn pin_names(config: &Config) -> Vec<String> {
     let mut names = config.hosts.clone();
-    for extra in ["www.googleapis.com", "oauth2.googleapis.com"] {
+    for extra in [
+        "www.googleapis.com",
+        "oauth2.googleapis.com",
+        "assistant-aiplatform.googleapis.com",
+    ] {
         if !names.iter().any(|name| name.eq_ignore_ascii_case(extra)) {
             names.push(extra.to_owned());
         }
@@ -249,5 +253,18 @@ mod tests {
     fn an_empty_config_probes_nothing() {
         let probes = probe_all(&[], "daily-cloudcode-pa.googleapis.com", 1);
         assert!(probes.is_empty());
+    }
+
+    #[test]
+    fn older_configs_still_pin_oauth_and_the_subagent_host() {
+        let config = Config::parse("hosts = daily-cloudcode-pa.googleapis.com\n");
+        let names = pin_names(&config);
+        assert!(names.iter().any(|name| name == "www.googleapis.com"));
+        assert!(names.iter().any(|name| name == "oauth2.googleapis.com"));
+        assert!(
+            names
+                .iter()
+                .any(|name| name == "assistant-aiplatform.googleapis.com")
+        );
     }
 }

@@ -18,7 +18,7 @@ curl -fsSL https://github.com/XopoIII/chai/releases/latest/download/install.sh |
 доказывает путь. `chai check` повторяет этот вердикт в любой момент:
 
 ```text
-  chai 0.33.0
+  chai 0.33.1
   ✓ models  34 available
   ✓ live    the proxied path works end to end
   · relay   45.91.138.24
@@ -231,7 +231,7 @@ agy / browser
 
 ```ini
 # relay = 1.2.3.4
-hosts = daily-cloudcode-pa.googleapis.com, aicode.googleapis.com, generativelanguage.googleapis.com
+hosts = daily-cloudcode-pa.googleapis.com, aicode.googleapis.com, generativelanguage.googleapis.com, assistant-aiplatform.googleapis.com
 cloud_code_url = https://daily-cloudcode-pa.googleapis.com
 timeout = 12
 proxy_port = 8899

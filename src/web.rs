@@ -52,6 +52,7 @@ const GEMINI: &[&str] = &[
     "gemini.gstatic.com",
     "cloudcode-pa.googleapis.com",
     "aiplatform.googleapis.com",
+    "assistant-aiplatform.googleapis.com",
     "s-aiplatform.googleapis.com",
     // Flow lives on its own host and keeps its session on a webchannel next
     // to the AI Studio backend. `labs.google` is the old entry point.
@@ -77,6 +78,8 @@ const ANTIGRAVITY: &[&str] = &[
     "autopush-aicode.sandbox.googleapis.com",
     "antigravity.google",
     "antigravity.google.com",
+    // `/upgrade` opens the Google One AI plan page in the browser.
+    "one.google.com",
 ];
 
 /// Google OAuth and profile endpoints. They are prone to TLS drops from a
@@ -299,6 +302,24 @@ mod tests {
         assert!(group.domains.contains(&"grok.com"));
         assert!(group.domains.contains(&"cdn.grok.com"));
         assert!(!group.smart);
+    }
+
+    #[test]
+    fn cli_subagents_and_the_upgrade_page_are_routed() {
+        let gemini = GROUPS
+            .iter()
+            .find(|group| group.name == "Gemini")
+            .expect("Gemini group");
+        assert!(
+            gemini
+                .domains
+                .contains(&"assistant-aiplatform.googleapis.com")
+        );
+        let antigravity = GROUPS
+            .iter()
+            .find(|group| group.name == "Antigravity")
+            .expect("Antigravity group");
+        assert!(antigravity.domains.contains(&"one.google.com"));
     }
 
     #[test]

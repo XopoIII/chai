@@ -69,6 +69,16 @@ fn a_429_is_a_quota_failure() {
 }
 
 #[test]
+fn out_of_ai_credits_is_a_quota_failure() {
+    // CLI 1.6.1 recovery menu wording; it does not contain the word quota.
+    let text = "Out of AI credits - Upgrade to keep going";
+    assert_eq!(
+        classify(&outcome(Some(1), text, false)),
+        Some(Failure::Quota)
+    );
+}
+
+#[test]
 fn a_silent_run_is_a_timeout() {
     assert_eq!(classify(&outcome(None, "", true)), Some(Failure::Timeout));
 }

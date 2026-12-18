@@ -4,6 +4,28 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## 0.33.1 - 2026-12-19
+
+### Added
+
+- Antigravity CLI 1.6.1 subagent endpoint `assistant-aiplatform.googleapis.com` is routed
+  by default: added to the default `hosts` list, pinned for older configurations by the CLI
+  proxy, and included in the Gemini browser group. `one.google.com` is added to the
+  Antigravity browser group so the CLI `/upgrade` page opens through the relay.
+
+### Changed
+
+- `tests/upstream-versions.json` tracks Antigravity CLI 1.6.1 as current and 1.6.0 as
+  previous; App 2.42.0, IDE 2.10.0 and the extension are unchanged. The pinned official
+  fixture tests verify 1.6.1 patches cleanly.
+- `chai check` classifies `Out of AI credits` as `quota`.
+
+### Documentation
+
+- The error index names the quota and upgrade wording (`Quota limit reached`,
+  `Out of AI credits`, `Upgrade to keep going`) and notes that `/upgrade` is an account
+  billing layer. Corrected the previous CLI fixture version listed in the 0.33.0 notes.
+
 ## 0.33.0 - 2026-12-19
 
 ### Added

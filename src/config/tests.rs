@@ -81,6 +81,7 @@ fn keeps_defaults_when_empty() {
             "daily-cloudcode-pa.googleapis.com".to_owned(),
             "aicode.googleapis.com".to_owned(),
             "generativelanguage.googleapis.com".to_owned(),
+            "assistant-aiplatform.googleapis.com".to_owned(),
         ]
     );
 }

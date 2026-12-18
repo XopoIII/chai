@@ -371,7 +371,11 @@ fn classify(outcome: &Outcome) -> Option<Failure> {
     {
         return Some(Failure::Region);
     }
-    if text.contains("resource_exhausted") || text.contains("429") || text.contains("quota") {
+    if text.contains("resource_exhausted")
+        || text.contains("429")
+        || text.contains("quota")
+        || text.contains("out of ai credits")
+    {
         return Some(Failure::Quota);
     }
     if text.contains("not logged")

@@ -20,7 +20,7 @@ its questions a single time: the background service, update checks, and one live
 that proves the path. `chai check` repeats that verdict whenever you want it:
 
 ```text
-  chai 0.33.0
+  chai 0.33.1
   ✓ models  34 available
   ✓ live    the proxied path works end to end
   · relay   45.91.138.24
@@ -233,7 +233,7 @@ agy / browser
 
 ```ini
 # relay = 1.2.3.4
-hosts = daily-cloudcode-pa.googleapis.com, aicode.googleapis.com, generativelanguage.googleapis.com
+hosts = daily-cloudcode-pa.googleapis.com, aicode.googleapis.com, generativelanguage.googleapis.com, assistant-aiplatform.googleapis.com
 cloud_code_url = https://daily-cloudcode-pa.googleapis.com
 timeout = 12
 proxy_port = 8899

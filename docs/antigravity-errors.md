@@ -12,7 +12,7 @@ people reinstall Antigravity, change a relay and still see the same line.
 | `Your current account is not eligible` | account | the account's country is the decision: [read](blog/account-not-eligible.md) |
 | `#3501`, `You do not have a valid license`, `SUBSCRIPTION_REQUIRED` | account / licence | check the subscription or the account's access: [read](blog/antigravity-3501.md) |
 | `Verification Required`, `not eligible for Gemini Code Assist` | account | verify the Google account, or use another one |
-| `Quota exceeded`, `Rate limit exceeded` | quota | wait for the limit to reset, or pick another model |
+| `Quota exceeded`, `Rate limit exceeded`, `Quota limit reached`, `Out of AI credits`, `Upgrade to keep going` | quota | wait for the limit to reset, pick another model, or open `/upgrade` for the account plan; a relay or patch cannot change the account plan |
 | `Agent execution terminated due to error` | client | find the step that failed: [read](blog/agent-execution-terminated.md) |
 | `No models available` | mixed | three causes, one symptom: [read](blog/no-models-available.md) |
 | The model list is empty after an update | client build | [read](blog/no-models-after-update.md) |

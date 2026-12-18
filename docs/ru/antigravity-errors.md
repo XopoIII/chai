@@ -12,7 +12,7 @@
 | `Your current account is not eligible` | аккаунт | решение принимает страна аккаунта: [читать](blog/account-not-eligible.md) |
 | `#3501`, `You do not have a valid license`, `SUBSCRIPTION_REQUIRED` | аккаунт / лицензия | проверьте подписку или доступ аккаунта: [читать](blog/antigravity-3501.md) |
 | `Verification Required`, `not eligible for Gemini Code Assist` | аккаунт | подтвердите аккаунт Google или используйте другой |
-| `Quota exceeded`, `Rate limit exceeded` | квота | дождитесь сброса лимита или выберите другую модель |
+| `Quota exceeded`, `Rate limit exceeded`, `Quota limit reached`, `Out of AI credits`, `Upgrade to keep going` | квота | дождитесь сброса лимита, выберите другую модель или откройте `/upgrade` для плана аккаунта; релей или патч не меняют план аккаунта |
 | `Agent execution terminated due to error` | клиент | найдите шаг, который упал: [читать](blog/agent-execution-terminated.md) |
 | `No models available` | смешанный | три причины, один симптом: [читать](blog/no-models-available.md) |
 | Список моделей пуст после обновления | локальная сборка | [читать](blog/no-models-after-update.md) |

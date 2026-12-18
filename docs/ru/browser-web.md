@@ -56,8 +56,8 @@ DoH-сервером игнорирует системный резолвер в
 
    | Группа | Якорь | Домены |
    | --- | --- | --- |
-   | Gemini | `gemini.google.com` | Gemini, AI Studio, NotebookLM, Jules, DeepMind, Flow (`flow.google.com`, `labs.google`, webchannel AI Studio), `generativelanguage`, `aiplatform` |
-   | Antigravity | `daily-cloudcode-pa.googleapis.com` | `daily-cloudcode-pa`, `aicode` (чтобы `agy` работал и без переменных прокси) |
+   | Gemini | `gemini.google.com` | Gemini, AI Studio, NotebookLM, Jules, DeepMind, Flow (`flow.google.com`, `labs.google`, webchannel AI Studio), `generativelanguage`, `aiplatform`, `assistant-aiplatform` |
+   | Antigravity | `daily-cloudcode-pa.googleapis.com` | `daily-cloudcode-pa`, `aicode` (чтобы `agy` работал и без переменных прокси), `one.google.com` (страница `/upgrade`) |
    | Accounts | `accounts.google.com` | вход Google и ротация cookie для всех поверхностей Google |
    | ChatGPT | `chatgpt.com` | `chatgpt.com`, `chat.openai.com`, `auth.openai.com`, `api.openai.com`, статика и файловые хосты |
    | Claude | `claude.ai` | `claude.ai`, `claude.com`, `anthropic.com`, `api.anthropic.com`, `console.anthropic.com` |

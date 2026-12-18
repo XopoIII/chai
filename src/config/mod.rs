@@ -58,6 +58,7 @@ impl Default for Config {
                 "daily-cloudcode-pa.googleapis.com".to_owned(),
                 "aicode.googleapis.com".to_owned(),
                 "generativelanguage.googleapis.com".to_owned(),
+                "assistant-aiplatform.googleapis.com".to_owned(),
             ],
             cloud_code_url: Some("https://daily-cloudcode-pa.googleapis.com".to_owned()),
             timeout: 12,
@@ -397,7 +398,7 @@ const TEMPLATE: &str = "# chai configuration\n\
 # relay = 45.131.64.204\n\
 #\n\
 # hosts - domains routed through the relay. Everything else goes direct.\n\
-hosts = daily-cloudcode-pa.googleapis.com, aicode.googleapis.com, generativelanguage.googleapis.com\n\
+hosts = daily-cloudcode-pa.googleapis.com, aicode.googleapis.com, generativelanguage.googleapis.com, assistant-aiplatform.googleapis.com\n\
 #\n\
 # endpoint - CLOUD_CODE_URL for the child process when the shell does not set it.\n\
 cloud_code_url = https://daily-cloudcode-pa.googleapis.com\n\
