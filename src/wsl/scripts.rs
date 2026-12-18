@@ -206,7 +206,7 @@ done
 pub(super) const STALE_SCRIPT: &str = r#"for file in "$HOME/.bashrc" "$HOME/.zshrc" "$HOME/.profile" "$HOME/.config/fish/config.fish"; do
   [ -f "$file" ] || continue
   grep -q '^# >>> chai >>>$' "$file" || continue
-  grep -q 'chai_token=' "$file" && continue
+  grep -q 'wslinfo --networking-mode' "$file" && continue
   exit 0
 done
 exit 1

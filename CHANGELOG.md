@@ -4,6 +4,15 @@ All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## 0.32.1 - 2026-12-18
+
+### Fixed
+
+- `chai doctor` no longer reports the current fish proxy block in WSL as stale. The stale
+  check looked for the POSIX `chai_token=` assignment, which fish writes as
+  `set -l chai_token`; it now checks for the mirrored-network `wslinfo --networking-mode`
+  line both blocks carry.
+
 ## 0.32.0 - 2026-12-18
 
 ### Added
