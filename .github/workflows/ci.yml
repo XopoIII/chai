@@ -112,7 +112,7 @@ jobs:
             os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
           - name: macOS aarch64
-            os: macos-latest
+            os: macos-15
             target: aarch64-apple-darwin
           - name: Windows x86_64
             os: windows-latest
