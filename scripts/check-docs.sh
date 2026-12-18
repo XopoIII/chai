@@ -2,8 +2,9 @@
 # Every English document has a Russian mirror, and the other way round.
 #
 # `docs/ru/<name>.md` must have `docs/<name>.md`, and every English document except the
-# index must have a Russian translation. The check is about pairs, not about content: a
-# translation can lag, but a missing file is a broken link for a reader.
+# index must have a Russian translation. `CHANGELOG.ru.md` must have `CHANGELOG.md`. The
+# check is about pairs, not about content: a translation can lag, but a missing file is a
+# broken link for a reader.
 #
 # Usage: check-docs.sh
 set -e
@@ -29,6 +30,16 @@ for file in "$LANG_DIR"/*.md; do
     [ "$name" = "README.md" ] && continue
     if [ ! -f "docs/$name" ]; then
         echo "check-docs: $file has no English original at docs/$name" >&2
+        status=1
+    fi
+done
+
+# The changelog is published in both languages as well.
+for pair in "CHANGELOG.md CHANGELOG.ru.md" "CHANGELOG.ru.md CHANGELOG.md"; do
+    file=${pair% *}
+    mirror=${pair#* }
+    if [ -f "$file" ] && [ ! -f "$mirror" ]; then
+        echo "check-docs: $file has no mirror at $mirror" >&2
         status=1
     fi
 done

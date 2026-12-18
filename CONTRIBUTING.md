@@ -27,10 +27,13 @@ project license, per <https://developercertificate.org/>.
 
 ## Language
 
-Everything in the repository is English: code, comments, documentation and commit messages.
-`scripts/check-english.sh` rejects anything else. The only exception is a translated
-top-level README named `README.<lang>.md` (for example `README.ru.md`); keep it in sync with
-`README.md`.
+English is the canonical language of the repository: code, comments, documentation and
+commit messages. The exceptions are mirrors kept next to the original: a translated
+top-level README named `README.<lang>.md` (for example `README.ru.md`), a translated
+changelog named `CHANGELOG.<lang>.md` (`CHANGELOG.ru.md`) and translated documentation under
+`docs/<lang>/`. Update the original and the mirror in the same pull request;
+`scripts/check-english.sh` rejects non-English text outside the mirrors and
+`scripts/check-docs.sh` checks that every mirror has its original.
 
 ## Scope
 

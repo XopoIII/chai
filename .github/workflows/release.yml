@@ -70,22 +70,26 @@ jobs:
           cd dist
           sha256sum -- * > checksums.txt
           cat checksums.txt
-      - name: Find curated notes
+      - name: Build bilingual notes
         id: notes
         run: |
           version="${GITHUB_REF_NAME#v}"
-          if [ -f "docs/releases/${version}.md" ]; then
-            echo "path=docs/releases/${version}.md" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Publish with curated notes
-        if: steps.notes.outputs.path != ''
+          en="docs/releases/${version}.md"
+          ru="docs/ru/releases/${version}.md"
+          for file in "$en" "$ru"; do
+            if [ ! -f "$file" ]; then
+              echo "Missing release notes: $file" >&2
+              exit 1
+            fi
+          done
+          {
+            cat "$en"
+            printf '\n---\n\n'
+            cat "$ru"
+          } > release-notes.md
+          echo "path=release-notes.md" >> "$GITHUB_OUTPUT"
+      - name: Publish
         uses: softprops/action-gh-release@v3
         with:
           files: dist/*
           body_path: ${{ steps.notes.outputs.path }}
-      - name: Publish with generated notes
-        if: steps.notes.outputs.path == ''
-        uses: softprops/action-gh-release@v3
-        with:
-          files: dist/*
-          generate_release_notes: true

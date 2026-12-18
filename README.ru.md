@@ -388,7 +388,7 @@ ChatGPT, Claude, Copilot и Grok. Другие CLI наследуют тот ж�
 Каждый документ есть на английском и русском; оглавление —
 [`docs/README.md`](docs/README.md) (английский) и
 [`docs/ru/README.md`](docs/ru/README.md) (русский). Что изменилось между
-релизами — в [`CHANGELOG.md`](CHANGELOG.md).
+релизами — в [`CHANGELOG.ru.md`](CHANGELOG.ru.md).
 
 Те же страницы опубликованы сайтом: <https://xopoiii.github.io/chai/> (русский:
 <https://xopoiii.github.io/chai/ru/>). Рядом лежит

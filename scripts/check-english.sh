@@ -7,6 +7,7 @@
 #
 # The exceptions are mirrors rather than originals:
 #   * a translated top-level README named `README.<lang>.md` (`README.ru.md` today);
+#   * a translated changelog named `CHANGELOG.<lang>.md` (`CHANGELOG.ru.md` today);
 #   * translated documentation under `docs/<lang>/` (`docs/ru/` today), in any section;
 #   * translated interface strings under `site/i18n/<lang>.mjs` and the Russian landing page.
 # In every case the English file is canonical: a translation that drifts from it is a bug,
@@ -36,8 +37,9 @@ for file in "$@"; do
         target/*) continue ;;
         # Lock files and binaries are not prose.
         *.lock | */package-lock.json | *.png | *.ico) continue ;;
-        # Translated top-level READMEs mirror README.md.
-        README.*.md) continue ;;
+        # Translated top-level READMEs mirror README.md, and the Russian changelog
+        # mirrors CHANGELOG.md.
+        README.*.md | CHANGELOG.ru.md) continue ;;
         # Translated documentation mirrors docs/<name>.md, including sections such as
         # docs/ru/blog/ and docs/ru/releases/.
         docs/ru/*/*.md | docs/ru/*.md) continue ;;

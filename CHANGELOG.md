@@ -2,7 +2,8 @@
 
 All notable changes to chai are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
-[semantic versioning](https://semver.org/).
+[semantic versioning](https://semver.org/). The Russian mirror is
+[CHANGELOG.ru.md](CHANGELOG.ru.md).
 
 ## 0.33.1 - 2026-12-19
 
