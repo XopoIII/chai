@@ -73,13 +73,16 @@ machine, and a broken report is refused with a sentence instead of being half-re
 | `models` | number of models the CLI listed |
 | `code` | the `agy` exit code, `-1` when it never exited |
 | `timed_out` | the command was killed after 90 seconds |
-| `class` | `ok`, `region`, `quota`, `auth`, `timeout`, `unpatched` or `http` |
+| `class` | `ok`, `region`, `quota`, `auth`, `timeout`, `unpatched`, `message-size`, `not-found`, `plans`, `account`, `verification` or `http` |
 | `relay` | the address that carried the request; empty when no proxy was used |
 | `detail` | one sentence naming the same class |
 
 `class` is the field to branch on: `region` means the relay is wrong and was set
 aside, `unpatched` means the local build still has the eligibility gate, and
-`quota` means the relay is fine.
+`quota` means the relay is fine. `message-size` is a server 400 for an oversized
+conversation, `not-found` is a transient Google `NOT_FOUND (code 404)` shard or
+model miss, `plans` covers the plans/no-paid-tier gate, `account` and
+`verification` belong to the account layer.
 
 ## `chai probe --json`
 

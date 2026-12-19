@@ -5,6 +5,38 @@ All notable changes to chai are recorded here. The format follows
 [semantic versioning](https://semver.org/). The Russian mirror is
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.34.0 - 2026-12-19
+
+### Added
+
+- `notebook.google.com` and `notebook.google` join the Gemini browser group with Google
+  Flow Music hosts (`flowmusic.app` and its `www`/`sb`/`media` hosts, `flowmusic.google`,
+  `producer.ai`).
+- `chai check` classifies an oversized-message 400 as `message-size` with the byte count
+  and MB limit, a transient Google `NOT_FOUND (code 404)` as `not-found`, and
+  no-plan/no-paid-tier answers as `plans`. Logs report `no-subscription`; `chai probe`
+  hints explain 400, 404 and 429 answers.
+- Vendor and binary state verdicts are cached in `inspect-cache.tsv` by path, size and
+  mtime after five quiet seconds; `chai doctor` inspects installed copies in parallel.
+
+### Changed
+
+- The release check sends `If-None-Match`, falls back to the `/releases/latest` redirect
+  and the last cached tag, verifies the API asset size together with SHA-256, retries
+  transfers, stages in a private `0700` directory with an unpredictable name, and backs
+  off in 15 s, 1 min, 5 min, 15 min and 1 h steps; `chai doctor` shows the next attempt.
+- DNS upstream forwarding runs in a fixed eight-worker pool with a bounded queue and
+  reply channel, so local and cached answers never wait behind a slow upstream.
+- Patching stops only processes running the exact target binary path; Unix state and
+  configuration directories are `0700`, staging files start at `0600`, Windows system
+  configuration is restricted to SYSTEM and Administrators (data adds Users read-only),
+  elevation scratch directories are unique per run, and busy-file errors name the holder.
+
+### Documentation
+
+- `docs/json.md`, the error index and `docs/browser-web.md` document the new classes,
+  verdicts and routed hosts in English and Russian.
+
 ## 0.33.1 - 2026-12-19
 
 ### Added

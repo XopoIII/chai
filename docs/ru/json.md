@@ -59,13 +59,16 @@
 | `models` | сколько моделей перечислил CLI |
 | `code` | код выхода `agy`, `-1` если он так и не завершился |
 | `timed_out` | команда убита через 90 секунд |
-| `class` | `ok`, `region`, `quota`, `auth`, `timeout`, `unpatched` или `http` |
+| `class` | `ok`, `region`, `quota`, `auth`, `timeout`, `unpatched`, `message-size`, `not-found`, `plans`, `account`, `verification` или `http` |
 | `relay` | адрес, который вёз запрос; пусто, если прокси не использовался |
 | `detail` | одна фраза, называющая тот же класс |
 
 `class` — поле, по которому стоит ветвиться: `region` значит, что релей плохой и
 отложен, `unpatched` — что в локальной сборке остался гейт доступности, `quota` —
-что релей в порядке.
+что релей в порядке. `message-size` — серверный 400 на слишком длинную переписку,
+`not-found` — временный `NOT_FOUND (code 404)` от Google (шард или модель),
+`plans` — гейт планов или отсутствие оплаченного тарифа, `account` и
+`verification` относятся к слою аккаунта.
 
 ## `chai probe --json`
 

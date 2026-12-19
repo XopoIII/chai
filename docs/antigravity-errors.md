@@ -13,6 +13,9 @@ people reinstall Antigravity, change a relay and still see the same line.
 | `#3501`, `You do not have a valid license`, `SUBSCRIPTION_REQUIRED` | account / licence | check the subscription or the account's access: [read](blog/antigravity-3501.md) |
 | `Verification Required`, `not eligible for Gemini Code Assist` | account | verify the Google account, or use another one |
 | `Quota exceeded`, `Rate limit exceeded`, `Quota limit reached`, `Out of AI credits`, `Upgrade to keep going` | quota | wait for the limit to reset, pick another model, or open `/upgrade` for the account plan; a relay or patch cannot change the account plan |
+| `The message size (N bytes) exceeds L MB limit` | limits / request | start a new chat or trim the conversation; the path works, and `chai check` reports `message-size` |
+| `NOT_FOUND (code 404)`, `Requested entity was not found` | server / transient | retry once or pick another model; a shard, cache or model miss is not a relay failure (`not-found`) |
+| `LoadCodeAssist response has no paid tier`, `plans of the unified session: 0 listed` | account / plan | the account has no plan or paid tier for this surface; use the right account or change the plan |
 | `Agent execution terminated due to error` | client | find the step that failed: [read](blog/agent-execution-terminated.md) |
 | `No models available` | mixed | three causes, one symptom: [read](blog/no-models-available.md) |
 | The model list is empty after an update | client build | [read](blog/no-models-after-update.md) |
