@@ -20,10 +20,17 @@ pub(super) fn updates_check(config: &Config) -> Check {
         && let Some((age, error)) = crate::commands::update::last_failure()
         && age < 24 * 60 * 60
     {
+        let retry = crate::commands::update::failure_retry_secs()
+            .map_or_else(String::new, |wait| {
+                format!("; next attempt in {}", crate::ui::age(wait))
+            });
         return Check {
             name: "updates".to_owned(),
             ok: false,
-            detail: format!("auto-update failed {} ago: {error}", crate::ui::age(age)),
+            detail: format!(
+                "auto-update failed {} ago: {error}{retry}",
+                crate::ui::age(age)
+            ),
         };
     }
     let mut detail = if auto {

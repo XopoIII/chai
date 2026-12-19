@@ -1,6 +1,8 @@
 //! `chai update`: check GitHub releases and replace the binary.
 
 mod archive;
+mod download;
+mod fetch;
 mod state;
 
 use std::path::{Path, PathBuf};
@@ -9,56 +11,12 @@ use std::process::{Command, ExitCode};
 use crate::cli::Args;
 use crate::config::{self, Config};
 use crate::service;
-use crate::sha256;
 use crate::ui::Style;
-use state::now;
-pub(crate) use state::{due, last_check_secs, last_failure, mark_checked, note_failure};
-
-const API: &str = "https://api.github.com/repos/XopoIII/chai/releases/latest";
-const DOWNLOADS: &str = "https://github.com/XopoIII/chai/releases/latest/download";
-
-/// How long a checked tag stays usable without touching the network.
-const CACHE_TTL_SECS: u64 = 6 * 60 * 60;
-
-fn cache_file() -> PathBuf {
-    config::data_dir().join("latest-release.tsv")
-}
-
-fn write_cache(tag: &str) {
-    let path = cache_file();
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    let _ = std::fs::write(&path, format!("{tag}\t{}\n", now()));
-}
-
-fn read_cache(path: &Path) -> Option<String> {
-    let text = std::fs::read_to_string(path).ok()?;
-    let line = text.lines().next()?;
-    let mut parts = line.trim().split('\t');
-    let tag = parts.next()?.trim().to_owned();
-    let stamp = parts.next()?.trim().parse::<u64>().ok()?;
-    if tag.is_empty() || now().saturating_sub(stamp) > CACHE_TTL_SECS {
-        return None;
-    }
-    Some(tag)
-}
-
-/// A newer version found by a previous check, without using the network.
-pub(crate) fn available() -> Option<String> {
-    for path in [
-        config::system_data_dir().join("latest-release.tsv"),
-        cache_file(),
-    ] {
-        if let Some(tag) = read_cache(&path) {
-            let version = tag.trim_start_matches(['v', 'V']).to_owned();
-            if is_newer(&version, env!("CARGO_PKG_VERSION")) {
-                return Some(version);
-            }
-        }
-    }
-    None
-}
+use fetch::{DOWNLOADS, latest_release};
+pub(crate) use fetch::{available, refresh_if_due};
+pub(crate) use state::{
+    due, failure_retry_secs, last_check_secs, last_failure, mark_checked, note_failure,
+};
 
 /// Replaces the installed binary with the newest release; used by the service.
 pub(crate) fn service_update(style: &Style) -> Result<bool, String> {
@@ -66,22 +24,13 @@ pub(crate) fn service_update(style: &Style) -> Result<bool, String> {
         return Ok(false);
     }
     let current = env!("CARGO_PKG_VERSION");
-    let latest = latest_tag()?.trim_start_matches(['v', 'V']).to_owned();
+    let release = latest_release()?;
+    let latest = release.tag.trim_start_matches(['v', 'V']).to_owned();
     if !is_newer(&latest, current) {
         return Ok(false);
     }
-    apply(style, &latest, &service::binary_path())?;
+    apply(style, &latest, &service::binary_path(), release.asset_size)?;
     Ok(true)
-}
-
-/// Refreshes the cached release when it is stale; used by the service.
-pub(crate) fn refresh_if_due() -> Option<String> {
-    if let Some(tag) = read_cache(&cache_file())
-        .or_else(|| read_cache(&config::system_data_dir().join("latest-release.tsv")))
-    {
-        return Some(tag);
-    }
-    latest_tag().ok()
 }
 
 /// Rewrites the WSL proxy block with the binary that was just installed.
@@ -124,8 +73,8 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
         return ExitCode::SUCCESS;
     }
     let current = env!("CARGO_PKG_VERSION");
-    let latest = match latest_tag() {
-        Ok(tag) => tag.trim_start_matches(['v', 'V']).to_owned(),
+    let release = match latest_release() {
+        Ok(release) => release,
         Err(error) => {
             style.err("update", &error);
             if !crate::provider::has_cmd("curl") {
@@ -134,6 +83,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
             return ExitCode::from(1);
         }
     };
+    let latest = release.tag.trim_start_matches(['v', 'V']).to_owned();
 
     if !is_newer(&latest, current) {
         style.ok("version", &format!("v{current} is the latest release"));
@@ -170,7 +120,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     }
 
     let target = destination();
-    match apply(style, &latest, &target) {
+    match apply(style, &latest, &target, release.asset_size) {
         Ok(()) => {
             style.ok("installed", &target.display().to_string());
             if service::is_installed() {
@@ -291,25 +241,28 @@ fn rollback(style: &Style) -> ExitCode {
     }
 }
 
-fn apply(style: &Style, version: &str, target: &Path) -> Result<(), String> {
+fn apply(
+    style: &Style,
+    version: &str,
+    target: &Path,
+    expected_size: Option<u64>,
+) -> Result<(), String> {
     let asset = asset_name()?;
-    let directory = std::env::temp_dir().join(format!("chai-update-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&directory);
-    std::fs::create_dir_all(&directory)
-        .map_err(|error| format!("cannot create {}: {error}", directory.display()))?;
+    let staging = download::temp_update_dir()?;
+    let directory = staging.path();
 
     let archive = directory.join(asset);
     style.info("download", &format!("{DOWNLOADS}/{asset}"));
-    crate::ui::spin(style, "downloading the release", || {
-        download(&format!("{DOWNLOADS}/{asset}"), &archive)
+    let bytes = crate::ui::spin(style, "downloading the release", || {
+        download::download(&format!("{DOWNLOADS}/{asset}"), &archive)
     })?;
-    style.ok("download", asset);
-    verify(&directory, asset, &archive)?;
-    style.ok("verify", "sha256 matches");
-    archive::extract(&archive, &directory)?;
+    style.ok("download", &format!("{asset} ({bytes} bytes)"));
+    download::verify(directory, asset, &archive, expected_size)?;
+    style.ok("verify", "size and sha256 match");
+    archive::extract(&archive, directory)?;
     style.ok("extract", asset);
 
-    let binary = find_binary(&directory, asset)
+    let binary = find_binary(directory, asset)
         .ok_or_else(|| "the archive does not contain the chai binary".to_owned())?;
     keep_previous(target)?;
     crate::replace::replace(&binary, target)?;
@@ -322,49 +275,9 @@ fn apply(style: &Style, version: &str, target: &Path) -> Result<(), String> {
         Ok(None) => {}
         Err(error) => style.warn("cli", &error),
     }
-    let _ = std::fs::remove_dir_all(&directory);
+    drop(staging);
     style.info("version", &format!("now v{version}"));
     Ok(())
-}
-
-fn download(url: &str, path: &Path) -> Result<(), String> {
-    let status = Command::new("curl")
-        .args(["-fsSL", "--max-time", "120", url, "-o"])
-        .arg(path)
-        .status()
-        .map_err(|error| format!("cannot run curl: {error}"))?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(format!("cannot download {url}"))
-    }
-}
-
-fn verify(directory: &Path, asset: &str, archive: &Path) -> Result<(), String> {
-    let sums = directory.join("checksums.txt");
-    if download(&format!("{DOWNLOADS}/checksums.txt"), &sums).is_err() {
-        return Err("cannot download checksums.txt".to_owned());
-    }
-    let text = std::fs::read_to_string(&sums)
-        .map_err(|error| format!("cannot read checksums: {error}"))?;
-    let expected = text
-        .lines()
-        .find_map(|line| {
-            let mut parts = line.split_whitespace();
-            let hash = parts.next()?;
-            let name = parts.next()?.trim_start_matches('*');
-            (name == asset).then(|| hash.to_owned())
-        })
-        .ok_or_else(|| format!("checksums.txt has no entry for {asset}"))?;
-    let actual =
-        sha256::file_hex(archive).map_err(|error| format!("cannot hash the download: {error}"))?;
-    if expected == actual {
-        Ok(())
-    } else {
-        Err(format!(
-            "checksum mismatch for {asset}: expected {expected}, got {actual}"
-        ))
-    }
 }
 
 fn find_binary(directory: &Path, asset: &str) -> Option<PathBuf> {
@@ -426,34 +339,6 @@ fn confirm(style: &Style) -> bool {
         return false;
     }
     matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes")
-}
-
-fn latest_tag() -> Result<String, String> {
-    let output = Command::new("curl")
-        .args(["-fsSL", "--max-time", "20", API])
-        .output()
-        .map_err(|error| format!("cannot run curl: {error}"))?;
-    if !output.status.success() {
-        return Err(format!("GitHub returned {}", output.status));
-    }
-    let text = String::from_utf8_lossy(&output.stdout);
-    let start = text
-        .find("\"tag_name\"")
-        .ok_or_else(|| "the release response has no tag".to_owned())?;
-    let rest = &text[start..];
-    let colon = rest
-        .find(':')
-        .ok_or_else(|| "malformed release response".to_owned())?;
-    let rest = rest[colon + 1..].trim_start();
-    let rest = rest
-        .strip_prefix('"')
-        .ok_or_else(|| "malformed release tag".to_owned())?;
-    let end = rest
-        .find('"')
-        .ok_or_else(|| "malformed release tag".to_owned())?;
-    let tag = rest[..end].to_owned();
-    write_cache(&tag);
-    Ok(tag)
 }
 
 fn asset_name() -> Result<&'static str, String> {
