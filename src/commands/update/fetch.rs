@@ -245,14 +245,30 @@ fn parse_api_output(output: &str, asset: Option<&str>) -> Result<ApiReply, Strin
     }
 }
 
+/// Splits HTTP headers from the body, skipping a proxy's
+/// `200 Connection established` block and any interim responses.
 fn split_headers(payload: &str) -> (&str, &str) {
-    if let Some((headers, body)) = payload.split_once("\r\n\r\n") {
-        return (headers, body);
+    let mut headers = "";
+    let mut rest = payload;
+    while rest.starts_with("HTTP/") {
+        let Some((block, tail)) = split_once_blank_line(rest) else {
+            break;
+        };
+        headers = block;
+        rest = tail;
     }
-    if let Some((headers, body)) = payload.split_once("\n\n") {
-        return (headers, body);
+    if headers.is_empty() {
+        ("", payload)
+    } else {
+        (headers, rest)
     }
-    ("", payload)
+}
+
+fn split_once_blank_line(text: &str) -> Option<(&str, &str)> {
+    if let Some((block, tail)) = text.split_once("\r\n\r\n") {
+        return Some((block, tail));
+    }
+    text.split_once("\n\n")
 }
 
 fn header_value(headers: &str, name: &str) -> Option<String> {

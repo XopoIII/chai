@@ -18,6 +18,25 @@ fn parses_a_conditional_release_response_with_asset_size() {
 }
 
 #[test]
+fn a_proxy_connect_header_block_is_skipped_before_the_release_headers() {
+    let body = "{\"tag_name\":\"v0.35.0\",\"assets\":[{\"name\":\"chai-darwin-arm64.tar.gz\",\"size\":777}]}";
+    let output = format!(
+        "HTTP/1.1 200 Connection established\r\n\r\n\
+         HTTP/2 200 \r\netag: W/\"proxy\"\r\ncontent-type: application/json\r\n\r\n\
+         {body}{STATUS_MARK}200"
+    );
+    let reply = parse_api_output(&output, Some("chai-darwin-arm64.tar.gz"));
+    assert_eq!(
+        reply,
+        Ok(ApiReply::Tag {
+            tag: "v0.35.0".to_owned(),
+            etag: Some("W/\"proxy\"".to_owned()),
+            size: Some(777),
+        })
+    );
+}
+
+#[test]
 fn a_not_modified_answer_needs_no_body() {
     let output = format!("HTTP/2 304\r\netag: \"old\"\r\n\r\n{STATUS_MARK}304");
     assert_eq!(parse_api_output(&output, None), Ok(ApiReply::NotModified));
