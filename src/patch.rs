@@ -12,7 +12,9 @@ use crate::sha256;
 
 mod backup;
 mod freetier;
+mod state;
 pub(crate) use backup::{Backup, backup, backups, restore, stock_backup};
+pub(crate) use state::{State, state, state_at};
 
 /// The observed state of the installed `agy`.
 #[derive(Debug)]
@@ -47,17 +49,6 @@ fn install_signed(target: &Path, tag: &str, data: &[u8]) -> Result<(), String> {
         return Err(error);
     }
     crate::atomic::install(&temporary, target)
-}
-
-/// State of the known eligibility signatures.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum State {
-    Stock,
-    /// Some gates are patched and at least one is still stock. This can happen
-    /// when a build carries both the login gate and the consumer-plan gate.
-    Partial,
-    Patched,
-    Unsupported,
 }
 
 /// Result of a successful patch.
@@ -320,19 +311,6 @@ fn patched_gates(data: &[u8]) -> Vec<Gate> {
     gates.sort_by_key(|gate| gate.offset());
     gates.dedup_by_key(|gate| gate.offset());
     gates
-}
-
-/// Reads the binary and reports which signature matches.
-pub(crate) fn state() -> Result<State, String> {
-    let agy = crate::provider::detect_agy()?;
-    state_at(&agy.path)
-}
-
-/// Same, for one copy among several installations.
-pub(crate) fn state_at(path: &Path) -> Result<State, String> {
-    let data =
-        std::fs::read(path).map_err(|error| format!("cannot read {}: {error}", path.display()))?;
-    Ok(classify_state(&data))
 }
 
 fn classify_state(data: &[u8]) -> State {

@@ -11,6 +11,7 @@ use crate::ui::Style;
 use crate::{egress, egress::RelayCheck};
 
 mod checks;
+mod inspect;
 mod repair;
 mod report;
 use checks::{dns_path_check, local_dns_check, oauth_check, updates_check, warp_check};
@@ -231,8 +232,9 @@ fn agy_patch_check(installs: &[provider::Agy]) -> Check {
     let mut stock = Vec::new();
     let mut unsupported = Vec::new();
     let mut errors = Vec::new();
-    for agy in installs {
-        match crate::patch::state_at(&agy.path) {
+    let states = inspect::all(installs, |agy| crate::patch::state_at(&agy.path));
+    for (agy, state) in installs.iter().zip(states) {
+        match state {
             Ok(crate::patch::State::Patched) => patched += 1,
             Ok(crate::patch::State::Stock | crate::patch::State::Partial) => {
                 stock.push(format!("v{} at {}", agy.version, agy.path.display()));
@@ -282,8 +284,9 @@ fn ide_check() -> Vec<Check> {
         return Vec::new();
     }
     let (mut patched, mut stock, mut unknown) = (0, 0, 0);
-    for target in &servers {
-        match crate::lspatch::state(&target.path) {
+    let states = inspect::all(&servers, |target| crate::lspatch::state(&target.path));
+    for state in states {
+        match state {
             Ok(crate::lspatch::State::Patched) => patched += 1,
             Ok(crate::lspatch::State::Stock | crate::lspatch::State::Partial) => stock += 1,
             _ => unknown += 1,
@@ -307,8 +310,9 @@ fn ide_gate_check() -> Vec<Check> {
         return Vec::new();
     }
     let (mut patched, mut stock, mut unknown) = (0, 0, 0);
-    for target in &targets {
-        match crate::idepatch::state(&target.path) {
+    let states = inspect::all(&targets, |target| crate::idepatch::state(&target.path));
+    for state in states {
+        match state {
             Ok(crate::idepatch::State::Patched) => patched += 1,
             Ok(crate::idepatch::State::Stock | crate::idepatch::State::Partial) => stock += 1,
             _ => unknown += 1,
@@ -341,14 +345,20 @@ fn signature_checks() -> Vec<Check> {
         .into_iter()
         .map(|target| target.path)
         .collect::<Vec<_>>();
+    let mut bundles = Vec::new();
     for path in server_paths.iter().chain(gate_paths.iter()) {
         let Some(bundle) = crate::lspatch::resign::bundle_root(path) else {
             continue;
         };
-        if !seen.insert(bundle.clone()) {
-            continue;
+        if seen.insert(bundle.clone()) {
+            bundles.push(bundle);
         }
-        let valid = crate::lspatch::resign::verified(&bundle);
+    }
+    let validity = inspect::all(&bundles, |bundle| {
+        Ok(crate::lspatch::resign::verified(bundle))
+    });
+    for (bundle, valid) in bundles.iter().zip(validity) {
+        let valid = valid.unwrap_or(false);
         checks.push(Check {
             name: "signature".to_owned(),
             ok: valid,

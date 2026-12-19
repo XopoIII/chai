@@ -114,20 +114,39 @@ fn classify(scan: &Scan) -> State {
     }
 }
 
+fn label_state(state: State) -> &'static str {
+    match state {
+        State::Stock => "stock",
+        State::Partial => "partial",
+        State::Patched => "patched",
+        State::Unsupported => "unsupported",
+    }
+}
+
+fn parse_state(label: &str) -> Option<State> {
+    match label {
+        "stock" => Some(State::Stock),
+        "partial" => Some(State::Partial),
+        "patched" => Some(State::Patched),
+        "unsupported" => Some(State::Unsupported),
+        _ => None,
+    }
+}
+
 /// Reads one copy and reports its gate state.
 pub(crate) fn state(path: &Path) -> Result<State, String> {
-    let data =
-        std::fs::read(path).map_err(|error| format!("cannot read {}: {error}", path.display()))?;
-    let scan = scan_bytes(path, &data)?;
-    Ok(classify(&scan))
+    let cached = crate::inspect::cached("idepatch", path, || {
+        let data = std::fs::read(path)
+            .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+        let scan = scan_bytes(path, &data)?;
+        Ok(label_state(classify(&scan)).to_owned())
+    })?;
+    parse_state(&cached).ok_or_else(|| format!("unknown cached IDE gate state: {cached}"))
 }
 
 /// True when the copy already carries at least one patched expression.
 pub(crate) fn has_patched(path: &Path) -> bool {
-    let Ok(data) = std::fs::read(path) else {
-        return false;
-    };
-    scan_bytes(path, &data).is_ok_and(|scan| scan.existing > 0)
+    matches!(state(path), Ok(State::Patched | State::Partial))
 }
 
 fn write_bytes(path: &Path, data: &[u8], backup: &Path) -> Result<(), String> {

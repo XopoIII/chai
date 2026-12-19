@@ -27,6 +27,7 @@ mod geo;
 mod google;
 mod gopclntab;
 mod idepatch;
+mod inspect;
 mod journal;
 mod keepalive;
 mod legacy;

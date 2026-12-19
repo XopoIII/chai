@@ -25,6 +25,14 @@ pub(crate) fn verify(path: &Path, data: &[u8]) -> Result<(), String> {
             ))
         };
     }
+    let _ = crate::inspect::cached("vendor", path, || {
+        verify_native(path)?;
+        Ok("ok".to_owned())
+    })?;
+    Ok(())
+}
+
+fn verify_native(path: &Path) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
         verify_macos(path)
@@ -35,7 +43,6 @@ pub(crate) fn verify(path: &Path, data: &[u8]) -> Result<(), String> {
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
-        let _ = data;
         Err(format!(
             "{} is not an ELF binary; it was left untouched",
             path.display()
@@ -43,7 +50,7 @@ pub(crate) fn verify(path: &Path, data: &[u8]) -> Result<(), String> {
     }
     #[cfg(not(any(unix, windows)))]
     {
-        let _ = (path, data);
+        let _ = path;
         Err("vendor signature verification is not supported on this platform".to_owned())
     }
 }

@@ -105,11 +105,33 @@ pub(crate) fn label(version: &str) -> String {
     }
 }
 
+fn label_state(state: State) -> &'static str {
+    match state {
+        State::Stock => "stock",
+        State::Partial => "partial",
+        State::Patched => "patched",
+        State::Unsupported => "unsupported",
+    }
+}
+
+fn parse_state(label: &str) -> Option<State> {
+    match label {
+        "stock" => Some(State::Stock),
+        "partial" => Some(State::Partial),
+        "patched" => Some(State::Patched),
+        "unsupported" => Some(State::Unsupported),
+        _ => None,
+    }
+}
+
 /// Counts every literal, streaming so a 220 MB copy does not need 220 MB of
 /// memory just to be classified.
 pub(crate) fn state(path: &Path) -> Result<State, String> {
-    let (stock, patched) = counts(path)?;
-    Ok(classify(stock, patched))
+    let cached = crate::inspect::cached("lspatch", path, || {
+        let (stock, patched) = counts(path)?;
+        Ok(label_state(classify(stock, patched)).to_owned())
+    })?;
+    parse_state(&cached).ok_or_else(|| format!("unknown cached language server state: {cached}"))
 }
 
 fn classify(stock: usize, patched: usize) -> State {
