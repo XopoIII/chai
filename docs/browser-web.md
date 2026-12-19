@@ -53,7 +53,7 @@ ignore when it does not use its own secure DNS.
 
    | Group | Anchor | Domains |
    | --- | --- | --- |
-   | Gemini | `gemini.google.com` | Gemini, AI Studio, NotebookLM, Jules, DeepMind, Flow (`flow.google.com`, `labs.google`, the AI Studio webchannel), `generativelanguage`, `aiplatform`, `assistant-aiplatform` |
+   | Gemini | `gemini.google.com` | Gemini, AI Studio, NotebookLM/Notebook (`notebook.google.com`), Jules, DeepMind, Flow (`flow.google.com`, `labs.google`, the AI Studio webchannel), Flow Music (`flowmusic.app`, `flowmusic.google`, `producer.ai`), `generativelanguage`, `aiplatform`, `assistant-aiplatform` |
    | Antigravity | `daily-cloudcode-pa.googleapis.com` | `daily-cloudcode-pa`, `aicode` (so `agy` also works without proxy variables), `one.google.com` (the `/upgrade` page) |
    | Accounts | `accounts.google.com` | Google sign-in and cookie rotation for every Google surface |
    | ChatGPT | `chatgpt.com` | `chatgpt.com`, `chat.openai.com`, `auth.openai.com`, `api.openai.com`, static and file hosts |

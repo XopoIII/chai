@@ -44,6 +44,8 @@ const GEMINI: &[&str] = &[
     "notebooklm.googleapis.com",
     "notebooklm.google",
     "notebooklm.google.com",
+    "notebook.google.com",
+    "notebook.google",
     "jules.google",
     "jules.google.com",
     "aisandbox-pa.googleapis.com",
@@ -60,6 +62,16 @@ const GEMINI: &[&str] = &[
     "flow.google",
     "labs.google",
     "aisandbox-pa-webchannel.clients6.google.com",
+    // Google Flow Music lives outside google.com and keeps media on its own
+    // hosts; the producer surface belongs to the same service.
+    "flowmusic.app",
+    "www.flowmusic.app",
+    "sb.flowmusic.app",
+    "media.flowmusic.app",
+    "flowmusic.google",
+    "www.flowmusic.google",
+    "producer.ai",
+    "www.producer.ai",
 ];
 
 /// Antigravity CLI endpoints. Routing them through DNS as well means `agy`
@@ -335,5 +347,42 @@ mod tests {
                 .contains(&"aisandbox-pa-webchannel.clients6.google.com")
         );
         assert!(group.smart);
+    }
+
+    #[test]
+    fn notebook_and_flow_music_hosts_stay_with_gemini() {
+        let group = GROUPS
+            .iter()
+            .find(|group| group.name == "Gemini")
+            .expect("Gemini group");
+        for host in [
+            "notebook.google.com",
+            "notebook.google",
+            "flowmusic.app",
+            "www.flowmusic.app",
+            "sb.flowmusic.app",
+            "media.flowmusic.app",
+            "flowmusic.google",
+            "www.flowmusic.google",
+            "producer.ai",
+            "www.producer.ai",
+        ] {
+            assert!(group.domains.contains(&host), "missing {host}");
+        }
+    }
+
+    #[test]
+    fn every_group_domain_is_lowercase_and_unique() {
+        for group in GROUPS {
+            let mut seen = std::collections::BTreeSet::new();
+            for domain in group.domains {
+                assert_eq!(*domain, domain.to_ascii_lowercase());
+                assert!(
+                    seen.insert(*domain),
+                    "duplicate domain {domain} in {}",
+                    group.name
+                );
+            }
+        }
     }
 }
