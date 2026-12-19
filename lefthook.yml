@@ -23,6 +23,16 @@ pre-commit:
     english-only:
       run: sh scripts/check-english.sh {staged_files}
 
+    docs-pairs:
+      run: sh scripts/check-docs.sh
+
+    docs-links:
+      run: sh scripts/check-links.sh
+
+    python:
+      glob: "tests/*.py"
+      run: sh -c 'python3 -m py_compile tests/verify_upstream_versions.py tests/verify_upstream_artifacts.py && python3 tests/verify_upstream_versions.py --self-test'
+
     taplo:
       glob: "*.toml"
       run: sh -c 'command -v taplo >/dev/null 2>&1 && taplo fmt --check || echo "taplo not installed, skipped"'
@@ -47,3 +57,6 @@ pre-push:
   commands:
     tests:
       run: sh -c 'command -v cargo-nextest >/dev/null 2>&1 && cargo nextest run --locked || cargo test --locked'
+
+    docs-site:
+      run: sh -c 'if command -v npm >/dev/null 2>&1 && [ -d site/node_modules ]; then cd site && npm run build; else echo "npm or site/node_modules missing, skipped"; fi'
