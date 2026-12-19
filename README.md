@@ -1,4 +1,4 @@
-# chai
+# ☕️ chai
 
 ![chai install --dry-run: the network measurement before anything changes](docs/images/install-dry-run.png)
 
