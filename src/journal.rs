@@ -39,7 +39,7 @@ pub(crate) fn load() -> Vec<Entry> {
 
 /// Writes journal entries atomically.
 pub(crate) fn save(entries: &[Entry]) -> std::io::Result<()> {
-    std::fs::create_dir_all(config::data_dir())?;
+    config::private_dir(&config::data_dir())?;
     let path = journal_path();
     let temporary = path.with_extension("tsv.tmp");
     let mut text = String::new();

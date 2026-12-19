@@ -137,7 +137,7 @@ fn cached() -> Vec<String> {
 
 /// Stores a list in a state directory, atomically.
 fn store_in(dir: &Path, addresses: &[String]) -> Result<(), String> {
-    std::fs::create_dir_all(dir)
+    crate::config::private_dir(dir)
         .map_err(|error| format!("cannot create {}: {error}", dir.display()))?;
     let mut text = String::from(HEADER);
     text.push('\n');

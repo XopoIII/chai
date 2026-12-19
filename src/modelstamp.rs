@@ -28,7 +28,7 @@ fn record_at(path: &Path, models: usize) {
     let Some(parent) = path.parent() else {
         return;
     };
-    if std::fs::create_dir_all(parent).is_err() {
+    if crate::config::private_dir(parent).is_err() {
         return;
     }
     let _ = std::fs::write(path, format!("{}\t{models}\n", now()));

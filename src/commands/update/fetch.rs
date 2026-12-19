@@ -54,7 +54,7 @@ fn clean_field(value: &str) -> String {
 fn write_cache(tag: &str, etag: Option<&str>, size: Option<u64>) {
     let path = cache_file();
     if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
+        let _ = crate::config::private_dir(parent);
     }
     let etag = etag.map_or_else(String::new, clean_field);
     let size = size.map_or_else(String::new, |value| value.to_string());

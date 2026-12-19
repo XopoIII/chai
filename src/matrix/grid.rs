@@ -130,7 +130,7 @@ pub(super) fn save(rows: &[Row]) -> Option<PathBuf> {
     }
     let path = crate::config::data_dir().join("matrix.tsv");
     if let Some(parent) = path.parent()
-        && std::fs::create_dir_all(parent).is_err()
+        && crate::config::private_dir(parent).is_err()
     {
         return None;
     }

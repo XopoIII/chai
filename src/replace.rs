@@ -13,6 +13,21 @@ use std::time::Duration;
 const RETRIES: u32 = 10;
 const RETRY_WAIT: Duration = Duration::from_millis(200);
 
+/// Formats a failed replacement, naming a program that still holds the file.
+pub(crate) fn replacement_error(target: &Path, error: &std::io::Error) -> String {
+    let busy = error.kind() == std::io::ErrorKind::PermissionDenied
+        || (cfg!(windows) && matches!(error.raw_os_error(), Some(5 | 32 | 33)));
+    format!(
+        "cannot replace {}: {error}{}",
+        target.display(),
+        if busy {
+            "; the file is still in use, close the program using it and retry"
+        } else {
+            ""
+        }
+    )
+}
+
 pub(crate) fn replace(source: &Path, target: &Path) -> Result<(), String> {
     if let Some(parent) = target.parent() {
         std::fs::create_dir_all(parent)
@@ -34,15 +49,24 @@ pub(crate) fn replace(source: &Path, target: &Path) -> Result<(), String> {
     }
     let old = target.with_extension("old");
     let _ = std::fs::remove_file(&old);
-    std::fs::rename(target, &old)
-        .map_err(|error| format!("cannot move {} aside: {error}", target.display()))?;
-    std::fs::rename(&temporary, target)
-        .map_err(|error| format!("cannot replace {}: {error}", target.display()))
+    std::fs::rename(target, &old).map_err(|error| replacement_error(target, &error))?;
+    std::fs::rename(&temporary, target).map_err(|error| replacement_error(target, &error))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_busy_file_is_named_in_the_error() {
+        let target = Path::new("/opt/agy");
+        let busy = std::io::Error::new(std::io::ErrorKind::PermissionDenied, "denied");
+        let message = replacement_error(target, &busy);
+        assert!(message.contains("in use"), "{message}");
+        let missing = std::io::Error::new(std::io::ErrorKind::NotFound, "gone");
+        let message = replacement_error(target, &missing);
+        assert!(!message.contains("in use"), "{message}");
+    }
 
     #[test]
     fn replaces_the_target_and_keeps_no_temporary_file() {

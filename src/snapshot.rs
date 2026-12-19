@@ -74,7 +74,7 @@ fn load_at(path: &Path) -> Option<String> {
 /// Writes atomically; a failed write leaves the previous file in place.
 fn write(path: &Path, text: &str) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
+        crate::config::private_dir(parent)?;
     }
     let temporary = path.with_extension("conf.tmp");
     std::fs::write(&temporary, text)?;

@@ -39,6 +39,7 @@ mod patch;
 mod pe;
 mod plan;
 mod planner;
+mod process;
 mod prompt;
 mod provider;
 mod providerlist;

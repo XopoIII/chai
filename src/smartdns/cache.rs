@@ -56,7 +56,7 @@ pub(super) fn save(cache: &BTreeMap<String, Entry>) {
     let Some(parent) = path.parent() else {
         return;
     };
-    if std::fs::create_dir_all(parent).is_err() {
+    if crate::config::private_dir(parent).is_err() {
         return;
     }
     let mut text = String::from("# chai smart dns cache\n");

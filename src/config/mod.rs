@@ -374,7 +374,7 @@ impl Config {
         if path.exists() {
             return;
         }
-        let _ = std::fs::create_dir_all(config_dir());
+        let _ = private_dir(&config_dir());
         let _ = write_template(&path);
     }
 }
@@ -384,8 +384,10 @@ pub(crate) fn system_config_path() -> PathBuf {
     system_config_dir().join("config.conf")
 }
 
+mod dirs;
 mod write;
 
+pub(crate) use dirs::{harden_installed_system_dirs, harden_system_dir, private_dir};
 #[cfg(windows)]
 pub(crate) use write::set_wsl_token;
 pub(crate) use write::{restrict, set_auto_update, set_relays, write_template};

@@ -382,7 +382,7 @@ pub(crate) fn apply_at(agy: &crate::provider::Agy) -> Result<Applied, String> {
     }
     // Close the CLI before its bytes are rewritten: a running copy would keep
     // the old code in memory and, on Windows, keep the file locked.
-    stop_agy();
+    stop_agy(&agy.path);
     let backup = if was_partial {
         backup::stock_backup_for(&agy.path).map(|found| found.path)
     } else {
@@ -436,19 +436,8 @@ fn apply_gates(data: &[u8], gates: &[Gate]) -> Result<Vec<u8>, String> {
 }
 
 /// Stops `agy` so the write is not blocked and the old build is not kept alive.
-fn stop_agy() {
-    #[cfg(windows)]
-    {
-        let _ = crate::provider::system_command("taskkill")
-            .args(["/F", "/IM", "agy.exe"])
-            .output();
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = crate::provider::system_command("pkill")
-            .args(["-x", "agy"])
-            .output();
-    }
+fn stop_agy(path: &Path) {
+    crate::process::stop_path(path);
 }
 
 #[cfg(test)]

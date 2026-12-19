@@ -94,12 +94,18 @@ pub(crate) fn set_wsl_token(path: &std::path::Path, token: &str) -> Result<(), S
 /// Writes a file atomically, creating its directory.
 fn write_text(path: &std::path::Path, text: &str) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
+        crate::config::private_dir(parent)?;
     }
     let temporary = path.with_extension("conf.tmp");
     std::fs::write(&temporary, text)?;
     restrict(&temporary);
-    std::fs::rename(&temporary, path)
+    std::fs::rename(&temporary, path)?;
+    if let Some(parent) = path.parent()
+        && parent == crate::config::system_config_dir()
+    {
+        crate::config::harden_system_dir(parent, false);
+    }
+    Ok(())
 }
 
 /// Makes a file readable only by its owner, where the platform has modes.

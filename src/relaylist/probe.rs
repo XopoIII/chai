@@ -264,7 +264,7 @@ fn write_list(path: &Path, coverage: &Coverage) -> Result<(), String> {
     if let Some(parent) = path.parent()
         && !parent.as_os_str().is_empty()
     {
-        std::fs::create_dir_all(parent)
+        crate::config::private_dir(parent)
             .map_err(|error| format!("cannot create {}: {error}", parent.display()))?;
     }
     let temporary = path.with_extension("tmp");

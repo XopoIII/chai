@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 use crate::cli::Args;
-use crate::config::{self, Config};
+use crate::config::Config;
 use crate::service;
 use crate::ui::Style;
 use fetch::{DOWNLOADS, latest_release};
@@ -179,7 +179,7 @@ fn repair_after_update(style: &Style, args: &Args) {
     crate::commands::steps::show_rows(style, &rows);
     #[cfg(not(windows))]
     if !service::is_root()
-        && let Err(error) = crate::shellenv::write(style, &config::home(), &config)
+        && let Err(error) = crate::shellenv::write(style, &crate::config::home(), &config)
     {
         style.warn("shell", &error);
     }

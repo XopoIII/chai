@@ -269,7 +269,7 @@ pub(crate) fn uninstall(style: &Style, args: &Args) -> ExitCode {
 pub(crate) fn copy_user_config(home: &Path) -> Result<(), String> {
     let target = crate::config::system_config_path();
     if let Some(parent) = target.parent() {
-        std::fs::create_dir_all(parent)
+        crate::config::private_dir(parent)
             .map_err(|error| format!("cannot create {}: {error}", parent.display()))?;
     }
     let source = user_config_path(home);
@@ -299,6 +299,8 @@ pub(crate) fn ensure_system_config(style: &Style) {
     }
     #[cfg(windows)]
     ensure_token_row(style);
+    let _ = crate::config::private_dir(&crate::config::system_data_dir());
+    crate::config::harden_installed_system_dirs();
 }
 
 /// Adds the WSL proxy token to the system config when it is missing.

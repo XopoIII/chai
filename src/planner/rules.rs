@@ -30,7 +30,7 @@ pub(super) fn save(dir: &Path, rules: &BTreeMap<String, Vec<Ipv4Addr>>) -> Resul
         text.push('\n');
     }
     if let Some(parent) = path(dir).parent() {
-        std::fs::create_dir_all(parent)
+        crate::config::private_dir(parent)
             .map_err(|error| format!("cannot create {}: {error}", parent.display()))?;
     }
     crate::atomic::write_atomic(&path(dir), text.as_bytes())

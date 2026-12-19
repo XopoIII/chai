@@ -301,23 +301,13 @@ fn wsl_parts(path: &Path) -> Option<(String, String)> {
 /// app cannot keep running the old binary.
 fn stop_holders(path: &Path) {
     if let Some((distro, inside)) = wsl_parts(path) {
+        let pattern = crate::process::match_pattern(Path::new(&inside));
         let _ = crate::provider::system_command("wsl.exe")
-            .args(["-d", &distro, "-u", "root", "pkill", "-f", &inside])
+            .args(["-d", &distro, "-u", "root", "pkill", "-f", &pattern])
             .output();
         return;
     }
-    #[cfg(windows)]
-    {
-        let _ = crate::provider::system_command("taskkill")
-            .args(["/F", "/IM", "language_server.exe"])
-            .output();
-    }
-    #[cfg(unix)]
-    {
-        let _ = crate::provider::system_command("pkill")
-            .args(["-f", &path.to_string_lossy()])
-            .output();
-    }
+    crate::process::stop_path(path);
 }
 
 /// A Windows write into `\\wsl.localhost` loses the executable bit, and the app

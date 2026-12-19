@@ -153,7 +153,7 @@ pub(crate) fn restore(backup: &Backup) -> Result<(), String> {
     };
     let data = std::fs::read(&backup.path)
         .map_err(|error| format!("cannot read {}: {error}", backup.path.display()))?;
-    stop_agy();
+    stop_agy(&target);
     install_signed(&target, "patch-restore", &data)?;
     if matches!(state_at(&target), Ok(State::Patched | State::Partial)) {
         return Err(format!(

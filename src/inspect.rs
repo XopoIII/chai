@@ -104,7 +104,7 @@ fn save(file: &Path, entries: &Entries) {
     let Some(parent) = file.parent() else {
         return;
     };
-    let _ = std::fs::create_dir_all(parent);
+    let _ = crate::config::private_dir(parent);
     let mut text = String::from(HEADER);
     text.push('\n');
     for ((kind, path), entry) in entries {

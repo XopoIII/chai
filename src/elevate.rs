@@ -125,11 +125,12 @@ pub(crate) fn relaunch(style: &Style, args: &[impl AsRef<str>]) -> ExitCode {
     let workdir = executable
         .parent()
         .map_or_else(|| PathBuf::from("."), Path::to_path_buf);
-    let stem = format!("chai-elevate-{}", std::process::id());
-    let log = std::env::temp_dir().join(format!("{stem}.log"));
-    let script = std::env::temp_dir().join(format!("{stem}.cmd"));
+    let scratch = scratch_dir();
+    let log = scratch.join("out.log");
+    let script = scratch.join("run.cmd");
     let body = script_body(&executable, args, &log);
     if let Err(error) = std::fs::write(&script, body) {
+        let _ = std::fs::remove_dir_all(&scratch);
         style.err(
             "admin",
             &format!("cannot write the elevation script: {error}"),
@@ -169,12 +170,12 @@ pub(crate) fn relaunch(style: &Style, args: &[impl AsRef<str>]) -> ExitCode {
         } else {
             style.err("admin", &error.to_string());
         }
-        cleanup(&script, &log);
+        cleanup(&scratch);
         return ExitCode::from(1);
     }
     if info.process.is_null() {
         style.err("admin", "the elevated copy did not start");
-        cleanup(&script, &log);
+        cleanup(&scratch);
         return ExitCode::from(1);
     }
 
@@ -202,8 +203,28 @@ pub(crate) fn relaunch(style: &Style, args: &[impl AsRef<str>]) -> ExitCode {
             u8::try_from(code & 0xFF).unwrap_or(1)
         }
     };
-    cleanup(&script, &log);
+    cleanup(&scratch);
     ExitCode::from(code)
+}
+
+/// A fresh per-run directory for the elevation script and its output log.
+fn scratch_dir() -> PathBuf {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |duration| duration.as_nanos() as u64);
+    let seed = nanos ^ (u64::from(std::process::id()) << 32);
+    for attempt in 0..16_u64 {
+        let suffix = seed.wrapping_add(attempt.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+        let path = std::env::temp_dir().join(format!("chai-elevate-{suffix:016x}"));
+        match std::fs::DirBuilder::new().create(&path) {
+            Ok(()) => return path,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(_) => {
+                return std::env::temp_dir().join(format!("chai-elevate-{}", std::process::id()));
+            }
+        }
+    }
+    std::env::temp_dir().join(format!("chai-elevate-{}", std::process::id()))
 }
 
 /// The batch file the elevated copy runs: it captures output and keeps the code.
@@ -258,9 +279,8 @@ fn replay_from(log: &Path, printed: u64) -> u64 {
     bytes.len() as u64
 }
 
-fn cleanup(script: &Path, log: &Path) {
-    let _ = std::fs::remove_file(script);
-    let _ = std::fs::remove_file(log);
+fn cleanup(scratch: &Path) {
+    let _ = std::fs::remove_dir_all(scratch);
 }
 
 #[cfg(test)]

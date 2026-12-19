@@ -127,7 +127,7 @@ pub(crate) fn sync_to(style: &Style, config: &Config, dir: &Path) -> Option<(cha
 
 /// Writes both cached lists in the formats their readers already expect.
 fn store(dir: &Path, catalog: &Catalog) -> Result<(), String> {
-    std::fs::create_dir_all(dir)
+    crate::config::private_dir(dir)
         .map_err(|error| format!("cannot create {}: {error}", dir.display()))?;
     write_atomic(
         &dir.join("relays.list"),

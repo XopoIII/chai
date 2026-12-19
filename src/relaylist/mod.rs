@@ -337,7 +337,7 @@ fn store(addresses: &[String]) -> Result<(), String> {
 fn store_in(dir: &Path, addresses: &[String]) -> Result<(), String> {
     let path = dir.join("relays.list");
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
+        crate::config::private_dir(parent)
             .map_err(|error| format!("cannot create {}: {error}", parent.display()))?;
     }
     let mut text = String::from("# chai relay list\n");

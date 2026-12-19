@@ -115,13 +115,21 @@ fn temp_path(target: &Path, tag: &str) -> PathBuf {
     target.with_file_name(temporary)
 }
 
+fn create_private(path: &Path) -> std::io::Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options.mode(0o600);
+    }
+    options.open(path)
+}
+
 /// Writes `data` to a synced temporary file with executable permissions.
 pub(crate) fn write_staged(target: &Path, tag: &str, data: &[u8]) -> Result<PathBuf, String> {
     let temporary = temp_path(target, tag);
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&temporary)
+    let mut file = create_private(&temporary)
         .map_err(|error| format!("cannot create {}: {error}", temporary.display()))?;
     if let Err(error) = file.write_all(data).and_then(|()| file.sync_all()) {
         drop(file);
@@ -138,7 +146,7 @@ pub(crate) fn write_staged(target: &Path, tag: &str, data: &[u8]) -> Result<Path
 pub(crate) fn install(temporary: &Path, target: &Path) -> Result<(), String> {
     std::fs::rename(temporary, target).map_err(|error| {
         let _ = std::fs::remove_file(temporary);
-        format!("cannot replace {}: {error}", target.display())
+        crate::replace::replacement_error(target, &error)
     })?;
     sync_parent(target);
     Ok(())
@@ -151,10 +159,7 @@ pub(crate) fn install(temporary: &Path, target: &Path) -> Result<(), String> {
 pub(crate) fn write_atomic(destination: &Path, data: &[u8]) -> Result<(), String> {
     let temporary = temp_path(destination, "write");
     let written = (|| -> Result<(), String> {
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temporary)
+        let mut file = create_private(&temporary)
             .map_err(|error| format!("cannot create {}: {error}", temporary.display()))?;
         file.write_all(data)
             .and_then(|()| file.sync_all())
@@ -257,6 +262,22 @@ mod tests {
         assert_eq!(std::fs::read(&destination).expect("read"), b"first");
         write_atomic(&destination, b"second").expect("atomic replace");
         assert_eq!(std::fs::read(&destination).expect("read"), b"second");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_new_atomic_file_starts_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = dir("private");
+        let destination = root.join("backup");
+        write_atomic(&destination, b"secret").expect("atomic write");
+        let mode = std::fs::metadata(&destination)
+            .expect("metadata")
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600);
         let _ = std::fs::remove_dir_all(&root);
     }
 

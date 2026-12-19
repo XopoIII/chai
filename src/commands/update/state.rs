@@ -69,7 +69,7 @@ pub(crate) fn due() -> bool {
 pub(crate) fn mark_checked() {
     let path = config::data_dir().join("last-update-check");
     if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
+        let _ = config::private_dir(parent);
     }
     let _ = std::fs::write(path, format!("{}\n", now()));
     for directory in stamp_dirs() {
@@ -83,10 +83,7 @@ pub(crate) fn mark_checked() {
 /// a growing pause and `doctor` can name it.
 pub(crate) fn note_failure(error: &str) {
     let directory = config::data_dir();
-    if let Some(parent) = directory.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    let _ = std::fs::create_dir_all(&directory);
+    let _ = config::private_dir(&directory);
     let previous = read_stamp(&directory.join("last-update-failure"));
     let attempts = if previous.is_some() {
         read_stamp(&directory.join("last-update-failure-count"))
