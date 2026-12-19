@@ -3,6 +3,7 @@
 //! Only names in the allowlist are answered locally; everything else is
 //! forwarded to the resolver that was active before the command started.
 
+mod forward;
 mod wire;
 
 use std::collections::BTreeMap;
@@ -13,6 +14,7 @@ use std::sync::{Arc, RwLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use forward::{Forwarder, Job, Reply};
 pub(crate) use wire::*;
 
 /// Routing table: domain name to the relay addresses that serve it.
@@ -163,20 +165,24 @@ pub(crate) fn start(port: u16, rules: Rules, upstream: Option<SocketAddr>) -> io
     let table = Arc::clone(&rules);
     let resolver = Arc::clone(&upstream);
     thread::spawn(move || {
+        let forwarder = Forwarder::start(Arc::clone(&resolver));
         let mut buffer = [0u8; 4096];
         let mut failures = 0;
         let mut cache = Cache::new();
         while stop.load(Ordering::Relaxed) {
+            while let Some(reply) = forwarder.try_recv() {
+                deliver(&socket, &mut cache, reply);
+            }
             match socket.recv_from(&mut buffer) {
                 Ok((length, peer)) => {
                     failures = 0;
                     let packet = &buffer[..length];
-                    if let Some(answer) = answer(&table, &resolver, &mut cache, packet) {
-                        let _ = socket.send_to(&answer, peer);
-                    }
+                    handle(&socket, &table, &forwarder, &mut cache, packet, peer);
                 }
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                    thread::sleep(Duration::from_millis(20));
+                    if let Some(reply) = forwarder.wait(Duration::from_millis(20)) {
+                        deliver(&socket, &mut cache, reply);
+                    }
                 }
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
                 Err(_) => {
@@ -199,39 +205,47 @@ pub(crate) fn start(port: u16, rules: Rules, upstream: Option<SocketAddr>) -> io
     })
 }
 
-/// Answers from the current table, or forwards the packet upstream.
-fn answer(
+/// Answers locally, from the cache, or queues the packet for the forward pool.
+fn handle(
+    socket: &UdpSocket,
     table: &RwLock<Rules>,
-    upstream: &RwLock<Option<SocketAddr>>,
+    forwarder: &Forwarder,
     cache: &mut Cache,
     packet: &[u8],
-) -> Option<Vec<u8>> {
+    peer: SocketAddr,
+) {
     // The guard is released before any socket work so a slow upstream cannot
     // hold up a rule replacement.
     let local = table.read().ok().and_then(|rules| respond(&rules, packet));
-    local.or_else(|| {
-        let upstream = upstream.read().ok().and_then(|current| *current);
-        forward_cached(cache, upstream, packet)
-    })
+    if let Some(answer) = local {
+        let _ = socket.send_to(&answer, peer);
+        return;
+    }
+    let Some(question) = parse_question(packet) else {
+        return;
+    };
+    let key = (question.name.clone(), question.qtype);
+    if let Some(answer) = cache.get(&key, [packet[0], packet[1]], Instant::now()) {
+        let _ = socket.send_to(&answer, peer);
+        return;
+    }
+    let job = Job {
+        packet: packet.to_vec(),
+        peer,
+        key,
+    };
+    let _ = forwarder.try_submit(job);
 }
 
-/// Forwards a packet, remembering the answer for as long as it is valid.
-fn forward_cached(
-    cache: &mut Cache,
-    upstream: Option<SocketAddr>,
-    packet: &[u8],
-) -> Option<Vec<u8>> {
-    let question = parse_question(packet)?;
-    let key = (question.name.clone(), question.qtype);
-    let now = Instant::now();
-    if let Some(answer) = cache.get(&key, [packet[0], packet[1]], now) {
-        return Some(answer);
-    }
-    let response = forward(upstream, packet)?;
+/// Sends a finished forward upstream answer and remembers it when valid.
+fn deliver(socket: &UdpSocket, cache: &mut Cache, reply: Reply) {
+    let Some(response) = reply.response else {
+        return;
+    };
     if let Some(ttl) = min_ttl(&response) {
-        cache.insert(key, response.clone(), ttl, now);
+        cache.insert(reply.key, response.clone(), ttl, Instant::now());
     }
-    Some(response)
+    let _ = socket.send_to(&response, reply.peer);
 }
 
 fn respond(rules: &Rules, packet: &[u8]) -> Option<Vec<u8>> {
@@ -278,17 +292,6 @@ fn lookup(rules: &Rules, name: &str) -> Option<Vec<Ipv4Addr>> {
         }
     }
     best.map(|(_, addresses)| addresses.clone())
-}
-
-fn forward(upstream: Option<SocketAddr>, packet: &[u8]) -> Option<Vec<u8>> {
-    let upstream = upstream?;
-    let socket = UdpSocket::bind(("0.0.0.0", 0)).ok()?;
-    socket.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
-    socket.connect(upstream).ok()?;
-    socket.send(packet).ok()?;
-    let mut buffer = [0u8; 4096];
-    let length = socket.recv(&mut buffer).ok()?;
-    Some(buffer[..length].to_vec())
 }
 
 #[cfg(test)]
@@ -420,3 +423,7 @@ mod tests {
         relay.stop();
     }
 }
+
+#[cfg(test)]
+#[path = "relay_tests.rs"]
+mod relay_tests;
