@@ -123,9 +123,25 @@ fn report(style: &Style, display: &str, route: Route, check: &egress::UrlCheck) 
     );
     if (400..600).contains(&check.code) {
         style.warn("probe", &detail);
-        style.hint("the server answered; the status is its decision, not a failure of the path");
+        style.hint(status_hint(check.code));
     } else {
         style.ok("probe", &detail);
+    }
+}
+
+/// What a server error status usually means for the path chai opened.
+fn status_hint(code: u16) -> &'static str {
+    match code {
+        400 => {
+            "the server answered 400; it can mean region, quota or message size - \
+             `chai check` or `chai doctor` names the layer"
+        }
+        404 => {
+            "404 from a Google API can be a transient shard or model miss; \
+             retry or choose another model"
+        }
+        429 => "429 is a quota or rate limit answer; the relay path itself worked",
+        _ => "the server answered; the status is its decision, not a failure of the path",
     }
 }
 
@@ -380,6 +396,14 @@ mod tests {
             route_of("agentrouter.org", &config, &through),
             Route::Direct
         );
+    }
+
+    #[test]
+    fn status_hints_name_the_common_answers() {
+        assert!(status_hint(400).contains("message size"));
+        assert!(status_hint(404).contains("transient"));
+        assert!(status_hint(429).contains("quota"));
+        assert!(status_hint(503).contains("server answered"));
     }
 
     #[test]

@@ -186,7 +186,7 @@ fn update_checkpoint(
     announced: &mut Option<String>,
     last: &mut Option<Instant>,
 ) {
-    if last.is_none_or(|at| at.elapsed() >= Duration::from_secs(600)) {
+    if last.is_none_or(|at| at.elapsed() >= Duration::from_secs(60)) {
         update_tick(style, config, announced);
         *last = Some(Instant::now());
     }

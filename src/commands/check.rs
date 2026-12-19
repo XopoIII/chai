@@ -103,7 +103,7 @@ fn core(style: &Style, args: &Args, banner: bool) -> ExitCode {
         }
         let detail = failure.map_or_else(
             || "ok".to_owned(),
-            |failure| failure.message(attempt.outcome.code.unwrap_or(-1)),
+            |failure| failure_detail(failure, &attempt.outcome),
         );
         report(
             style,
@@ -206,6 +206,16 @@ fn report(
                  for this agy version",
             );
         }
+        if failure == Failure::TooLarge {
+            style.hint(
+                "the path works; start a new chat or trim the conversation under the size limit",
+            );
+        }
+        if failure == Failure::NotFound {
+            style.hint(
+                "retry once or pick another model; this is a server-side miss, not the relay",
+            );
+        }
         if failure == Failure::Account || failure == Failure::Verification {
             style.hint("this layer belongs to the account, not to the relay or the patch");
         }
@@ -281,6 +291,8 @@ enum Failure {
     Unpatched,
     Region,
     Quota,
+    TooLarge,
+    NotFound,
     Auth,
     Plans,
     Account,
@@ -295,6 +307,8 @@ impl Failure {
             Failure::Unpatched => "unpatched",
             Failure::Region => "region",
             Failure::Quota => "quota",
+            Failure::TooLarge => "message-size",
+            Failure::NotFound => "not-found",
             Failure::Auth => "auth",
             Failure::Plans => "plans",
             Failure::Account => "account",
@@ -315,6 +329,16 @@ impl Failure {
             Failure::Quota => {
                 "the account quota is exhausted; this is not a region failure".to_owned()
             }
+            Failure::TooLarge => {
+                "the request exceeded the server's message size limit; this is not a relay or \
+                 region failure"
+                    .to_owned()
+            }
+            Failure::NotFound => {
+                "Google answered NOT_FOUND (code 404); a transient shard, cache or model miss, \
+                 not a relay failure"
+                    .to_owned()
+            }
             Failure::Auth => "agy is not signed in; run it once interactively".to_owned(),
             Failure::Plans => {
                 "the unified sign-in plans gate refused the account; this is a plan layer"
@@ -334,10 +358,51 @@ impl Failure {
     }
 }
 
+fn combined(outcome: &Outcome) -> String {
+    format!("{}\n{}", outcome.stdout, outcome.stderr).to_ascii_lowercase()
+}
+
+/// Reads `The message size (N bytes) exceeds L MB limit` from a server answer.
+fn parse_message_size(text: &str) -> Option<(u64, String)> {
+    let start = text.find("message size (")?;
+    let rest = &text[start + "message size (".len()..];
+    let end = rest.find(" bytes)")?;
+    let bytes: u64 = rest[..end].parse().ok()?;
+    let rest = rest[end + " bytes)".len()..].trim_start();
+    let rest = rest.strip_prefix("exceeds ")?;
+    let mb_end = rest.find("mb limit")?;
+    let limit = rest[..mb_end].trim().to_owned();
+    if limit.is_empty() || !limit.chars().all(|ch| ch.is_ascii_digit() || ch == '.') {
+        return None;
+    }
+    Some((bytes, limit))
+}
+
+fn failure_detail(failure: Failure, outcome: &Outcome) -> String {
+    let code = outcome.code.unwrap_or(-1);
+    if failure == Failure::TooLarge
+        && let Some((bytes, limit)) = parse_message_size(&combined(outcome))
+    {
+        return format!(
+            "the message is {bytes} bytes, over the server's {limit} MB limit; \
+             start a new chat or trim the conversation"
+        );
+    }
+    failure.message(code)
+}
+
 fn classify(outcome: &Outcome) -> Option<Failure> {
-    let text = format!("{}\n{}", outcome.stdout, outcome.stderr).to_ascii_lowercase();
+    let text = combined(outcome);
     if outcome.timed_out {
         return Some(Failure::Timeout);
+    }
+    // A message-size 400 also carries FAILED_PRECONDITION, so it must be
+    // checked before the region branch claims that word.
+    if parse_message_size(&text).is_some() {
+        return Some(Failure::TooLarge);
+    }
+    if text.contains("not_found (code 404)") {
+        return Some(Failure::NotFound);
     }
     if text.contains("402 payment required")
         || (text.contains("payment required") && text.contains("oauth2.googleapis.com"))
@@ -356,6 +421,8 @@ fn classify(outcome: &Outcome) -> Option<Failure> {
         || text.contains("license_required")
         || text.contains("licenxe_required")
         || text.contains("plans.go")
+        || text.contains("loadcodeassist response has no paid tier")
+        || text.contains("plans of the unified session: 0 listed")
     {
         return Some(Failure::Plans);
     }

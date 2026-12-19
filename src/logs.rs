@@ -27,6 +27,7 @@ const TAIL_BYTES: u64 = 256 * 1024;
 pub(crate) enum Verdict {
     LocationBlock,
     PlansRefusal,
+    NoSubscription,
     Token402,
     AccountLicense,
     Verification,
@@ -38,6 +39,7 @@ impl Verdict {
         match self {
             Self::LocationBlock => "location-block",
             Self::PlansRefusal => "plans-refusal",
+            Self::NoSubscription => "no-subscription",
             Self::Token402 => "token-402",
             Self::AccountLicense => "account-license",
             Self::Verification => "verification-required",
@@ -53,6 +55,10 @@ impl Verdict {
             Self::PlansRefusal => {
                 "the unified sign-in plans gate refused the account \
                  (`license_required` / `not eligible`)"
+            }
+            Self::NoSubscription => {
+                "the account has no plan or paid tier for this surface \
+                 (`no paid tier` / `0 listed`); this is an account layer"
             }
             Self::Token402 => {
                 "the OAuth token endpoint answered 402 Payment Required; this is an account, \
@@ -411,7 +417,22 @@ fn verdict_in(text: &str) -> Option<Verdict> {
     }
 }
 
+fn no_subscription_line(low: &str) -> bool {
+    if low.contains("loadcodeassist response has no paid tier") {
+        return true;
+    }
+    let unified = low.contains("plans of the unified session: 0 listed;");
+    let personal = low.contains("(err=<nil>, refusal=\"\", shown=false)");
+    // A workspace with its own clean lookup is not a missing personal plan.
+    let workspace_business =
+        low.contains("workspace: true") && !low.contains("(err=<nil>, shown=false)");
+    unified && personal && !workspace_business
+}
+
 fn classify_line(low: &str) -> Option<Verdict> {
+    if no_subscription_line(low) {
+        return Some(Verdict::NoSubscription);
+    }
     if low.contains("failure_kind=license_required")
         || low.contains("failure_kind=licenxe_required")
         || (low.contains("plans.go") && low.contains("not eligible"))

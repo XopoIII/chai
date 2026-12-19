@@ -168,11 +168,14 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn temporary() -> PathBuf {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static SEQUENCE: AtomicU64 = AtomicU64::new(1);
         let unique = std::process::id() as u64;
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |duration| duration.subsec_nanos());
-        std::env::temp_dir().join(format!("chai-stats-{unique}-{nanos}"))
+        let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        std::env::temp_dir().join(format!("chai-stats-{unique}-{nanos}-{sequence}"))
     }
 
     #[test]

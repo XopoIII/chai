@@ -133,6 +133,28 @@ fn refusal_lines_keep_their_layer() {
 }
 
 #[test]
+fn a_missing_plan_or_paid_tier_is_an_account_layer() {
+    assert_eq!(
+        verdict_in("LoadCodeAssist response has no paid tier\n"),
+        Some(Verdict::NoSubscription)
+    );
+    assert_eq!(
+        verdict_in(
+            "I1219 plan: plans of the unified session: 0 listed; \
+             lookup (err=<nil>, refusal=\"\", shown=false)\n"
+        ),
+        Some(Verdict::NoSubscription)
+    );
+    assert_eq!(
+        verdict_in(
+            "plans of the unified session: 0 listed; workspace: true \
+             (err=<nil>, refusal=\"\", shown=false)\n"
+        ),
+        None
+    );
+}
+
+#[test]
 fn a_later_token_402_does_not_hide_a_location_block() {
     let text = "E1215 10:00:00.000000 1 x.go:1] FAILED_PRECONDITION: \
                 User location is not supported\n\

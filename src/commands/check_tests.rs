@@ -99,13 +99,70 @@ fn a_clean_run_has_no_failure() {
 }
 
 #[test]
+fn a_message_size_400_is_not_a_region_or_quota_failure() {
+    let text = "FAILED_PRECONDITION (code 400): The message size (37529697 bytes) \
+                exceeds 31.457MB limit.";
+    let outcome = outcome(Some(1), text, false);
+    assert_eq!(classify(&outcome), Some(Failure::TooLarge));
+    let detail = failure_detail(Failure::TooLarge, &outcome);
+    assert!(detail.contains("37529697"), "{detail}");
+    assert!(detail.contains("31.457 MB"), "{detail}");
+    assert_eq!(
+        parse_message_size("the message size (123 bytes) exceeds"),
+        None
+    );
+}
+
+#[test]
+fn a_google_not_found_is_distinct_from_a_relay_failure() {
+    let text = "agent executor error: NOT_FOUND (code 404): Requested entity was not found.";
+    assert_eq!(
+        classify(&outcome(Some(1), text, false)),
+        Some(Failure::NotFound)
+    );
+    assert_eq!(
+        classify(&outcome(
+            Some(1),
+            "proxyconnect tcp: HTTP 404 Not Found",
+            false
+        )),
+        Some(Failure::Http)
+    );
+}
+
+#[test]
+fn a_missing_plan_or_paid_tier_is_a_plans_failure() {
+    assert_eq!(
+        classify(&outcome(
+            Some(1),
+            "LoadCodeAssist response has no paid tier",
+            false
+        )),
+        Some(Failure::Plans)
+    );
+    assert_eq!(
+        classify(&outcome(
+            Some(1),
+            "plans of the unified session: 0 listed; (err=<nil>, refusal=\"\", shown=false)",
+            false
+        )),
+        Some(Failure::Plans)
+    );
+}
+
+#[test]
 fn every_class_has_a_stable_name() {
     let classes: Vec<&str> = [
         Failure::Timeout,
         Failure::Unpatched,
         Failure::Region,
         Failure::Quota,
+        Failure::TooLarge,
+        Failure::NotFound,
         Failure::Auth,
+        Failure::Plans,
+        Failure::Account,
+        Failure::Verification,
         Failure::Http,
     ]
     .into_iter()
@@ -113,6 +170,18 @@ fn every_class_has_a_stable_name() {
     .collect();
     assert_eq!(
         classes,
-        vec!["timeout", "unpatched", "region", "quota", "auth", "http"]
+        vec![
+            "timeout",
+            "unpatched",
+            "region",
+            "quota",
+            "message-size",
+            "not-found",
+            "auth",
+            "plans",
+            "account",
+            "verification",
+            "http"
+        ]
     );
 }
