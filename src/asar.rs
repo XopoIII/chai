@@ -29,6 +29,9 @@ pub(crate) const IDE_ENTRIES: [&str; 3] = [
     "main.js",
 ];
 
+/// Marker that only the IDE tier gate script calls.
+const IDE_ANCHOR: &[u8] = b"resetIsTierGCPTos()";
+
 /// One JavaScript entry inside an ASAR archive.
 #[derive(Debug, Clone)]
 pub(crate) struct Script {
@@ -147,54 +150,179 @@ fn content_range(entry: &Json, payload: usize, length: usize) -> Result<Range<us
 
 /// True when the archive is readable and contains an IDE main-process entry.
 ///
-/// `Some(false)` means the archive is the separate Antigravity app rather
-/// than the IDE; `None` means its header could not be read.
-pub(crate) fn has_ide_entry(path: &Path) -> Option<bool> {
-    let header = read_header(path).ok()?;
-    Some(
-        IDE_ENTRIES
-            .iter()
-            .any(|name| entry(&header, name).is_some()),
-    )
-}
-
 /// Reads only the archive header and `package.json` to find the app version.
 pub(crate) fn package_version(path: &Path) -> Option<String> {
     let header = read_header(path).ok()?;
-    let length = usize::try_from(std::fs::metadata(path).ok()?.len()).ok()?;
-    let (_, payload) = {
-        let mut file = File::open(path).ok()?;
-        read_prefix(&mut file, length).ok()?
-    };
-    let package = entry(&header, "package.json")?;
-    let range = content_range(package, payload, length).ok()?;
-    if range.len() > MAX_PACKAGE {
-        return None;
-    }
-    let mut file = File::open(path).ok()?;
-    file.seek(SeekFrom::Start(range.start as u64)).ok()?;
-    let mut bytes = vec![0_u8; range.len()];
-    file.read_exact(&mut bytes).ok()?;
-    let parsed = json::parse(&bytes).ok()?;
-    parsed
+    let package = read_package_json(path, &header)?;
+    package
         .get("version")
         .and_then(Json::as_str)
         .map(str::to_owned)
 }
 
+/// Reads `package.json` from an archive on disk.
+fn read_package_json(path: &Path, header: &Json) -> Option<Json> {
+    let length = usize::try_from(std::fs::metadata(path).ok()?.len()).ok()?;
+    let mut file = File::open(path).ok()?;
+    let (_, payload) = read_prefix(&mut file, length).ok()?;
+    let range = package_range(header, payload, length)?;
+    file.seek(SeekFrom::Start(range.start as u64)).ok()?;
+    let mut bytes = vec![0_u8; range.len()];
+    file.read_exact(&mut bytes).ok()?;
+    json::parse(&bytes).ok()
+}
+
+/// Reads `package.json` from an in-memory archive.
+fn package_in_data(archive: &Archive, data: &[u8]) -> Option<Json> {
+    let range = package_range(&archive.header, archive.payload, data.len())?;
+    json::parse(data.get(range)?).ok()
+}
+
+fn package_range(header: &Json, payload: usize, length: usize) -> Option<Range<usize>> {
+    let package = entry(header, "package.json")?;
+    let range = content_range(package, payload, length).ok()?;
+    (range.len() <= MAX_PACKAGE).then_some(range)
+}
+
+/// Normalizes a `package.json` `main` value into an ASAR entry path.
+fn normalize_main(raw: &str) -> Option<String> {
+    let mut path = raw.trim().replace('\\', "/");
+    while let Some(rest) = path.strip_prefix("./") {
+        path = rest.to_owned();
+    }
+    if path.is_empty()
+        || path.starts_with('/')
+        || path
+            .split('/')
+            .any(|part| part.is_empty() || part == "." || part == "..")
+    {
+        return None;
+    }
+    Some(path)
+}
+
+/// Candidate script names for a `package.json` `main` value.
+fn main_candidates(main: String) -> Vec<String> {
+    let mut candidates = vec![main.clone()];
+    let has_script_ext = Path::new(&main)
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| {
+            ["js", "cjs", "mjs"]
+                .iter()
+                .any(|known| ext.eq_ignore_ascii_case(known))
+        });
+    if !has_script_ext {
+        candidates.push(format!("{main}.js"));
+    }
+    candidates
+}
+
+/// Candidate script paths named by a loose `package.json` beside an app folder.
+pub(crate) fn package_main_candidates(path: &Path) -> Vec<String> {
+    let Ok(bytes) = std::fs::read(path) else {
+        return Vec::new();
+    };
+    if bytes.len() > MAX_PACKAGE {
+        return Vec::new();
+    }
+    let Ok(parsed) = json::parse(&bytes) else {
+        return Vec::new();
+    };
+    let Some(main) = parsed
+        .get("main")
+        .and_then(Json::as_str)
+        .and_then(normalize_main)
+    else {
+        return Vec::new();
+    };
+    main_candidates(main)
+}
+
+/// Entry names to inspect: the package's `main` plus the known IDE scripts.
+///
+/// A layout change in Antigravity IDE should not make the gate invisible; the
+/// dynamic entry is tried first while the fixed names stay as a fallback.
+fn entry_names(header: &Json, package: Option<&Json>) -> Vec<String> {
+    let mut names = dynamic_names(header, package);
+    for name in IDE_ENTRIES {
+        if !names.iter().any(|known| known == name) {
+            names.push((*name).to_owned());
+        }
+    }
+    names
+}
+
+/// Entries named by `package.json` `main`, when they exist in the archive.
+fn dynamic_names(header: &Json, package: Option<&Json>) -> Vec<String> {
+    let mut names = Vec::new();
+    let Some(main) = package
+        .and_then(|package| package.get("main").and_then(Json::as_str))
+        .and_then(normalize_main)
+    else {
+        return names;
+    };
+    for candidate in main_candidates(main) {
+        if entry(header, &candidate).is_some() && !names.contains(&candidate) {
+            names.push(candidate);
+        }
+    }
+    names
+}
+
+/// Reads one archive entry from disk, bounded by its declared size.
+fn read_entry_bytes(path: &Path, header: &Json, name: &str) -> Option<Vec<u8>> {
+    let length = usize::try_from(std::fs::metadata(path).ok()?.len()).ok()?;
+    let mut file = File::open(path).ok()?;
+    let (_, payload) = read_prefix(&mut file, length).ok()?;
+    let value = entry(header, name)?;
+    let range = content_range(value, payload, length).ok()?;
+    file.seek(SeekFrom::Start(range.start as u64)).ok()?;
+    let mut bytes = vec![0_u8; range.len()];
+    file.read_exact(&mut bytes).ok()?;
+    Some(bytes)
+}
+
+/// `Some(false)` means the archive is the separate Antigravity app rather
+/// than the IDE; `None` means its header could not be read.
+pub(crate) fn has_ide_entry(path: &Path) -> Option<bool> {
+    let header = read_header(path).ok()?;
+    if IDE_ENTRIES
+        .iter()
+        .any(|name| entry(&header, name).is_some())
+    {
+        return Some(true);
+    }
+    let package = read_package_json(path, &header);
+    let dynamic = dynamic_names(&header, package.as_ref());
+    if dynamic.is_empty() {
+        return Some(false);
+    }
+    // A non-standard main entry only marks an IDE archive when it carries the
+    // tier gate call; the separate app also ships a `dist/main.js`.
+    Some(dynamic.iter().any(|name| {
+        read_entry_bytes(path, &header, name).is_some_and(|bytes| {
+            bytes
+                .windows(IDE_ANCHOR.len())
+                .any(|window| window == IDE_ANCHOR)
+        })
+    }))
+}
+
 /// JavaScript entries of an in-memory ASAR archive, with integrity markers.
 pub(crate) fn ide_scripts(data: &[u8]) -> Result<Vec<Script>, String> {
     let archive = archive(data)?;
+    let package = package_in_data(&archive, data);
     let mut scripts = BTreeMap::new();
-    for name in IDE_ENTRIES {
-        let Some(value) = entry(&archive.header, name) else {
+    for name in entry_names(&archive.header, package.as_ref()) {
+        let Some(value) = entry(&archive.header, &name) else {
             continue;
         };
         let range = content_range(value, archive.payload, data.len())?;
         scripts.insert(
-            name.to_owned(),
+            name.clone(),
             Script {
-                name: name.to_owned(),
+                name,
                 range,
                 integrity: value.has("integrity"),
             },
@@ -204,90 +332,4 @@ pub(crate) fn ide_scripts(data: &[u8]) -> Result<Vec<Script>, String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn fixture(js: &[u8], integrity: bool, package: &str) -> Vec<u8> {
-        let mut script = format!("{{\"size\":{},\"offset\":\"0\"", js.len());
-        if integrity {
-            script.push_str(",\"integrity\":{\"hash\":\"example\"}");
-        }
-        script.push('}');
-        let package_size = package.len();
-        let offset = js.len();
-        let package_node = format!("{{\"size\":{package_size},\"offset\":\"{offset}\"}}");
-        let header = format!(
-            "{{\"files\":{{\"package.json\":{package_node},\"out\":{{\"files\":{{\"main.js\":{script}}}}}}}}}"
-        );
-        let header_bytes = header.as_bytes();
-        let padded = header_bytes.len().div_ceil(4) * 4;
-        let header_size = 8 + padded;
-        let mut data = Vec::new();
-        for value in [
-            4_u32,
-            header_size as u32,
-            (header_size - 4) as u32,
-            header_bytes.len() as u32,
-        ] {
-            data.extend_from_slice(&value.to_le_bytes());
-        }
-        data.extend_from_slice(header_bytes);
-        data.resize(8 + header_size, 0);
-        data.extend_from_slice(js);
-        data.extend_from_slice(package.as_bytes());
-        data
-    }
-
-    #[test]
-    fn reads_the_package_version_from_the_header() {
-        let dir = std::env::temp_dir().join(format!("chai-asar-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("temp dir");
-        let path = dir.join("app.asar");
-        let data = fixture(b"// main", false, "{\"version\":\"2.41.0\"}");
-        std::fs::write(&path, data).expect("fixture");
-        assert_eq!(package_version(&path).as_deref(), Some("2.41.0"));
-        assert_eq!(has_ide_entry(&path), Some(true));
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn ide_scripts_report_ranges_and_integrity() {
-        let data = fixture(
-            b"resetIsTierGCPTos(), this.isGoogleInternal",
-            true,
-            "{\"version\":\"2.41.0\"}",
-        );
-        let scripts = ide_scripts(&data).expect("scripts");
-        assert_eq!(scripts.len(), 1);
-        assert_eq!(scripts[0].name, "out/main.js");
-        assert!(scripts[0].integrity);
-        assert_eq!(
-            &data[scripts[0].range.clone()],
-            b"resetIsTierGCPTos(), this.isGoogleInternal"
-        );
-    }
-
-    #[test]
-    #[ignore = "official fixture; run scripts/verify-upstream-artifacts.py"]
-    fn official_app_archive_matches_its_pinned_version() {
-        let Some(path) = std::env::var_os("CHAI_APP_ASAR_FIXTURE") else {
-            assert!(
-                std::env::var_os("CHAI_REQUIRE_FIXTURES").is_none(),
-                "CHAI_APP_ASAR_FIXTURE is missing"
-            );
-            return;
-        };
-        let path = Path::new(&path);
-        assert_eq!(has_ide_entry(path), Some(false));
-        let expected = std::env::var("CHAI_APP_VERSION").expect("CHAI_APP_VERSION");
-        assert_eq!(package_version(path).as_deref(), Some(expected.as_str()));
-    }
-
-    #[test]
-    fn invalid_archives_are_rejected() {
-        assert!(ide_scripts(b"too short").is_err());
-        assert!(has_ide_entry(Path::new("/does/not/exist")).is_none());
-        assert!(json::parse(b"{\"a\":}").is_err());
-    }
-}
+mod tests;

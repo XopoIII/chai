@@ -242,6 +242,7 @@ ecs_subnet = 45.131.64.0/24
 relay_list = https://raw.githubusercontent.com/XopoIII/chai/main/relays.txt
 smart_dns = yes
 smart_dns_fallback = yes
+# tun_bypass = no
 # relay_rotate = /usr/bin/ssh -i /etc/chai/rotate_key root@relay rotate
 # smart_dns_doh = yes
 # smart_dns_providers = 193.233.112.88, 153.80.200.170
@@ -300,6 +301,18 @@ relay address, not the VPN exit.
 - Split tunnel: keep the chai relay out of the tunnel. The addresses come from
   `chai relay list` and `chai web --dry-run`; a Smart DNS address can change over time, so
   re-check after a switch.
+- `chai doctor` adds a `tun` row when a TUN/VPN owns the default route. A TUN client can
+  also block loopback UDP/53 (Happ/xray WFP filters) or sniff TLS SNI and move the relay
+  through the VPN exit; the `local dns` row then names the tunnel. Allow chai, `agy` and
+  Antigravity in the client's split-tunnel or per-app direct list, and do not add
+  `*.googleapis.com` to a `directSites` list: those names must reach the relay.
+- On Windows `tun_bypass = yes` keeps the active relay and Smart DNS endpoints outside the
+  tunnel with `/32` routes through the physical gateway. The service tracks them and
+  removes them when the tunnel, the option or the service stops; it is opt-in, a full
+  tunnel stays the default.
+- A `502` names the host and the last dial error in its body, and the service log records a
+  rate-limited `proxy 502` line. When the first relay lags more than a moment, the next
+  candidate is raced in parallel; a healthy first choice still opens only one connection.
 - After connecting or disconnecting a VPN, the service picks up the new DNS upstream within
   half a minute; `chai service restart` does it at once.
 - A kill switch that blocks traffic outside the tunnel must allow the relay, or the tunnel
@@ -311,7 +324,9 @@ relay address, not the VPN exit.
 
 ## Safety
 
-- `chai` and `chai run` change nothing on disk. Only `chai install` writes system files.
+- `chai` and `chai run` change nothing on disk. Only `chai install`, `chai uninstall` and
+  the installed service write system files or opt-in routes; `chai uninstall` removes every
+  one of them.
 - Resolver files that belong to another tool are never overwritten without `--force`.
 - `chai patch apply` changes the account gate in the `agy` binary, in the Antigravity
   language server and in the IDE main-process script or archive; the originals are backed

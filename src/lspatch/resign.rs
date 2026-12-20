@@ -56,20 +56,22 @@ pub(crate) fn sign_staged(path: &Path) -> Result<(), String> {
 
 /// Signs the enclosing `.app` bundle after the binary was replaced.
 ///
-/// The binary was already signed as a staged file. If the bundle signature
-/// fails the original binary is put back and the bundle is signed over the
-/// restored resource.
+/// The binary was already signed as a staged file. The bundle is verified with
+/// `--deep --strict` after signing: a successful `codesign` exit status alone
+/// does not prove that the seal covers every changed resource. If signing or
+/// verification fails the original binary is put back and the bundle is signed
+/// over the restored resource.
 pub(crate) fn after_patch(binary: &Path, backup: &Path) -> Result<(), String> {
     let Some(bundle) = bundle_root(binary) else {
         return Ok(());
     };
-    if sign(&bundle) {
+    if sign(&bundle) && verified(&bundle) {
         return Ok(());
     }
     let _ = std::fs::copy(backup, binary);
     let _ = sign(&bundle);
     Err(format!(
-        "cannot re-sign {}; the original binary was restored",
+        "cannot re-sign or verify {}; the original binary was restored",
         bundle.display()
     ))
 }
@@ -98,11 +100,37 @@ pub(crate) fn after_resource_restore(resource: &Path) {
 /// True when macOS accepts the signature of this bundle.
 #[cfg(target_os = "macos")]
 pub(crate) fn verified(path: &Path) -> bool {
-    std::process::Command::new(CODESIGN)
-        .args(["--verify", "--deep"])
+    verification(path).is_ok()
+}
+
+/// Other platforms do not seal app bundles; nothing to verify.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn verified(_path: &Path) -> bool {
+    true
+}
+
+/// Checks the bundle seal and names the first reason `codesign` reports.
+///
+/// `--deep --strict` is what Gatekeeper and the launch services use: it
+/// catches a modified `Info.plist` or a sealed resource changed after the
+/// bundle was signed, not only a missing signature.
+#[cfg(target_os = "macos")]
+pub(crate) fn verification(path: &Path) -> Result<(), String> {
+    let output = std::process::Command::new(CODESIGN)
+        .args(["--verify", "--deep", "--strict"])
         .arg(path)
         .output()
-        .is_ok_and(|output| output.status.success())
+        .map_err(|error| format!("cannot run codesign: {error}"))?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let reason = stderr
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or("codesign --verify --deep --strict failed");
+    Err(reason.to_owned())
 }
 
 #[cfg(target_os = "macos")]

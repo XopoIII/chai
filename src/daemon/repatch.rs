@@ -77,6 +77,8 @@ pub(super) fn due(style: &Style, watch: &mut Watch, ticks: u32) {
         .into_iter()
         .filter(|item| changed.contains(&item.path))
         .collect();
+    // Order matters on macOS: the IDE gate is patched after the language
+    // servers so its bundle re-sign covers every earlier resource change.
     patch_agy(style, &agy);
     patch_servers(style, &servers);
     patch_gates(style, &gates);

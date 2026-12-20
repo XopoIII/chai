@@ -27,7 +27,11 @@ pub(crate) fn run(style: &Style, action: Option<&str>, confirm: bool) -> ExitCod
     }
 }
 
-/// Patches every copy found: the CLI first, then the language server.
+/// Patches every copy found: the CLI first, then the language server, then the
+/// IDE gate. The order matters on macOS: the IDE gate or the language server
+/// may be the last resource changed inside the bundle, and each write re-signs
+/// the enclosing `.app`; the language server must never be rewritten after the
+/// final bundle signing.
 fn apply(style: &Style, confirm: bool) -> ExitCode {
     let mut failed = false;
     let installs = crate::provider::installed();

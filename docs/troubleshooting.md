@@ -289,10 +289,29 @@ that.
   network is missing: chai keeps the last working rules and retries every few seconds.
 - `502 Bad Gateway` in the client log means the loopback proxy could not open any relay. It
   retries the whole set for five seconds first, so a short reconnect usually passes; a
-  longer outage surfaces as `502`.
+  longer outage surfaces as `502`. The body names the host and the last dial error, and the
+  service log records a rate-limited `proxy 502` line with the same reason. If the first
+  candidate has not connected after about 600 ms the next one is dialled in parallel, so a
+  stalled relay no longer holds the request for the full timeout; a healthy first relay
+  still opens a single connection.
+- `chai doctor` adds a `tun` row when a virtual default route is active. A TUN client can
+  block loopback UDP/53 with a WFP filter (Happ/xray): the `local dns` row then says so
+  instead of blaming the service. Allow chai, `agy`, Antigravity and the language server in
+  the client's split-tunnel or per-app direct list, or free loopback UDP/53 for them.
+- With a SNI-sniffing TUN (`xray` `destOverride`), a relay address resolved by Smart DNS can
+  still be routed through the VPN exit and rejected with `400` or `403 Detected location`.
+  Keep `*.googleapis.com` (`daily-cloudcode-pa`, `aicode`, `generativelanguage`) out of any
+  `directSites` list; they must reach the relay. On Windows `tun_bypass = yes` pins the
+  active relay, Smart DNS provider and DoH bootstrap addresses outside the tunnel with
+  `/32` routes through the physical gateway; the service tracks them and removes them when
+  the tunnel, the option or the service stops. It is opt-in; a full tunnel stays the
+  default.
 - With a full tunnel everything works as before: the relay still hides the exit address from
   Google. With a split tunnel keep the relay addresses out of the tunnel
-  (`chai relay list`, `chai web --dry-run`).
+  (`chai relay list`, `chai web --dry-run`). For a manual Windows recipe use the current
+  addresses and the physical gateway, for example
+  `route -p ADD <relay-ip> MASK 255.255.255.255 <gateway> METRIC 1 IF <interface>`; remove
+  the route when the address changes or chai stops, or let `tun_bypass = yes` manage it.
 - After connecting or disconnecting a VPN the upstream DNS is re-read within half a minute;
   `chai service restart` forces it at once.
 - A kill switch that blocks traffic outside the tunnel must allow the relay, or the tunnel

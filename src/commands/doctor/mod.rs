@@ -355,20 +355,20 @@ fn signature_checks() -> Vec<Check> {
         }
     }
     let validity = inspect::all(&bundles, |bundle| {
-        Ok(crate::lspatch::resign::verified(bundle))
+        Ok(crate::lspatch::resign::verification(bundle))
     });
     for (bundle, valid) in bundles.iter().zip(validity) {
-        let valid = valid.unwrap_or(false);
+        let reason = valid.err();
         checks.push(Check {
             name: "signature".to_owned(),
-            ok: valid,
+            ok: reason.is_none(),
             detail: format!(
                 "{} · {}",
                 bundle.display(),
-                if valid {
-                    "valid"
-                } else {
-                    "broken; `chai patch restore` puts the original back"
+                match reason {
+                    None => "valid".to_owned(),
+                    Some(error) =>
+                        format!("broken: {error}; `chai patch restore` puts the original back"),
                 }
             ),
         });

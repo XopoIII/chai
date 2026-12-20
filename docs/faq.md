@@ -75,7 +75,9 @@ or a network that does not need any of this.
 
 Yes. chai routes only its own names and answers only its own DNS, so a full-tunnel VPN
 simply carries the relay traffic. With a split tunnel, keep the relay addresses
-outside the tunnel and re-check after a network change.
+outside the tunnel and re-check after a network change. `chai doctor` names an active
+TUN in a `tun` row, and on Windows `tun_bypass = yes` keeps the relay and Smart DNS
+endpoints outside it with `/32` routes through the physical gateway.
 
 ## Will my real IP leak if a relay fails?
 

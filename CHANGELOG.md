@@ -5,6 +5,31 @@ All notable changes to chai are recorded here. The format follows
 [semantic versioning](https://semver.org/). The Russian mirror is
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## Unreleased
+
+### Added
+
+- macOS bundle verification uses `codesign --verify --deep --strict`, runs after every
+  re-sign in `after_patch` with rollback on failure, and `chai doctor` quotes the first
+  `codesign` reason when a seal is broken.
+- `chai doctor` adds a `tun` row when a TUN/VPN owns the default route, and a failed
+  `local dns` row names the active tunnel and the loopback UDP/53 block.
+- Windows opt-in `tun_bypass = yes` keeps active relay, Smart DNS provider and DoH bootstrap
+  addresses outside a TUN default route with ActiveStore `/32` routes through the physical
+  gateway, tracks them in a state file and removes them on stop or uninstall.
+- Failed proxy connections record a rate-limited `proxy 502` event in the service log; the
+  `502` body names the host and the last dial error.
+- IDE gate discovery follows `package.json` `main` inside `app.asar` (and loose app
+  folders), keeping the fixed entries as fallback; a dynamic main without the tier gate is
+  not mistaken for an IDE archive.
+
+### Changed
+
+- The tunnel races the next candidate after a 600 ms lag in both TCP connect and the TLS
+  stall ladder; a healthy first candidate still opens only one connection.
+- Language servers are patched before the IDE gate, so the final macOS bundle re-sign covers
+  every changed resource.
+
 ## 0.35.0 - 2026-12-20
 
 ### Added

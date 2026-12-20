@@ -8,11 +8,17 @@
 //! is remembered as healthy.
 
 use std::io::{Error, ErrorKind, Read, Write};
-use std::net::{IpAddr, Shutdown, SocketAddr, TcpStream, ToSocketAddrs};
+use std::net::{Shutdown, TcpStream};
 use std::thread;
 use std::time::Duration;
 
 use crate::proxy::{Health, Pins, debug};
+
+mod dial;
+mod gateway;
+mod race;
+
+use race::{is_complete_tls, ladder, open_retry};
 
 /// An HTTPS client sends its hello right away; anything slower is not one.
 const FIRST_PAYLOAD: Duration = Duration::from_secs(2);
@@ -33,6 +39,12 @@ const CONNECT_GRACE: Duration = Duration::from_secs(5);
 #[cfg(test)]
 const CONNECT_GRACE: Duration = Duration::from_millis(120);
 
+/// How long a candidate may lag before the next one is raced in parallel.
+#[cfg(not(test))]
+const RACE_DELAY: Duration = Duration::from_millis(600);
+#[cfg(test)]
+const RACE_DELAY: Duration = Duration::from_millis(50);
+
 /// Pause between two attempts inside the grace window.
 #[cfg(not(test))]
 const CONNECT_PAUSE: Duration = Duration::from_millis(500);
@@ -41,9 +53,6 @@ const CONNECT_PAUSE: Duration = Duration::from_millis(20);
 
 /// Upper bound on the CONNECT request line and headers.
 const MAX_HEAD: usize = 32_768;
-
-/// Upper bound on one dial, in seconds.
-const DIAL: u64 = 10;
 
 /// The answer for a peer that reached the port without the token.
 const PROXY_AUTH_REQUIRED: &[u8] = b"HTTP/1.1 407 Proxy Authentication Required\r\n\
@@ -88,6 +97,7 @@ pub(crate) fn handle(
     health: &Health,
     token: Option<&str>,
     fail_closed: bool,
+    events: Option<&crate::events::Events>,
 ) -> std::io::Result<()> {
     client.set_read_timeout(Some(Duration::from_secs(20)))?;
     let Some(head) = read_head(&mut client)? else {
@@ -108,8 +118,17 @@ pub(crate) fn handle(
     crate::keepalive::tune_stream(&client);
 
     let targets = targets(&host, routes, health, fail_closed);
-    let Some((mut upstream, index)) = open_retry(&targets, &host, port, health) else {
-        let _ = client.write_all(gateway_timeout(&targets).as_bytes());
+    let mut last_error = None;
+    let Some((mut upstream, index)) = open_retry(&targets, &host, port, health, &mut last_error)
+    else {
+        let answer = gateway::timeout_body(&targets, &host, last_error.as_deref());
+        if let Some(events) = events {
+            events.gateway_502(
+                &host,
+                &gateway::event_reason(&targets, &host, last_error.as_deref()),
+            );
+        }
+        let _ = client.write_all(answer.as_bytes());
         return Ok(());
     };
     let _ = upstream.set_nonblocking(false);
@@ -135,29 +154,6 @@ pub(crate) fn handle(
         return Ok(());
     }
     pump(client, upstream)
-}
-
-/// The 502 a client sees when no candidate answered, with the reason in it.
-///
-/// A bare `502 Bad Gateway` is what makes a support thread start from scratch:
-/// the client shows nothing, and the user cannot tell a dead uplink from a relay
-/// that was set aside. The body names the condition and the command that helps.
-fn gateway_timeout(targets: &[Target]) -> String {
-    let relays = targets
-        .iter()
-        .filter(|target| matches!(target, Target::Relay(_)))
-        .count();
-    let reason = if relays == 0 {
-        "no relay is configured for this host; `chai doctor` shows the routing table"
-    } else {
-        "every relay stayed silent; `chai check` shows which one answers"
-    };
-    let body = format!("chai: {reason}\n");
-    format!(
-        "HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain\r\nContent-Length: {}\r\n\
-         Connection: close\r\n\r\n{body}",
-        body.len()
-    )
 }
 
 /// Reads the CONNECT request; `None` means the client left without one.
@@ -213,69 +209,6 @@ fn is_timeout(error: &Error) -> bool {
     matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut)
 }
 
-/// Replays the hello on the next candidate while every relay stays silent.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the ladder needs the client, the candidates and the payload it replays"
-)]
-fn ladder(
-    mut client: TcpStream,
-    mut upstream: TcpStream,
-    mut index: usize,
-    targets: &[Target],
-    hello: &[u8],
-    host: &str,
-    port: u16,
-    health: &Health,
-) -> std::io::Result<()> {
-    loop {
-        let label = targets[index].label();
-        if upstream.write_all(hello).is_err() {
-            debug(&format!("{label} dropped the TLS hello"));
-        } else {
-            match first_byte(&mut upstream) {
-                Ok(answered) => {
-                    health.recovered(&label);
-                    client.write_all(&answered)?;
-                    return pump(client, upstream);
-                }
-                Err(error) => debug(&format!("{label} stalled after the TLS hello: {error}")),
-            }
-        }
-        health.failed(&label);
-        let Some((next, at)) = open(targets, index + 1, host, port, health) else {
-            return Ok(());
-        };
-        upstream = next;
-        index = at;
-    }
-}
-
-/// Reads the first bytes a relay sends back, giving up after [`STALL`].
-fn first_byte(upstream: &mut TcpStream) -> std::io::Result<Vec<u8>> {
-    upstream.set_read_timeout(Some(STALL))?;
-    let mut chunk = [0u8; 8192];
-    let read = upstream.read(&mut chunk);
-    let _ = upstream.set_read_timeout(None);
-    match read {
-        Ok(0) => Err(Error::new(
-            ErrorKind::UnexpectedEof,
-            "the relay closed the tunnel",
-        )),
-        Ok(read) => Ok(chunk[..read].to_vec()),
-        Err(error) => Err(error),
-    }
-}
-
-/// True when the payload holds a whole TLS handshake record, so it can be
-/// replayed on another connection byte for byte.
-fn is_complete_tls(payload: &[u8]) -> bool {
-    payload.len() >= 5
-        && payload[0] == 0x16
-        && payload[1] == 0x03
-        && usize::from(u16::from_be_bytes([payload[3], payload[4]])) + 5 <= payload.len()
-}
-
 /// Candidate addresses for one host, failed relays last.
 ///
 /// A host absent from the table is outside chai: the loopback proxy keeps
@@ -298,147 +231,6 @@ fn targets(host: &str, routes: &Pins, health: &Health, fail_closed: bool) -> Vec
         .into_iter()
         .map(Target::Relay)
         .collect()
-}
-
-/// Opens the first candidate that accepts TCP, starting at `start`.
-fn open(
-    targets: &[Target],
-    start: usize,
-    host: &str,
-    port: u16,
-    health: &Health,
-) -> Option<(TcpStream, usize)> {
-    for (index, target) in targets.iter().enumerate().skip(start) {
-        let result = match target {
-            Target::Relay(address) => dial_address(address, port),
-            Target::Direct => dial_direct(host, port),
-        };
-        match result {
-            Ok(stream) => {
-                crate::keepalive::tune_stream(&stream);
-                return Some((stream, index));
-            }
-            Err(error) => {
-                let label = target.label();
-                debug(&format!("{label} failed: {error}"));
-                health.failed(&label);
-            }
-        }
-    }
-    None
-}
-
-/// Opens a candidate, retrying the whole set for [`CONNECT_GRACE`].
-fn open_retry(
-    targets: &[Target],
-    host: &str,
-    port: u16,
-    health: &Health,
-) -> Option<(TcpStream, usize)> {
-    let started = std::time::Instant::now();
-    if targets.is_empty() {
-        return None;
-    }
-    loop {
-        if let Some(found) = open(targets, 0, host, port, health) {
-            return Some(found);
-        }
-        if started.elapsed() >= CONNECT_GRACE {
-            return None;
-        }
-        debug("no relay reachable yet; waiting for the uplink");
-        thread::sleep(CONNECT_PAUSE);
-    }
-}
-
-fn dial_address(address: &str, port: u16) -> std::io::Result<TcpStream> {
-    if let Some(proxy) = crate::warp::proxy() {
-        return dial_socks5(proxy, address, port);
-    }
-    let socket = if let Ok(parsed) = address.parse::<IpAddr>() {
-        SocketAddr::new(parsed, port)
-    } else {
-        format!("{address}:{port}")
-            .to_socket_addrs()?
-            .next()
-            .ok_or_else(|| Error::other("relay address did not resolve"))?
-    };
-    TcpStream::connect_timeout(&socket, Duration::from_secs(DIAL))
-}
-
-/// Opens a relay TCP connection through the configured loopback SOCKS5 proxy
-/// (an external WARP MASQUE client).
-fn dial_socks5(proxy: SocketAddr, address: &str, port: u16) -> std::io::Result<TcpStream> {
-    let mut stream = TcpStream::connect_timeout(&proxy, Duration::from_secs(DIAL))?;
-    let timeout = Some(Duration::from_secs(DIAL));
-    stream.set_read_timeout(timeout)?;
-    stream.set_write_timeout(timeout)?;
-    // Greeting: version 5, one method, no authentication.
-    stream.write_all(&[0x05, 0x01, 0x00])?;
-    let mut greeting = [0u8; 2];
-    stream.read_exact(&mut greeting)?;
-    if greeting != [0x05, 0x00] {
-        return Err(Error::other("WARP SOCKS5 proxy refused the handshake"));
-    }
-    let mut request = vec![0x05, 0x01, 0x00];
-    match address.parse::<IpAddr>() {
-        Ok(IpAddr::V4(ip)) => {
-            request.push(0x01);
-            request.extend_from_slice(&ip.octets());
-        }
-        Ok(IpAddr::V6(ip)) => {
-            request.push(0x04);
-            request.extend_from_slice(&ip.octets());
-        }
-        Err(_) => {
-            if address.len() > 255 {
-                return Err(Error::other("relay host name is too long for SOCKS5"));
-            }
-            request.push(0x03);
-            request.push(address.len() as u8);
-            request.extend_from_slice(address.as_bytes());
-        }
-    }
-    request.extend_from_slice(&port.to_be_bytes());
-    stream.write_all(&request)?;
-    let mut reply = [0u8; 4];
-    stream.read_exact(&mut reply)?;
-    if reply[0] != 0x05 || reply[1] != 0x00 {
-        return Err(Error::other(format!(
-            "WARP SOCKS5 proxy could not reach {address}:{port} (code {})",
-            reply[1]
-        )));
-    }
-    let extra = match reply[3] {
-        0x01 => 4 + 2,
-        0x04 => 16 + 2,
-        0x03 => {
-            let mut length = [0u8; 1];
-            stream.read_exact(&mut length)?;
-            usize::from(length[0]) + 2
-        }
-        _ => {
-            return Err(Error::other(
-                "WARP SOCKS5 proxy returned an invalid address",
-            ));
-        }
-    };
-    let mut bind = vec![0u8; extra];
-    stream.read_exact(&mut bind)?;
-    stream.set_read_timeout(None)?;
-    stream.set_write_timeout(None)?;
-    Ok(stream)
-}
-
-fn dial_direct(host: &str, port: u16) -> std::io::Result<TcpStream> {
-    let mut last = Error::other("no addresses");
-    for socket in (host, port).to_socket_addrs()? {
-        match TcpStream::connect_timeout(&socket, Duration::from_secs(DIAL)) {
-            Ok(stream) => return Ok(stream),
-            Err(failure) => last = failure,
-        }
-    }
-    Err(last)
 }
 
 /// Copies both directions until either side closes.

@@ -95,6 +95,16 @@ impl Proxy {
     /// not loopback or on the WSL private range, and `token` is demanded from
     /// every peer that is not loopback.
     pub(crate) fn start_on(port: u16, pins: Pins, token: Option<String>) -> std::io::Result<Self> {
+        Self::start_on_with_events(port, pins, token, None)
+    }
+
+    /// Starts the proxy and attaches the service event log.
+    pub(crate) fn start_on_with_events(
+        port: u16,
+        pins: Pins,
+        token: Option<String>,
+        events: Option<Arc<crate::events::Events>>,
+    ) -> std::io::Result<Self> {
         let listener = TcpListener::bind((bind_address(), port))?;
         let port = listener.local_addr()?.port();
         listener.set_nonblocking(true)?;
@@ -116,6 +126,7 @@ impl Proxy {
             fail_closed: Arc::clone(&fail_closed),
             token: Arc::new(token),
             active: Arc::new(AtomicUsize::new(0)),
+            events,
         };
         let living = Arc::clone(&alive);
         thread::spawn(move || {
@@ -205,6 +216,22 @@ impl Proxy {
         routes.get(host).and_then(|list| list.first()).cloned()
     }
 
+    /// Every relay address currently pinned for any host, sorted and unique.
+    pub(crate) fn addresses(&self) -> Vec<String> {
+        let mut all = std::collections::BTreeSet::new();
+        if let Ok(routes) = self.routes.read() {
+            for address in routes.values().flatten() {
+                all.insert(address.clone());
+            }
+        }
+        if let Ok(plan) = self.plan_routes.read() {
+            for address in plan.values().flatten() {
+                all.insert(address.clone());
+            }
+        }
+        all.into_iter().collect()
+    }
+
     /// Asks the accept loop to stop.
     pub(crate) fn stop(&self) {
         self.running.store(false, Ordering::Relaxed);
@@ -220,6 +247,7 @@ struct Shared {
     fail_closed: Arc<AtomicBool>,
     token: Arc<Option<String>>,
     active: Arc<AtomicUsize>,
+    events: Option<Arc<crate::events::Events>>,
 }
 
 fn serve(listener: TcpListener, stop: Arc<AtomicBool>, shared: Shared) {
@@ -307,6 +335,7 @@ fn spawn_connection(stream: TcpStream, peer: IpAddr, shared: &Shared) {
     let accepted = Arc::clone(&shared.accepted);
     let health = Arc::clone(&shared.health);
     let active = Arc::clone(&shared.active);
+    let events = shared.events.clone();
     let fail_closed = shared.fail_closed.load(Ordering::Relaxed);
     active.fetch_add(1, Ordering::Relaxed);
     let spawned = thread::Builder::new()
@@ -314,7 +343,14 @@ fn spawn_connection(stream: TcpStream, peer: IpAddr, shared: &Shared) {
         .spawn(move || {
             accepted.fetch_add(1, Ordering::Relaxed);
             let snapshot = snapshot(&routes, &plan_routes);
-            let _ = tunnel::handle(stream, &snapshot, &health, required.as_deref(), fail_closed);
+            let _ = tunnel::handle(
+                stream,
+                &snapshot,
+                &health,
+                required.as_deref(),
+                fail_closed,
+                events.as_deref(),
+            );
             active.fetch_sub(1, Ordering::Relaxed);
         });
     if spawned.is_err() {

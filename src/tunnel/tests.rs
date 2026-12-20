@@ -1,4 +1,5 @@
 use super::*;
+use std::time::Instant;
 
 #[test]
 fn finds_header_boundary() {
@@ -61,7 +62,8 @@ fn an_unknown_host_passes_direct_but_a_blocked_entry_is_refused_in_fail_closed()
 #[test]
 fn fail_closed_returns_a_502_without_dialling_the_target() {
     let health = Health::default();
-    assert!(open_retry(&[], "example.com", 443, &health).is_none());
+    let mut last = None;
+    assert!(open_retry(&[], "example.com", 443, &health, &mut last).is_none());
     assert_eq!(health.epoch(), 0, "nothing was dialled or recorded");
 }
 
@@ -88,12 +90,14 @@ fn failed_relays_are_tried_last() {
 fn the_connect_grace_runs_before_the_502() {
     let health = Health::default();
     let targets = vec![Target::Relay("127.0.0.1".to_owned())];
-    let started = std::time::Instant::now();
+    let started = Instant::now();
     // Windows takes seconds to refuse a filtered low port, so the test
     // checks the wait and the recorded failure, not the retry count.
-    assert!(open_retry(&targets, "example.com", 1, &health).is_none());
+    let mut last = None;
+    assert!(open_retry(&targets, "example.com", 1, &health, &mut last).is_none());
     assert!(started.elapsed() >= CONNECT_GRACE);
     assert!(health.epoch() >= 1, "the failed dial is recorded");
+    assert!(last.unwrap_or_default().contains("failed"));
 }
 
 #[test]
@@ -152,7 +156,7 @@ fn a_silent_relay_is_skipped_for_the_next_one() {
         vec!["::1".to_owned(), "127.0.0.1".to_owned()],
     );
     let (accepted, _) = server.accept().unwrap();
-    handle(accepted, &pins, &health, None, false).unwrap();
+    handle(accepted, &pins, &health, None, false, None).unwrap();
 
     let reply = client.join().unwrap();
     let text = String::from_utf8_lossy(&reply);
@@ -166,13 +170,14 @@ fn a_silent_relay_is_skipped_for_the_next_one() {
 #[test]
 fn a_dead_path_answers_with_the_reason_in_the_body() {
     let relay_only = vec![Target::Relay("45.91.138.24".to_owned())];
-    let answer = gateway_timeout(&relay_only);
+    let answer = gateway::timeout_body(&relay_only, "example.com", None);
     assert!(answer.starts_with("HTTP/1.1 502 Bad Gateway"));
     assert!(answer.contains("Content-Length:"));
     assert!(answer.contains("`chai check`"));
+    assert!(answer.contains("example.com"));
 
     let direct = vec![Target::Direct];
-    let answer = gateway_timeout(&direct);
+    let answer = gateway::timeout_body(&direct, "example.com", None);
     assert!(answer.contains("no relay is configured"));
 }
 
@@ -202,6 +207,7 @@ fn one_connect(head: &str, token: Option<&str>) -> String {
         &Health::default(),
         token.as_deref(),
         false,
+        None,
     )
     .expect("handled");
     client.join().expect("client")

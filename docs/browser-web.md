@@ -186,7 +186,8 @@ This is why `chai web --dry-run` also prints a `tr.rbxcdn.com` line.
 - Port 53 may be taken by a DNS filter or another VPN client; the command reports it.
   `chai web` binds the relay before writing resolver files, so a busy port changes
   nothing. An existing local DNS relay from another tool (for example `ag_dns`) must be
-  stopped first.
+  stopped first. A TUN client with a WFP filter can block UDP/53 on loopback while the port
+  is free; `chai doctor` names the tunnel in that case.
 - IPv6: only A records are answered and `AAAA` is suppressed, so there is nothing to
   prefer.
 

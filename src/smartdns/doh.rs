@@ -76,6 +76,15 @@ pub(super) fn query(provider: &str, name: &str, timeout: u64) -> Option<Vec<Ipv4
     (!answers.is_empty()).then_some(answers)
 }
 
+/// Bootstrap addresses pinned for the published `DoH` endpoints.
+#[cfg(any(windows, test))]
+pub(super) fn bootstraps() -> Vec<String> {
+    ENDPOINTS
+        .iter()
+        .map(|(_, endpoint)| endpoint.bootstrap.to_owned())
+        .collect()
+}
+
 /// The endpoint for a provider address, or `None` when it publishes none.
 fn endpoint(provider: &str) -> Option<&'static Endpoint> {
     ENDPOINTS

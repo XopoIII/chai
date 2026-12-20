@@ -215,6 +215,18 @@ fn now() -> u64 {
         .map_or(0, |duration| duration.as_secs())
 }
 
+/// Public provider addresses for the routing plan and the optional TUN bypass.
+#[cfg(any(windows, test))]
+pub(crate) fn provider_addresses(config: &Config) -> Vec<String> {
+    providers(config)
+}
+
+/// Provider addresses that also bootstrap their `DoH` endpoints.
+#[cfg(any(windows, test))]
+pub(crate) fn doh_bootstraps() -> Vec<String> {
+    doh::bootstraps()
+}
+
 /// Provider addresses: the config list when set, the shipped and cached list otherwise.
 pub(super) fn providers(config: &Config) -> Vec<String> {
     if config.smart_dns_providers.is_empty() {

@@ -35,8 +35,27 @@ pub(crate) fn checks(config: &Config) -> Vec<Check> {
     if let Some(check) = registry_proxy_check(config) {
         checks.push(check);
     }
+    checks.extend(tun_checks());
     checks.extend(resolver_checks());
     checks
+}
+
+/// Reports an active TUN/VPN default route as a hint, not a failure.
+///
+/// A full tunnel is a supported setup: the relay is simply reached through it.
+/// Naming the adapter makes a later 502 or refused relay easier to place.
+fn tun_checks() -> Vec<Check> {
+    let Some(label) = crate::tun::describe() else {
+        return Vec::new();
+    };
+    vec![Check {
+        name: "tun".to_owned(),
+        ok: true,
+        detail: format!(
+            "default route via {label}; relay traffic crosses the tunnel - \
+             if exits are refused, keep chai's relay outside it"
+        ),
+    }]
 }
 
 /// True when an address belongs to a range a fake-IP tunnel hands out.

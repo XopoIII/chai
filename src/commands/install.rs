@@ -213,6 +213,8 @@ pub(crate) fn uninstall(style: &Style, args: &Args) -> ExitCode {
     } else {
         style.ok("service", "stopped and removed");
     }
+    #[cfg(windows)]
+    crate::tunroute::cleanup(style);
     match web::revert() {
         Ok(paths) if paths.is_empty() => web::clear_state(),
         Ok(paths) => {

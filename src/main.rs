@@ -22,6 +22,7 @@ mod egress;
 #[cfg(windows)]
 mod elevate;
 mod environment;
+mod events;
 mod foreign;
 mod geo;
 mod google;
@@ -64,7 +65,9 @@ mod snapshot;
 mod task;
 mod term;
 mod theme;
+mod tun;
 mod tunnel;
+mod tunroute;
 mod ui;
 mod users;
 mod vendor;

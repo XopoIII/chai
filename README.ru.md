@@ -240,6 +240,7 @@ ecs_subnet = 45.131.64.0/24
 relay_list = https://raw.githubusercontent.com/XopoIII/chai/main/relays.txt
 smart_dns = yes
 smart_dns_fallback = yes
+# tun_bypass = no
 # relay_rotate = /usr/bin/ssh -i /etc/chai/rotate_key root@relay rotate
 # smart_dns_providers = 193.233.112.88, 153.80.200.170
 # providers_list = https://raw.githubusercontent.com/XopoIII/chai/main/providers.txt
@@ -291,6 +292,18 @@ chai и VPN уживаются: chai маршрутизирует только �
   `chai check` и, если всё зелёное, оставь как есть.
 - Split tunnel: выведи relay chai из туннеля. Адреса берутся из `chai relay list` и
   `chai web --dry-run`; адрес Smart DNS может меняться, поэтому проверяй после переключения.
+- `chai doctor` добавляет строку `tun`, когда default-маршрутом владеет TUN/VPN. TUN-клиент
+  может блокировать loopback UDP/53 (WFP-фильтры Happ/xray) или сниффить TLS SNI и уводить
+  relay через выход VPN; тогда строка `local dns` называет туннель. Добавь chai, `agy` и
+  Antigravity в split-tunnel или per-app direct list клиента и не добавляй
+  `*.googleapis.com` в `directSites`: эти имена должны попадать в relay.
+- В Windows `tun_bypass = yes` держит активные relay и Smart DNS-адреса вне туннеля
+  `/32`-маршрутами через физический шлюз. Служба отслеживает их и удаляет, когда пропадает
+  туннель, опция или служба; режим опциональный, full tunnel остаётся по умолчанию.
+- `502` называет хост и последнюю ошибку соединения в теле ответа, а лог службы пишет
+  строку `proxy 502` с ограничением частоты. Если первый relay задерживается больше
+  мгновения, следующий кандидат проверяется параллельно; здоровый первый выбор по-прежнему
+  открывает только одно соединение.
 - После подключения или отключения VPN служба сама подхватывает новый DNS upstream за
   полминуты; `chai service restart` делает это сразу.
 - Kill switch, блокирующий трафик вне туннеля, должен пропускать relay — иначе нужен full
@@ -302,7 +315,7 @@ chai и VPN уживаются: chai маршрутизирует только �
 
 ## Безопасность
 
-- `chai` и `chai run` ничего не меняют на диске. Системные файлы пишет только `chai install`.
+- `chai` и `chai run` ничего не меняют на диске. Системные файлы и опциональные маршруты пишут только `chai install`, `chai uninstall` и установленная служба; `chai uninstall` удаляет всё это.
 - Файлы резолвера, принадлежащие другому инструменту, никогда не перезаписываются без
   `--force`.
 - `chai patch apply` меняет проверку аккаунта в бинарнике `agy`, в language server

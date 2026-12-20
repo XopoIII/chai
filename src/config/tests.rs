@@ -169,3 +169,11 @@ fn smart_dns_fallback_defaults_on_and_can_be_disabled() {
     assert!(Config::parse("smart_dns_fallback = yes\n").smart_dns_fallback);
     assert!(!Config::parse("relay_fallback = off\n").smart_dns_fallback);
 }
+
+#[test]
+fn tun_bypass_is_opt_in() {
+    assert!(!Config::default().tun_bypass);
+    assert!(Config::parse("tun_bypass = yes\n").tun_bypass);
+    assert!(Config::parse("tun_split = on\n").tun_bypass);
+    assert!(!Config::parse("tun_bypass = no\n").tun_bypass);
+}

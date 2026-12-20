@@ -95,10 +95,14 @@ answers with "the application is damaged" instead of the usual warning.
 
 chai signs the patched binary ad hoc and then re-signs the enclosing bundle, which rewrites
 the seal over the new bytes. An IDE `app.asar` or script inside the bundle is rewritten in
-place and the enclosing bundle is re-signed the same way. If the bundle cannot be signed, the
-original resource is put back: it still carries the signature Google shipped, so the
-untouched seal is valid again. `chai doctor` verifies the seal and names the bundle when it
-does not hold.
+place and the enclosing bundle is re-signed the same way. If signing or verification fails,
+the original resource is put back: it still carries the signature Google shipped, so the
+untouched seal is valid again. Language servers are patched before the IDE gate, so the
+last bundle signing covers every resource changed in one run.
+
+`codesign --verify --deep --strict` runs after every re-sign and in `chai doctor`; the
+doctor row quotes the first `codesign` reason (`invalid Info.plist`, a modified sealed
+resource) and names the bundle when the seal does not hold.
 
 ## After an Antigravity update
 

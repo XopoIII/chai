@@ -21,6 +21,8 @@ use crate::web as browser;
 mod refusal;
 mod repatch;
 mod rotate;
+#[cfg(test)]
+mod tests;
 
 const TICK: Duration = Duration::from_secs(1);
 const REFRESH_TICKS: u32 = 300;
@@ -34,6 +36,10 @@ const WATCH_PAUSE: Duration = Duration::from_secs(60);
 const WATCH_DOWN_PAUSE: Duration = Duration::from_secs(15);
 
 /// Long-running mode started by the platform service manager.
+#[expect(
+    clippy::too_many_lines,
+    reason = "the service loop is the readable order of startup and tick steps"
+)]
 pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     rotate_log();
     // The Windows task runs without a console, so stdout goes nowhere. Mirror
@@ -111,6 +117,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
             &mut routes,
             ticks,
         );
+        maintain_tun_bypass(style, &config, proxy.as_ref(), rebuild, ticks);
         planning = settle_plan(
             style,
             &config,
@@ -142,6 +149,20 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     shutdown(style, resolver, proxy)
 }
 
+/// Reconciles the opt-in Windows bypass routes when the relay set changes.
+fn maintain_tun_bypass(
+    style: &Style,
+    config: &Config,
+    proxy: Option<&Proxy>,
+    rebuild: bool,
+    ticks: u32,
+) {
+    if rebuild || ticks.is_multiple_of(WATCH_TICKS) {
+        let addresses = proxy.map_or_default(Proxy::addresses);
+        crate::tunroute::maintain(style, config, &addresses);
+    }
+}
+
 /// Stops the listeners and restores the browser resolver files.
 fn shutdown(style: &Style, resolver: Option<DnsRelay>, proxy: Option<Proxy>) -> ExitCode {
     if let Some(relay) = &resolver {
@@ -150,6 +171,7 @@ fn shutdown(style: &Style, resolver: Option<DnsRelay>, proxy: Option<Proxy>) -> 
     if let Some(active) = &proxy {
         active.stop();
     }
+    crate::tunroute::cleanup(style);
     match browser::revert() {
         Ok(paths) if paths.is_empty() => {}
         Ok(paths) => style.ok(
@@ -428,7 +450,8 @@ fn update_tick(style: &Style, config: &Config, announced: &mut Option<String>) {
 }
 
 fn start_proxy(style: &Style, config: &Config, pins: Pins, summary: &str) -> Option<Proxy> {
-    match Proxy::start_on(config.proxy_port, pins, config.wsl_token.clone()) {
+    let events = crate::events::Events::service().map(std::sync::Arc::new);
+    match Proxy::start_on_with_events(config.proxy_port, pins, config.wsl_token.clone(), events) {
         Ok(started) => {
             started.set_fail_closed(config.fail_closed);
             style.ok("proxy", &format!("{} · relay {summary}", started.url()));
@@ -457,44 +480,5 @@ fn rotate_log() {
         && let Ok(file) = std::fs::OpenOptions::new().write(true).open(&path)
     {
         let _ = file.set_len(0);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_failed_connection_asks_for_one_switch_per_pause() {
-        let proxy = Proxy::start(Pins::new()).unwrap();
-        let mut failures = 0;
-        let mut switched = None;
-        assert!(!switch_due(Some(&proxy), &mut failures, &mut switched));
-        proxy.record_failure("45.131.64.204");
-        assert!(switch_due(Some(&proxy), &mut failures, &mut switched));
-        proxy.record_failure("45.131.64.204");
-        assert!(!switch_due(Some(&proxy), &mut failures, &mut switched));
-    }
-
-    #[test]
-    fn without_a_proxy_there_is_nothing_to_switch() {
-        let mut failures = 0;
-        let mut switched = None;
-        assert!(!switch_due(None, &mut failures, &mut switched));
-    }
-
-    #[test]
-    fn a_broken_surface_rebuilds_at_most_once_per_pause() {
-        let mut last = None;
-        assert!(!watch_due(false, false, &mut last));
-        assert!(watch_due(true, false, &mut last));
-        assert!(!watch_due(true, false, &mut last));
-    }
-
-    #[test]
-    fn a_down_uplink_also_rate_limits_the_retry() {
-        let mut last = None;
-        assert!(watch_due(true, true, &mut last));
-        assert!(!watch_due(true, true, &mut last));
     }
 }

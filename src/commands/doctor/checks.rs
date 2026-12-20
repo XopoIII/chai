@@ -81,15 +81,24 @@ pub(super) fn local_dns_check(config: &Config) -> Option<Check> {
     let anchor = web_anchor(config);
     let addresses = crate::dns::query(53, &anchor);
     if addresses.as_ref().is_none_or(Vec::is_empty) {
-        return Some(Check {
-            name: "local dns".to_owned(),
-            ok: false,
-            detail: match crate::environment::port_owner(53) {
+        let detail = if let Some(tun) = crate::tun::describe() {
+            format!(
+                "rules exist but 127.0.0.1:53 does not answer while TUN {tun} is active; \
+                 a VPN/WFP filter may block UDP/53 on loopback - add chai, agy and Antigravity \
+                 to its split-tunnel/per-app direct list"
+            )
+        } else {
+            match crate::environment::port_owner(53) {
                 Some(owner) => format!(
                     "rules exist but 127.0.0.1:53 does not answer; the port belongs to {owner}"
                 ),
                 None => "rules exist but 127.0.0.1:53 does not answer; `chai service start` or `chai revert`".to_owned(),
-            },
+            }
+        };
+        return Some(Check {
+            name: "local dns".to_owned(),
+            ok: false,
+            detail,
         });
     }
     if let Some(v6) = crate::dns::query_aaaa(53, &anchor)

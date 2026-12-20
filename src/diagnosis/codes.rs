@@ -39,7 +39,8 @@ fn exact(name: &str) -> Option<(&'static str, Zone, &'static str)> {
         "local dns" => (
             "dns_rules",
             Zone::Environment,
-            "run `chai web` again and free port 53 if another process owns it",
+            "run `chai web` again; if a VPN/TUN is on, allow chai in its split-tunnel/per-app \
+             list or free loopback UDP/53",
         ),
         "dns path" => (
             "dns_path",
@@ -55,6 +56,11 @@ fn exact(name: &str) -> Option<(&'static str, Zone, &'static str)> {
             "warp_proxy",
             Zone::Network,
             "start the local WARP MASQUE SOCKS5 client or remove `warp_proxy =`",
+        ),
+        "tun" => (
+            "tun_route",
+            Zone::Environment,
+            "if the VPN exit is refused, exclude chai's relay from the tunnel or use split-tunnel",
         ),
         "fake-ip tun" => (
             "fake_ip_tun",

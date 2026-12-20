@@ -42,6 +42,9 @@ pub(crate) struct Config {
     /// their last relay or answer no address, and the proxy refuses a host with
     /// no relay instead of dialling it directly.
     pub(crate) fail_closed: bool,
+    /// Windows only: keep relay and Smart DNS addresses outside a TUN default
+    /// route by pinning /32 routes through the physical gateway.
+    pub(crate) tun_bypass: bool,
     /// Secret a WSL distribution presents when it reaches the proxy over the
     /// host interface. Loopback peers never need it.
     pub(crate) wsl_token: Option<String>,
@@ -75,6 +78,7 @@ impl Default for Config {
             smart_dns_providers: Vec::new(),
             smart_dns_doh: true,
             fail_closed: false,
+            tun_bypass: false,
             wsl_token: None,
             warp_proxy: None,
         }
@@ -300,6 +304,12 @@ impl Config {
                         "1" | "yes" | "true" | "on"
                     );
                 }
+                "tun_bypass" | "tun_split" => {
+                    config.tun_bypass = matches!(
+                        value.to_ascii_lowercase().as_str(),
+                        "1" | "yes" | "true" | "on"
+                    );
+                }
                 "smart_dns_provider" | "smart_dns_providers" => {
                     config.smart_dns_providers.extend(
                         value
@@ -365,6 +375,7 @@ impl Config {
             && self.smart_dns_fallback == other.smart_dns_fallback
             && self.relay_rotate == other.relay_rotate
             && self.fail_closed == other.fail_closed
+            && self.tun_bypass == other.tun_bypass
             && left_providers == right_providers
     }
 
@@ -447,7 +458,12 @@ smart_dns_fallback = yes\n\
 # is missing: browser names keep their last relay or answer no address, and\n\
 # the proxy returns 502 for a protected host marked blocked instead of\n\
 # dialling it direct; unrelated hosts still pass through the proxy.\n\
-# fail_closed = no\n";
+# fail_closed = no\n\
+# tun_bypass - Windows only: when a TUN/VPN default route is active, keep the\n\
+# active relay and Smart DNS endpoint addresses outside the tunnel with /32\n\
+# routes through the physical gateway. Routes are removed when the tunnel or\n\
+# service stops and by `chai uninstall`. Opt-in; full-tunnel VPN stays default.\n\
+# tun_bypass = no\n";
 
 #[cfg(test)]
 mod tests;

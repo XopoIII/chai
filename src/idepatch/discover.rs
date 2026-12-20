@@ -94,6 +94,23 @@ fn candidates_in(root: &Path) -> Vec<PathBuf> {
             found.push(path);
         }
     }
+    for base in ["", "resources/app", "Contents/Resources/app"] {
+        let directory = if base.is_empty() {
+            root.to_path_buf()
+        } else {
+            root.join(base)
+        };
+        let package = directory.join("package.json");
+        if !package.is_file() {
+            continue;
+        }
+        for candidate in crate::asar::package_main_candidates(&package) {
+            let path = directory.join(candidate);
+            if path.is_file() && !found.contains(&path) {
+                found.push(path);
+            }
+        }
+    }
     found
 }
 
@@ -279,5 +296,23 @@ mod tests {
         collect_editor_extensions(&home.join(".vscode/extensions"), &mut roots);
         assert_eq!(roots, vec![wanted]);
         let _ = fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn finds_a_loose_script_named_by_package_json_main() {
+        let root = std::env::temp_dir().join(format!("chai-idepatch-main-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let app = root.join("resources/app");
+        fs::create_dir_all(app.join("dist")).expect("dir");
+        fs::write(
+            app.join("package.json"),
+            b"{\"version\":\"2.10.0\",\"main\":\"dist/entry.js\"}",
+        )
+        .expect("package");
+        let script = app.join("dist/entry.js");
+        fs::write(&script, b"console.log('entry')").expect("script");
+        let found = candidates_in(&root);
+        assert!(found.contains(&script), "{found:?}");
+        let _ = fs::remove_dir_all(&root);
     }
 }

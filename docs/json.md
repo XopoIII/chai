@@ -43,7 +43,7 @@ documented as ordered.
 | Field | Meaning |
 | --- | --- |
 | `checks[].name` | the row label; relay rows carry the address |
-| `checks[].code` | stable identifier, for branching: `relay_probe`, `relay_region_refused`, `service`, `proxy`, `dns_rules`, `fake_ip_tun`, `smart_dns`, `bundle_signature`, `config_perms`, `hosts_encoding`, `foreign_proxy`, `client_build`, `client_patch`, `model_access`, ... |
+| `checks[].code` | stable identifier, for branching: `relay_probe`, `relay_region_refused`, `service`, `proxy`, `dns_rules`, `tun_route`, `fake_ip_tun`, `smart_dns`, `bundle_signature`, `config_perms`, `hosts_encoding`, `foreign_proxy`, `client_build`, `client_patch`, `model_access`, ... |
 | `checks[].zone` | who can fix it: `network`, `environment`, `service`, `client`, `account`, `setup` or `unknown` |
 | `checks[].severity` | `ok`, `warning`, or `critical` for a dead proxy, a stopped service and a TUN that owns DNS |
 | `checks[].ok` | false when the row needs attention; the exit code is 1 if any is false |
