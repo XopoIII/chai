@@ -5,6 +5,29 @@ All notable changes to chai are recorded here. The format follows
 [semantic versioning](https://semver.org/). The Russian mirror is
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.35.0 - 2026-12-20
+
+### Added
+
+- Windows path resolution follows user-owned junctions when `canonicalize` answers
+  `ERROR_UNTRUSTED_MOUNT_POINT` (448), walking a bounded `read_link` chain of at most eight
+  hops; discovery, deduplication, process matching, backups and path comparisons use it.
+- `chai patch apply`, `chai patch restore --yes`, `chai install` and `chai doctor --fix`
+  stop the Antigravity app holding an IDE `main.js` or `app.asar` before replacing it,
+  matching only executables inside the install root; `chai patch apply` asks first unless
+  `--yes` is passed.
+- Atomic replacements on Windows retry a busy file for two seconds before reporting it.
+
+### Changed
+
+- Regression tests assert that a partially patched CLI copy stays `partially patched` until
+  the remaining stock gate is written, and that a failed IDE write leaves the copy `stock`.
+
+### Documentation
+
+- `docs/patch.md` and the Russian mirror document closing the running Antigravity app
+  during IDE gate patching and the `--yes` confirmation.
+
 ## 0.34.0 - 2026-12-19
 
 ### Added
