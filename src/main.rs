@@ -36,6 +36,7 @@ mod lspatch;
 mod matrix;
 mod modelstamp;
 mod patch;
+mod path_resolve;
 mod pe;
 mod plan;
 mod planner;

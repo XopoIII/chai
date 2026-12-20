@@ -75,6 +75,22 @@ fn an_adaptive_gate_is_applied_with_its_own_bytes() {
 }
 
 #[test]
+fn a_partially_patched_cli_copy_is_partial_and_finishes_as_patched() {
+    let mut data = vec![0u8; 8];
+    data.extend_from_slice(&[
+        0x48, 0x85, 0xC0, 0x0F, 0x84, 0, 0, 0, 0, 0x80, 0x78, 0x08, 0x00, 0x0F, 0x85, 0, 0, 0, 0,
+    ]);
+    let mut backend = x64_backend(&[0x48, 0x89, 0xC8]);
+    backend[18..22].copy_from_slice(&[0x90, 0x90, 0x90, 0x90]);
+    data.extend_from_slice(&backend);
+    assert_eq!(classify_state(&data), State::Partial);
+    let set = collect_gates(&data);
+    assert_eq!(set.stock.len(), 1);
+    let finished = apply_gates(&data, &set.stock).expect("finish the stock gate");
+    assert_eq!(classify_state(&finished), State::Patched);
+}
+
+#[test]
 fn an_adaptive_gate_outside_the_file_is_refused() {
     let data = vec![0x75, 0x20];
     let gate = Gate::Adaptive(BranchPatch {

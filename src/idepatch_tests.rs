@@ -1,5 +1,60 @@
 use super::*;
 
+#[test]
+fn an_install_root_owns_only_paths_inside_it() {
+    let roots = vec![
+        PathBuf::from("/opt/Antigravity"),
+        PathBuf::from("/opt/Antigravity IDE"),
+    ];
+    assert_eq!(
+        discover::root_of(Path::new("/opt/Antigravity/resources/app.asar"), &roots),
+        Some(PathBuf::from("/opt/Antigravity"))
+    );
+    assert_eq!(
+        discover::root_of(Path::new("/opt/Antigravity IDE/out/main.js"), &roots),
+        Some(PathBuf::from("/opt/Antigravity IDE"))
+    );
+    assert_eq!(
+        discover::root_of(Path::new("/opt/Other/resources/app.asar"), &roots),
+        None
+    );
+}
+
+#[test]
+#[cfg(unix)]
+fn a_failed_ide_apply_leaves_the_copy_stock() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = std::env::temp_dir().join(format!("chai-idepatch-fail-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let path = dir.join("main.js");
+    let original = b"const ok = resetIsTierGCPTos() , this.isGoogleInternal;";
+    std::fs::write(&path, original).expect("fixture");
+    let target = Target {
+        path: path.clone(),
+        version: "2.10.0".to_owned(),
+        size: original.len() as u64,
+    };
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).expect("read-only");
+    if std::fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(dir.join("probe"))
+        .is_ok()
+    {
+        let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755));
+        let _ = std::fs::remove_dir_all(&dir);
+        return;
+    }
+    let error = apply(&target).expect_err("read-only directory must fail");
+    assert!(!error.is_empty(), "{error}");
+    assert_eq!(state(&path).expect("state"), State::Stock);
+    assert_eq!(std::fs::read(&path).expect("copy"), original);
+    let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 fn fixture_asar() -> Vec<u8> {
     let js = b"x(); resetIsTierGCPTos(), this.isGoogleInternal; y()";
     let node = format!("{{\"size\":{},\"offset\":\"0\"}}", js.len());

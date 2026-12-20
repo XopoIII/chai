@@ -18,7 +18,7 @@ pub(crate) fn run(style: &Style, action: Option<&str>, confirm: bool) -> ExitCod
         "status" => status(style),
         "backup" => backup(style),
         "restore" => restore(style, confirm),
-        "apply" => apply(style),
+        "apply" => apply(style, confirm),
         other => {
             style.err("patch", &format!("unknown action: {other}"));
             style.hint("use status, backup, restore or apply");
@@ -28,7 +28,7 @@ pub(crate) fn run(style: &Style, action: Option<&str>, confirm: bool) -> ExitCod
 }
 
 /// Patches every copy found: the CLI first, then the language server.
-fn apply(style: &Style) -> ExitCode {
+fn apply(style: &Style, confirm: bool) -> ExitCode {
     let mut failed = false;
     let installs = crate::provider::installed();
     if installs.is_empty() {
@@ -93,7 +93,7 @@ fn apply(style: &Style) -> ExitCode {
         }
     }
     failed |= !patch_servers(style);
-    failed |= !patch_gate::apply(style);
+    failed |= !patch_gate::apply(style, confirm);
     if failed {
         ExitCode::from(1)
     } else {

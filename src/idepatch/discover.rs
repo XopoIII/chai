@@ -25,6 +25,26 @@ const SCRIPT_CANDIDATES: [&str; 9] = [
     "extension.js",
 ];
 
+/// The install root `path` belongs to, when it is one of the app roots.
+pub(super) fn install_root_of(path: &Path) -> Option<PathBuf> {
+    let roots = install_roots();
+    root_of(path, &roots)
+}
+
+/// The first root that contains `path`, comparing resolved forms as well.
+pub(super) fn root_of(path: &Path, roots: &[PathBuf]) -> Option<PathBuf> {
+    roots
+        .iter()
+        .find(|root| {
+            path.starts_with(root)
+                || crate::path_resolve::canonicalize(path)
+                    .ok()
+                    .zip(crate::path_resolve::canonicalize(root).ok())
+                    .is_some_and(|(path, root)| path.starts_with(root))
+        })
+        .cloned()
+}
+
 /// Every IDE script or archive chai can find in the install roots.
 pub(crate) fn targets() -> Vec<Target> {
     let mut roots = install_roots();
@@ -41,7 +61,8 @@ pub(crate) fn targets() -> Vec<Target> {
             if !metadata.is_file() {
                 continue;
             }
-            let resolved = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+            let resolved =
+                crate::path_resolve::canonicalize(&path).unwrap_or_else(|_| path.clone());
             if !seen.insert(resolved.clone()) {
                 continue;
             }

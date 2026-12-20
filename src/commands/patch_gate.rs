@@ -4,7 +4,7 @@ use crate::idepatch;
 use crate::ui::Style;
 
 /// Patches every IDE script and archive gate. Returns false on a real failure.
-pub(super) fn apply(style: &Style) -> bool {
+pub(super) fn apply(style: &Style, confirm: bool) -> bool {
     let targets = idepatch::targets();
     if targets.is_empty() {
         style.info("ide gate", "no Antigravity IDE script found");
@@ -28,7 +28,26 @@ pub(super) fn apply(style: &Style) -> bool {
                 );
             }
             Ok(idepatch::State::Stock | idepatch::State::Partial) => {
-                match crate::ui::spin(style, "patching the IDE gate", || idepatch::apply(target)) {
+                if idepatch::owner_running(&target.path)
+                    && !crate::prompt::confirm(
+                        style,
+                        "Antigravity is running; close it and continue patching?",
+                        confirm,
+                    )
+                {
+                    style.warn(
+                        "ide gate",
+                        &format!(
+                            "{} left untouched: Antigravity is running",
+                            target.path.display()
+                        ),
+                    );
+                    ok = false;
+                    continue;
+                }
+                match crate::ui::spin(style, "patching the IDE gate", || {
+                    idepatch::apply_stopping(target)
+                }) {
                     Ok(applied) => {
                         style.ok(
                             "ide gate",

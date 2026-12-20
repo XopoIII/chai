@@ -167,8 +167,29 @@ fn apply_spans(mut data: Vec<u8>, spans: &[std::ops::Range<usize>]) -> Result<Ve
     Ok(data)
 }
 
+/// True when the app owning `path` (an Antigravity install root) is running.
+pub(crate) fn owner_running(path: &Path) -> bool {
+    discover::install_root_of(path).is_some_and(|root| crate::process::running_under(&root))
+}
+
+/// Stops the app process that holds `path`, when it belongs to an app root.
+fn stop_owner_of(path: &Path) {
+    if let Some(root) = discover::install_root_of(path) {
+        crate::process::stop_under(&root);
+    }
+}
+
 /// Patches every stock IDE gate in one script or archive.
 pub(crate) fn apply(target: &Target) -> Result<Applied, String> {
+    apply_with(target, false)
+}
+
+/// Patches like `apply`, first closing the Antigravity app that holds the file.
+pub(crate) fn apply_stopping(target: &Target) -> Result<Applied, String> {
+    apply_with(target, true)
+}
+
+fn apply_with(target: &Target, close_owner: bool) -> Result<Applied, String> {
     let _lock = crate::atomic::Lock::acquire(&target.path)?;
     let data = std::fs::read(&target.path)
         .map_err(|error| format!("cannot read {}: {error}", target.path.display()))?;
@@ -196,6 +217,9 @@ pub(crate) fn apply(target: &Target) -> Result<Applied, String> {
     };
     let occurrences = scan.spans.len();
     let patched = apply_spans(data.clone(), &scan.spans)?;
+    if close_owner {
+        stop_owner_of(&target.path);
+    }
     write_bytes(&target.path, &patched, &backup)?;
     let verified = matches!(state(&target.path), Ok(State::Patched));
     if !verified {
@@ -244,6 +268,7 @@ pub(crate) fn restore(backup: &Backup) -> Result<(), String> {
         ));
     }
     let _lock = crate::atomic::Lock::acquire(&backup.source)?;
+    stop_owner_of(&backup.source);
     write_bytes(&backup.source, &data, &backup.path)?;
     crate::lspatch::resign::after_resource_restore(&backup.source);
     let restored = std::fs::read(&backup.source)

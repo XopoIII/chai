@@ -103,7 +103,7 @@ fn repair_gates(style: &Style) -> bool {
         ) {
             continue;
         }
-        match crate::idepatch::apply(&target) {
+        match crate::idepatch::apply_stopping(&target) {
             Ok(applied) => {
                 style.ok(
                     "ide gate",

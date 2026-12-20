@@ -13,14 +13,17 @@ use std::time::Duration;
 const RETRIES: u32 = 10;
 const RETRY_WAIT: Duration = Duration::from_millis(200);
 
+pub(crate) fn is_busy(error: &std::io::Error) -> bool {
+    error.kind() == std::io::ErrorKind::PermissionDenied
+        || (cfg!(windows) && matches!(error.raw_os_error(), Some(5 | 32 | 33)))
+}
+
 /// Formats a failed replacement, naming a program that still holds the file.
 pub(crate) fn replacement_error(target: &Path, error: &std::io::Error) -> String {
-    let busy = error.kind() == std::io::ErrorKind::PermissionDenied
-        || (cfg!(windows) && matches!(error.raw_os_error(), Some(5 | 32 | 33)));
     format!(
         "cannot replace {}: {error}{}",
         target.display(),
-        if busy {
+        if is_busy(error) {
             "; the file is still in use, close the program using it and retry"
         } else {
             ""

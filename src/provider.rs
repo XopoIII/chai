@@ -168,7 +168,7 @@ pub(crate) fn installed_paths() -> Vec<PathBuf> {
             continue;
         }
         let path = resolve_link(&path);
-        let key = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+        let key = crate::path_resolve::canonicalize(&path).unwrap_or_else(|_| path.clone());
         if !seen.insert(key) {
             continue;
         }
@@ -214,7 +214,7 @@ pub(crate) fn installed_meta() -> Vec<Agy> {
 fn resolve_link(path: &Path) -> PathBuf {
     match std::fs::symlink_metadata(path) {
         Ok(metadata) if metadata.file_type().is_symlink() => {
-            std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+            crate::path_resolve::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
         }
         _ => path.to_path_buf(),
     }

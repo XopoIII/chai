@@ -231,7 +231,10 @@ fn same_path(left: &Path, right: &Path) -> bool {
     if left == right {
         return true;
     }
-    match (std::fs::canonicalize(left), std::fs::canonicalize(right)) {
+    match (
+        crate::path_resolve::canonicalize(left),
+        crate::path_resolve::canonicalize(right),
+    ) {
         (Ok(left), Ok(right)) => left == right,
         _ => false,
     }

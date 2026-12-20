@@ -50,8 +50,8 @@ pub(crate) fn sync_user_binary(new_binary: &Path) -> Result<Option<PathBuf>, Str
         return Ok(None);
     }
     let same = match (
-        std::fs::canonicalize(new_binary),
-        std::fs::canonicalize(&user),
+        crate::path_resolve::canonicalize(new_binary),
+        crate::path_resolve::canonicalize(&user),
     ) {
         (Ok(left), Ok(right)) => left == right,
         _ => new_binary == user,

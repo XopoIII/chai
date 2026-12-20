@@ -69,11 +69,11 @@ fn collect(include_wsl: bool) -> Vec<Target> {
         // link itself would leave the real binary stock.
         let resolved = match std::fs::symlink_metadata(&path) {
             Ok(meta) if meta.file_type().is_symlink() => {
-                std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone())
+                crate::path_resolve::canonicalize(&path).unwrap_or_else(|_| path.clone())
             }
             _ => path.clone(),
         };
-        let key = std::fs::canonicalize(&resolved).unwrap_or_else(|_| resolved.clone());
+        let key = crate::path_resolve::canonicalize(&resolved).unwrap_or_else(|_| resolved.clone());
         if !seen.insert(key) {
             continue;
         }

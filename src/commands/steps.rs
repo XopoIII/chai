@@ -182,7 +182,7 @@ pub(crate) fn patch_ide_gate_row(style: &Style, args: &Args) -> (char, String, S
                     ),
                 );
                 let label = format!("patching {}", target.path.display());
-                match crate::ui::spin(style, &label, || crate::idepatch::apply(target)) {
+                match crate::ui::spin(style, &label, || crate::idepatch::apply_stopping(target)) {
                     Ok(_) => patched += 1,
                     Err(error) => errors.push(error),
                 }

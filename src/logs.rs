@@ -344,7 +344,7 @@ fn identity_key(_path: &Path, metadata: &std::fs::Metadata) -> String {
 
 #[cfg(not(unix))]
 fn identity_key(path: &Path, _metadata: &std::fs::Metadata) -> String {
-    std::fs::canonicalize(path)
+    crate::path_resolve::canonicalize(path)
         .unwrap_or_else(|_| path.to_path_buf())
         .to_string_lossy()
         .to_ascii_lowercase()

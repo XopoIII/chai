@@ -143,13 +143,29 @@ pub(crate) fn write_staged(target: &Path, tag: &str, data: &[u8]) -> Result<Path
 }
 
 /// Renames the staged file into place and syncs the directory where possible.
+///
+/// A process that was just stopped can hold the Windows file for a moment
+/// longer; a busy replacement is retried for two seconds before giving up.
 pub(crate) fn install(temporary: &Path, target: &Path) -> Result<(), String> {
-    std::fs::rename(temporary, target).map_err(|error| {
-        let _ = std::fs::remove_file(temporary);
-        crate::replace::replacement_error(target, &error)
-    })?;
-    sync_parent(target);
-    Ok(())
+    const RETRIES: u32 = 10;
+    const RETRY_WAIT: Duration = Duration::from_millis(200);
+    let mut attempt = 0_u32;
+    loop {
+        attempt += 1;
+        match std::fs::rename(temporary, target) {
+            Ok(()) => {
+                sync_parent(target);
+                return Ok(());
+            }
+            Err(error) if cfg!(windows) && crate::replace::is_busy(&error) && attempt < RETRIES => {
+                sleep(RETRY_WAIT);
+            }
+            Err(error) => {
+                let _ = std::fs::remove_file(temporary);
+                return Err(crate::replace::replacement_error(target, &error));
+            }
+        }
+    }
 }
 
 /// Writes `data` to `destination` through a unique temporary and rename.
