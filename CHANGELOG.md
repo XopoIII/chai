@@ -5,6 +5,28 @@ All notable changes to chai are recorded here. The format follows
 [semantic versioning](https://semver.org/). The Russian mirror is
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.37.0 - 2026-12-21
+
+### Added
+
+- The `agy` patch locates the login gate semantically through the Go symbol table
+  (`handleAuthResult.func1` and `IneligibilityFromResult`) for x64 and arm64, verifying
+  matching eligible branches and the failure call target; ambiguous or partial shapes are
+  refused and left untouched.
+- After an IDE gate patch or restore, chai removes the `CachedData` and `Code Cache/js`
+  bytecode caches from the Antigravity user-data folders.
+- macOS preflight stops patching a bundle that requires Library Validation without an
+  exception; `--macos-disable-library-validation` adds only
+  `com.apple.security.cs.disable-library-validation=true` while preserving other
+  entitlements, signing flags and Hardened Runtime.
+
+### Changed
+
+- Before replacing a patched file, chai confirms the target is still byte-identical to the
+  analyzed buffer; a fresh `agy` backup is verified by SHA-256.
+- macOS bundle re-signing preserves the original flags and entitlements, and restores skip
+  re-signing when the original seal is already valid.
+
 ## 0.36.2 - 2026-12-21
 
 ### Fixed
