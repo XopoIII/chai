@@ -1,5 +1,6 @@
 # Build output
 /target
+/posts
 .DS_Store
 *.log
 /.ci
