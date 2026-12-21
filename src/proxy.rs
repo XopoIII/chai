@@ -49,13 +49,25 @@ impl Health {
         addresses
     }
 
-    /// Records a failed attempt.
-    pub(crate) fn failed(&self, address: &str) {
+    /// Shared part of a slow or failed attempt: sink the address behind healthy ones.
+    fn penalize(&self, address: &str) {
         if let Ok(mut scores) = self.scores.lock() {
             let score = scores.entry(address.to_owned()).or_insert(0);
             *score = score.saturating_add(1);
         }
+    }
+
+    /// Records a failed attempt.
+    pub(crate) fn failed(&self, address: &str) {
+        self.penalize(address);
         self.epoch.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Records a candidate that stayed slow past the race delay.
+    ///
+    /// This sinks it behind faster candidates without rotating the egress.
+    pub(crate) fn slow(&self, address: &str) {
+        self.penalize(address);
     }
 
     /// Clears the score once an address answers.
@@ -466,6 +478,19 @@ mod tests {
             health.order(addresses.clone()),
             vec!["2.2.2.2".to_owned(), "1.1.1.1".to_owned()]
         );
+        assert_eq!(health.epoch(), 1);
+        health.recovered("1.1.1.1");
+        assert_eq!(health.order(addresses), vec!["1.1.1.1", "2.2.2.2"]);
+    }
+
+    #[test]
+    fn a_slow_candidate_sinks_without_counting_as_a_failure() {
+        let health = Health::default();
+        let addresses = vec!["1.1.1.1".to_owned(), "2.2.2.2".to_owned()];
+        health.slow("1.1.1.1");
+        assert_eq!(health.order(addresses.clone())[0], "2.2.2.2");
+        assert_eq!(health.epoch(), 0);
+        health.failed("1.1.1.1");
         assert_eq!(health.epoch(), 1);
         health.recovered("1.1.1.1");
         assert_eq!(health.order(addresses), vec!["1.1.1.1", "2.2.2.2"]);

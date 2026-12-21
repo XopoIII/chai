@@ -5,6 +5,18 @@ All notable changes to chai are recorded here. The format follows
 [semantic versioning](https://semver.org/). The Russian mirror is
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## Unreleased
+
+### Added
+
+- The relay-server template and guide allow `flowmusic.app` and `producer.ai`, and a
+  regression test checks that the template covers every routed browser domain.
+
+### Fixed
+
+- A slow relay candidate in the tunnel race sinks behind faster candidates without
+  incrementing the hard-failure counter that triggers `relay_rotate`.
+
 ## 0.36.0 - 2026-12-21
 
 ### Added

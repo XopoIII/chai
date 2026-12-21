@@ -45,6 +45,10 @@ commands to run on the chai machine. It never changes the firewall: if UFW is ac
 `sudo ufw allow 443/tcp` yourself. Backups of replaced configs are kept in
 `/var/backups/chai-relay`.
 
+Re-run `sudo ./scripts/relay-server/install.sh` after upgrading chai to refresh the
+managed allowlist when a release adds a routed hostname; the previous config is backed up
+and nginx is tested and reloaded.
+
 Useful commands:
 
 ```sh
@@ -135,6 +139,8 @@ each piece in detail.
            ~*^(.+\.)?grok\.com$ $ssl_preread_server_name;
            ~*^(.+\.)?x\.ai$ $ssl_preread_server_name;
            ~*^(.+\.)?antigravity\.google$ $ssl_preread_server_name;
+           ~*^(.+\.)?flowmusic\.app$ $ssl_preread_server_name;
+           ~*^(.+\.)?producer\.ai$ $ssl_preread_server_name;
        }
 
        map $chai_target $chai_upstream {

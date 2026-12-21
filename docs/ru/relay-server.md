@@ -45,6 +45,10 @@ sudo ./scripts/relay-server/install.sh
 `sudo ufw allow 443/tcp` сами. Резервные копии заменённых конфигов лежат в
 `/var/backups/chai-relay`.
 
+После обновления chai повторно запустите `sudo ./scripts/relay-server/install.sh`,
+чтобы обновить управляемый allowlist, если релиз добавил маршрутизируемое имя: прежний
+конфиг сохраняется в резервную копию, а nginx проверяется и перезагружается.
+
 Полезные команды:
 
 ```sh
@@ -135,6 +139,8 @@ chai, если конфиг есть, и печатает строку forced co
            ~*^(.+\.)?grok\.com$ $ssl_preread_server_name;
            ~*^(.+\.)?x\.ai$ $ssl_preread_server_name;
            ~*^(.+\.)?antigravity\.google$ $ssl_preread_server_name;
+           ~*^(.+\.)?flowmusic\.app$ $ssl_preread_server_name;
+           ~*^(.+\.)?producer\.ai$ $ssl_preread_server_name;
        }
 
        map $chai_target $chai_upstream {

@@ -385,4 +385,32 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn relay_server_allowlist_covers_every_routed_domain() {
+        let template = include_str!("../scripts/relay-server/nginx-chai-relay.conf");
+        let prefix = "~*^(.+\\.)?";
+        let suffix = "$ $ssl_preread_server_name;";
+        let allowed: Vec<String> = template
+            .lines()
+            .filter_map(|line| {
+                let line = line.trim();
+                let rest = line.strip_prefix(prefix)?.strip_suffix(suffix)?;
+                Some(rest.replace("\\.", "."))
+            })
+            .collect();
+        assert!(!allowed.is_empty(), "the template has no allowlist rules");
+        for group in GROUPS {
+            for domain in group.domains {
+                let covered = allowed
+                    .iter()
+                    .any(|rule| domain == rule || domain.ends_with(&format!(".{rule}")));
+                assert!(
+                    covered,
+                    "{domain} from {} is missing from the relay-server allowlist",
+                    group.name
+                );
+            }
+        }
+    }
 }

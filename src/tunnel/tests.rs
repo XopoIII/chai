@@ -162,7 +162,11 @@ fn a_silent_relay_is_skipped_for_the_next_one() {
     let text = String::from_utf8_lossy(&reply);
     assert!(text.starts_with("HTTP/1.1 200 Connection established"));
     assert!(text.ends_with("ok"));
-    assert!(health.epoch() >= 1);
+    assert_eq!(health.epoch(), 0, "a slow candidate is not a hard failure");
+    assert_eq!(
+        health.order(vec!["::1".to_owned(), "127.0.0.1".to_owned()]),
+        vec!["127.0.0.1".to_owned(), "::1".to_owned()]
+    );
     let _ = quiet.join();
     let _ = answer.join();
 }

@@ -34,7 +34,7 @@ pub(super) fn ladder(
     let mut started = 0_usize;
     let mut finished = 0_usize;
     let mut pending = BTreeSet::new();
-    let mut marked = BTreeSet::new();
+    let mut penalized = BTreeSet::new();
     spawn_hello(
         &sender,
         index,
@@ -52,7 +52,7 @@ pub(super) fn ladder(
         let due = started == finished || next_at.is_some_and(|at| Instant::now() >= at);
         if next < targets.len() && due {
             if started > finished && next_at.is_some_and(|at| Instant::now() >= at) {
-                mark_pending(targets, &pending, &mut marked, health);
+                mark_pending(targets, &pending, &mut penalized, health);
             }
             let target = targets[next].clone();
             spawn_hello(&sender, next, target, None, host, port, hello);
@@ -81,10 +81,7 @@ pub(super) fn ladder(
             Err(error) => {
                 let detail = format!("{label} stalled after the TLS hello: {error}");
                 debug(&detail);
-                if !marked.contains(&index) {
-                    health.failed(&label);
-                    marked.insert(index);
-                }
+                health.failed(&label);
             }
         }
     }
@@ -108,23 +105,23 @@ fn receive(
     }
 }
 
-/// Marks candidates that stayed silent past the race delay as failed once.
+/// Penalizes candidates that stayed silent past the race delay once.
 fn mark_pending(
     targets: &[Target],
     pending: &BTreeSet<usize>,
-    marked: &mut BTreeSet<usize>,
+    penalized: &mut BTreeSet<usize>,
     health: &Health,
 ) {
     let missing: Vec<usize> = pending
         .iter()
         .copied()
-        .filter(|index| !marked.contains(index))
+        .filter(|index| !penalized.contains(index))
         .collect();
     for index in missing {
         let label = targets[index].label();
         debug(&format!("{label} is slow; racing the next candidate"));
-        health.failed(&label);
-        marked.insert(index);
+        health.slow(&label);
+        penalized.insert(index);
     }
 }
 
@@ -207,12 +204,12 @@ fn open(
     let mut finished = 0_usize;
     let mut next_at: Option<Instant> = None;
     let mut pending = BTreeSet::new();
-    let mut marked = BTreeSet::new();
+    let mut penalized = BTreeSet::new();
     while next < targets.len() || finished < started {
         let due = started == finished || next_at.is_some_and(|at| Instant::now() >= at);
         if next < targets.len() && due {
             if started > finished && next_at.is_some_and(|at| Instant::now() >= at) {
-                mark_pending(targets, &pending, &mut marked, health);
+                mark_pending(targets, &pending, &mut penalized, health);
             }
             let index = next;
             let target = targets[index].clone();
@@ -258,10 +255,7 @@ fn open(
                 let detail = format!("{label} failed: {error}");
                 debug(&detail);
                 *last_error = Some(detail);
-                if !marked.contains(&index) {
-                    health.failed(&label);
-                    marked.insert(index);
-                }
+                health.failed(&label);
             }
         }
     }
