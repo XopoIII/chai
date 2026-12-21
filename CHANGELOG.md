@@ -5,6 +5,15 @@ All notable changes to chai are recorded here. The format follows
 [semantic versioning](https://semver.org/). The Russian mirror is
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.36.2 - 2026-12-21
+
+### Fixed
+
+- Windows installation and updates no longer fail with `Access is denied` on
+  `%ProgramData%\chai\data\cli-source`: hardening a system directory now sets the
+  directory ACL and resets existing children to inherit it instead of stripping their
+  DACLs, and repairs trees damaged by earlier releases before writing.
+
 ## 0.36.1 - 2026-12-21
 
 ### Added
