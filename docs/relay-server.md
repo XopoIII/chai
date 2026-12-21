@@ -303,6 +303,13 @@ success the configured relay stays first and its set-aside mark is cleared; on f
 the normal Smart DNS fallback takes over. The command runs as the service account, so
 use absolute paths and a key readable only by that account.
 
+A provider upstream used for Google hosts can start answering a captcha redirect instead
+of the site. The client only runs `relay_rotate` after a region refusal or failed
+connections, not after a captcha redirect, so run a small server-side health timer as
+well: probe the active provider for `gemini.google.com` (a `200`, not a captcha redirect)
+and `daily-cloudcode-pa.googleapis.com` every minute, and rotate the upstream when the
+probe fails. Keep OAuth hosts direct when the provider does not serve them.
+
 On the VPS, create a dedicated key whose public half is restricted by a forced command in
 `/root/.ssh/authorized_keys`:
 
