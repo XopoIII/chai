@@ -75,6 +75,11 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
         return code;
     }
 
+    // Repair ACLs left damaged by earlier releases before the first write to
+    // the system data directory (starting with `cli-source`).
+    #[cfg(windows)]
+    crate::config::harden_installed_system_dirs();
+
     let code = install_system(style, &home, args, auto_update);
     if code != ExitCode::SUCCESS {
         return code;

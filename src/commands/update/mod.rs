@@ -119,6 +119,13 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
         return code;
     }
 
+    // Repair ACLs left damaged by earlier releases before replacing the
+    // installed binary or rewriting the system configuration.
+    #[cfg(windows)]
+    if service::is_root() {
+        crate::config::harden_installed_system_dirs();
+    }
+
     let target = destination();
     match apply(style, &latest, &target, release.asset_size) {
         Ok(()) => {

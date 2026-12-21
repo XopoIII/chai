@@ -103,7 +103,7 @@ fn write_text(path: &std::path::Path, text: &str) -> std::io::Result<()> {
     if let Some(parent) = path.parent()
         && parent == crate::config::system_config_dir()
     {
-        crate::config::harden_system_dir(parent, false);
+        crate::config::harden_installed_system_dirs();
     }
     Ok(())
 }
