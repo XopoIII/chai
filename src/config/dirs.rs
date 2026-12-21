@@ -146,11 +146,17 @@ mod tests {
         std::fs::write(&old, b"old").unwrap();
         std::fs::write(&child, b"child").unwrap();
 
-        // Simulate the old hardening bug: an existing file with no ACEs.
-        let _ = crate::provider::system_command("icacls")
+        // Simulate the old hardening bug: an existing file no account can read.
+        // `/inheritance:r` alone leaves an empty DACL on a normal runner but not
+        // when the temp directory carries explicit ACEs, so deny Everyone too.
+        let denied = crate::provider::system_command("icacls")
             .arg(&old)
-            .arg("/inheritance:r")
+            .args(["/inheritance:r", "/deny", "*S-1-1-0:(R)"])
             .output();
+        assert!(
+            denied.is_ok_and(|output| output.status.success()),
+            "icacls must deny the file before hardening"
+        );
         assert!(std::fs::read(&old).is_err());
 
         harden_dir(&dir, true);

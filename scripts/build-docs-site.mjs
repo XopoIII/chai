@@ -215,7 +215,8 @@ function parseFrontmatter(source, text) {
 }
 
 async function addDocumentPage({ source, locale, slug, kind, title, description, route }) {
-  const text = await readFile(path.join(ROOT, source), 'utf8');
+  // Git on Windows checks files out with CRLF; normalize before splitting lines.
+  const text = (await readFile(path.join(ROOT, source), 'utf8')).replace(/\r\n?/g, '\n');
   const parsed = takeTitle(source, text);
   const body = stripLanguageSwitch(parsed.body);
   const page = {
@@ -234,7 +235,7 @@ async function addDocumentPage({ source, locale, slug, kind, title, description,
 }
 
 async function addBlogPost({ source, locale, slug }) {
-  const text = await readFile(path.join(ROOT, source), 'utf8');
+  const text = (await readFile(path.join(ROOT, source), 'utf8')).replace(/\r\n?/g, '\n');
   const { data, body } = parseFrontmatter(source, text);
   const title = data.title?.trim();
   if (!title) fail(`${source}: front matter has no title`);

@@ -5,7 +5,7 @@
 //! address from the data sections and reports the CPU architecture of a binary
 //! slice so callers pick the right instruction decoder.
 
-use super::{Arch, Section, read_u16, read_u32, read_u64};
+use super::{Arch, Section, parse_sections, read_u16, read_u32, read_u64, slices};
 
 /// Section names that may hold `runtime.firstmoduledata`, in scan order.
 const PRIMARY: &[&str] = &[".data", "__data"];
@@ -195,6 +195,36 @@ fn scan_section(
             }
         }
         offset = offset.saturating_add(8);
+    }
+    None
+}
+
+/// Virtual address of a file offset inside a mapped section.
+pub(crate) fn offset_to_va(data: &[u8], offset: usize) -> Option<u64> {
+    for (base, slice) in slices(data) {
+        for section in parse_sections(slice, base) {
+            let end = section.file_offset.saturating_add(section.size);
+            if offset >= section.file_offset && offset < end {
+                return Some(
+                    section
+                        .va
+                        .wrapping_add((offset - section.file_offset) as u64),
+                );
+            }
+        }
+    }
+    None
+}
+
+/// File offset of a virtual address inside a mapped section.
+pub(crate) fn va_to_offset(data: &[u8], va: u64) -> Option<usize> {
+    for (base, slice) in slices(data) {
+        let sections = parse_sections(slice, base);
+        if let Some(offset) = super::map_va(&sections, va)
+            && offset < data.len()
+        {
+            return Some(offset);
+        }
     }
     None
 }
