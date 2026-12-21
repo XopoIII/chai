@@ -5,6 +5,22 @@ All notable changes to chai are recorded here. The format follows
 [semantic versioning](https://semver.org/). The Russian mirror is
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.38.0 - 2026-12-21
+
+### Added
+
+- `chai install` asks how to reach the AI hosts: free public relays via Smart DNS
+  (default), your own public IPv4 relay with or without the Smart DNS fallback, or
+  configure later. The choice is written to the user config before elevation; an already
+  installed service keeps its config and points to `chai relay`.
+- The Antigravity extension backend `~/.gemini/bin/agy` (`--hub`) is discovered and patched
+  with the same gate literals as the language server; an unrecognised build stays untouched.
+
+### Changed
+
+- `chai install --relay <ip>` on a fresh install persists the relay addresses with Smart DNS
+  as the fallback instead of ignoring the flag.
+
 ## 0.37.0 - 2026-12-21
 
 ### Added
