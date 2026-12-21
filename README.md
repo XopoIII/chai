@@ -20,7 +20,7 @@ its questions a single time: the background service, update checks, and one live
 that proves the path. `chai check` repeats that verdict whenever you want it:
 
 ```text
-  chai 0.38.0
+  chai 0.39.0
   ✓ models  34 available
   ✓ live    the proxied path works end to end
   · relay   45.91.138.24

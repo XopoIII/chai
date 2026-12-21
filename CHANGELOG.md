@@ -5,7 +5,7 @@ All notable changes to chai are recorded here. The format follows
 [semantic versioning](https://semver.org/). The Russian mirror is
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
-## Unreleased
+## 0.39.0 - 2026-12-22
 
 ### Added
 
