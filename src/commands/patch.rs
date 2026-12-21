@@ -110,7 +110,10 @@ fn apply(style: &Style, confirm: bool) -> ExitCode {
 fn patch_servers(style: &Style) -> bool {
     let targets = lspatch::targets();
     if targets.is_empty() {
-        style.info("ide", "no Antigravity language server found");
+        style.info(
+            "ide",
+            "no Antigravity language server or extension backend found",
+        );
         return true;
     }
     let mut ok = true;
@@ -243,7 +246,10 @@ fn status(style: &Style) -> ExitCode {
     }
     let targets = lspatch::targets();
     if targets.is_empty() {
-        style.info("ide", "no Antigravity language server found");
+        style.info(
+            "ide",
+            "no Antigravity language server or extension backend found",
+        );
     }
     for target in &targets {
         let state = ide_state_label(&target.path);

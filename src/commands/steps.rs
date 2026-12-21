@@ -88,7 +88,7 @@ pub(crate) fn patch_ide_row(style: &Style, args: &Args) -> (char, String, String
         return (
             'i',
             "ide patch".to_owned(),
-            "no Antigravity language server found".to_owned(),
+            "no Antigravity language server or extension backend found".to_owned(),
         );
     }
     let mut patched = 0;

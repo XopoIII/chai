@@ -36,7 +36,7 @@ chai patch restore    # вернуть оригиналы (--yes)
 | Цель | Где лежит | Метод |
 | --- | --- | --- |
 | `agy` / `agy.exe` | все установки в `PATH`, `~/.antigravity/bin`, `Programs\*\bin`, папки расширений IDE | известные сигнатуры входа и consumer-plan, семантический анализатор входа через `gopclntab` и адаптивный декодер ветки free-tier |
-| `language_server` / `language_server.exe` | `Programs\*\resources\bin`, `~/.antigravity-server/bin/<версия>/`, `~/.antigravity-server-insiders/bin/<версия>/`, папки расширений VS Code-семейства, установки Remote-SSH, внутри бандла macOS, `/opt` в Linux | каждый литерал `ineligible` переименовывается в `inexigible`; на 2.40+ также `license_required` / `licenseRequired` |
+| `language_server` / `language_server.exe` и бэкенд расширения `~/.gemini/bin/agy` (`--hub`) | `Programs\*\resources\bin`, `~/.antigravity-server/bin/<версия>/`, `~/.antigravity-server-insiders/bin/<версия>/`, папки расширений VS Code-семейства, установки Remote-SSH, внутри бандла macOS, `/opt` в Linux, `~/.gemini/bin/agy` | каждый литерал `ineligible` переименовывается в `inexigible`; на 2.40+ также `license_required` / `licenseRequired` |
 | IDE `main.js` / `app.asar` | `resources/app/out/.../main.js`, `app.asar` с IDE-записями, `extension.js` расширения | выражение после `resetIsTierGCPTos()` заменяется на `true` с добивкой пробелами, длина файла и архива сохраняется |
 
 После патча или отката гейта IDE chai удаляет байткод-кэши VS Code `CachedData` и
@@ -93,6 +93,9 @@ chai patch restore    # вернуть оригиналы (--yes)
   `language_server_darwin_arm64`, `language_server_windows_x64.exe` и их варианты.
 - Гейт IDE: `main.js` и `extension.js` и IDE-архивы `app.asar` в папках приложений.
   Проверенный не-IDE `app.asar` отдельного приложения пропускается.
+- Бэкенд расширения Antigravity: `~/.gemini/bin/agy` (`agy.exe` в Windows) — копия,
+  которую расширение скачивает и запускает с `--hub`. Она несёт те же литералы гейта, что и
+  language server; незнакомая сборка остаётся нетронутой и показывается как неподдерживаемая.
 
 Патчатся все копии, а не только та, что в `PATH`: приложение Windows запускает сервер
 Windows, а рабочее пространство WSL — linux-сервер внутри дистрибутива.

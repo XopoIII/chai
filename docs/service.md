@@ -16,7 +16,10 @@ chai uninstall          # remove the service and every file it wrote
 
 ## What the installer does
 
-1. asks once about the background service and about daily updates;
+1. asks once about the background service, daily updates and the relay path: free public
+   relays via Smart DNS (default), your own public IPv4 relay with or without the Smart DNS
+   fallback, or configure later; an already installed service keeps its config and uses
+   `chai relay` instead;
 2. asks for a password, then copies the binary, the config, the unit and starts the service;
 3. measures the network once in the user's context: protocol matrix per surface, the routing
    plan, throttled domains and anything in the environment that needs attention;

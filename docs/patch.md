@@ -35,7 +35,7 @@ of Antigravity or of chai does not leave a stock binary behind for long.
 | Target | Where it lives | Method |
 | --- | --- | --- |
 | `agy` / `agy.exe` | every installation on `PATH`, `~/.antigravity/bin`, `Programs\*\bin`, IDE extension folders | the known login and consumer-plan branch signatures, the semantic `gopclntab` login-gate analyzer, and the adaptive free-tier branch decoder |
-| `language_server` / `language_server.exe` | `Programs\*\resources\bin`, `~/.antigravity-server/bin/<version>/`, `~/.antigravity-server-insiders/bin/<version>/`, VS Code-family extension folders, Remote-SSH server pins, inside the macOS bundle, `/opt` on Linux | every `ineligible` literal renamed to `inexigible`; on 2.40+ also `license_required` / `licenseRequired` |
+| `language_server` / `language_server.exe` and the extension backend `~/.gemini/bin/agy` (`--hub`) | `Programs\*\resources\bin`, `~/.antigravity-server/bin/<version>/`, `~/.antigravity-server-insiders/bin/<version>/`, VS Code-family extension folders, Remote-SSH server pins, inside the macOS bundle, `/opt` on Linux, `~/.gemini/bin/agy` | every `ineligible` literal renamed to `inexigible`; on 2.40+ also `license_required` / `licenseRequired` |
 | IDE `main.js` / `app.asar` | `resources/app/out/.../main.js`, `app.asar` with IDE entries, extension `extension.js` | the expression after `resetIsTierGCPTos()` is replaced with `true` and space padding, keeping the file and archive length |
 
 After the IDE gate is patched or restored, chai removes the VS Code bytecode caches
@@ -92,6 +92,9 @@ entry carries `integrity` metadata are refused instead of rewritten.
   and their variants.
 - The IDE gate: loose `main.js` and `extension.js` scripts and IDE `app.asar` archives in the
   application folders. A verified non-IDE `app.asar` from the separate app is skipped.
+- The Antigravity extension backend: `~/.gemini/bin/agy` (`agy.exe` on Windows), the copy the
+  extension downloads and runs with `--hub`. It carries the same gate literals as the
+  language server; an unrecognised build stays untouched and is reported as unsupported.
 
 Every copy is patched, not only the one in `PATH`: the Windows app starts the Windows
 server, and a WSL workspace starts the Linux one inside the distribution.

@@ -177,3 +177,26 @@ fn tun_bypass_is_opt_in() {
     assert!(Config::parse("tun_split = on\n").tun_bypass);
     assert!(!Config::parse("tun_bypass = no\n").tun_bypass);
 }
+
+#[test]
+fn smart_dns_and_fallback_are_written_once_and_keep_other_lines() {
+    let path = temporary();
+    std::fs::write(
+        &path,
+        "relay = 1.1.1.1\nsmart_dns = no\nsmart_dns_fallback = no\nhosts = a.example\n",
+    )
+    .unwrap();
+    set_smart_dns(&path, true, true).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(text.matches("smart_dns =").count(), 1);
+    assert_eq!(text.matches("smart_dns_fallback =").count(), 1);
+    assert!(text.contains("smart_dns = yes"));
+    assert!(text.contains("smart_dns_fallback = yes"));
+    assert!(text.contains("relay = 1.1.1.1"));
+    assert!(text.contains("hosts = a.example"));
+    set_smart_dns(&path, false, false).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("smart_dns = no"));
+    assert!(text.contains("smart_dns_fallback = no"));
+    let _ = std::fs::remove_file(&path);
+}

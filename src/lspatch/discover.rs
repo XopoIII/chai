@@ -54,6 +54,7 @@ fn collect(include_wsl: bool) -> Vec<Target> {
             candidates.extend(server_bin_dirs(&root, "language_server"));
         }
         candidates.extend(extension_paths(&home));
+        candidates.extend(extension_hub_paths(&home));
     }
 
     let mut seen = std::collections::BTreeSet::new();
@@ -187,6 +188,20 @@ fn extension_paths(home: &Path) -> Vec<PathBuf> {
     found
 }
 
+/// The extension backend: `~/.gemini/bin/agy`, run with `--hub`.
+///
+/// The extension downloads its own `agy` copy and serves its web UI from it.
+/// It carries the same same-length gate literals as the language server, so
+/// the literal rename covers it too; an unrecognised build stays untouched.
+fn extension_hub_paths(home: &Path) -> Vec<PathBuf> {
+    let bin = home.join(".gemini").join("bin");
+    let mut found = vec![bin.join("agy")];
+    if cfg!(windows) {
+        found.push(bin.join("agy.exe"));
+    }
+    found
+}
+
 fn collect_extension_root(root: &Path, found: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(root) else {
         return;
@@ -304,6 +319,15 @@ mod tests {
             version_of(Path::new("/opt/Antigravity/resources/bin")),
             "unknown"
         );
+    }
+
+    #[test]
+    fn the_extension_hub_backend_is_a_candidate() {
+        let home = Path::new("/home/user");
+        let paths = extension_hub_paths(home);
+        assert!(paths.contains(&home.join(".gemini/bin/agy")));
+        #[cfg(windows)]
+        assert!(paths.contains(&home.join(".gemini/bin/agy.exe")));
     }
 
     #[test]

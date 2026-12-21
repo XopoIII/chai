@@ -401,7 +401,7 @@ mod write;
 pub(crate) use dirs::{harden_installed_system_dirs, private_dir};
 #[cfg(windows)]
 pub(crate) use write::set_wsl_token;
-pub(crate) use write::{restrict, set_auto_update, set_relays, write_template};
+pub(crate) use write::{restrict, set_auto_update, set_relays, set_smart_dns, write_template};
 
 const TEMPLATE: &str = "# chai configuration\n\
 #\n\

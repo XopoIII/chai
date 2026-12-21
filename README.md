@@ -127,9 +127,10 @@ followed by the panel of what works and which domains stay on the normal resolve
 is saved for a bug report. If a previous bypass left pinned names in the hosts file or DNS
 rules of its own, the installer shows them and offers to clean them up.
 
-`chai install` asks once whether chai may check for and install updates daily; answer no to
-keep updates manual with `chai update`. After that `chai` opens the menu, and `agy` works in
-any new terminal. It also
+`chai install` asks once whether chai may check for and install updates daily (answer no to
+keep updates manual with `chai update`) and how to reach the AI hosts: free public relays via
+Smart DNS (default), your own public IPv4 relay with or without the Smart DNS fallback, or
+configure later. After that `chai` opens the menu, and `agy` works in any new terminal. It also
 patches every account gate: `agy` when a known signature or the semantic `gopclntab` gate
 matches (backup kept, re-signed), the Antigravity language server (one same-length literal,
 every copy it can find, Windows, WSL and editor extensions) and the IDE main-process tier

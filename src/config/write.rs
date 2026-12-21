@@ -31,6 +31,50 @@ pub(crate) fn set_auto_update(path: &std::path::Path, enabled: bool) -> std::io:
     write_text(path, &out)
 }
 
+/// Sets Smart DNS and its fallback in a configuration file.
+pub(crate) fn set_smart_dns(
+    path: &std::path::Path,
+    smart_dns: bool,
+    fallback: bool,
+) -> std::io::Result<()> {
+    let text = std::fs::read_to_string(path).unwrap_or_else(|_| TEMPLATE.to_owned());
+    let smart = if smart_dns { "yes" } else { "no" };
+    let fallback_value = if fallback { "yes" } else { "no" };
+    let mut out = String::new();
+    let mut wrote_smart = false;
+    let mut wrote_fallback = false;
+    for line in text.lines() {
+        let key = line
+            .split_once('=')
+            .map(|(key, _)| key.trim().to_ascii_lowercase());
+        match key.as_deref() {
+            Some("smart_dns") => {
+                if !wrote_smart {
+                    let _ = writeln!(out, "smart_dns = {smart}");
+                    wrote_smart = true;
+                }
+            }
+            Some("smart_dns_fallback" | "relay_fallback") => {
+                if !wrote_fallback {
+                    let _ = writeln!(out, "smart_dns_fallback = {fallback_value}");
+                    wrote_fallback = true;
+                }
+            }
+            _ => {
+                out.push_str(line);
+                out.push('\n');
+            }
+        }
+    }
+    if !wrote_smart {
+        let _ = writeln!(out, "smart_dns = {smart}");
+    }
+    if !wrote_fallback {
+        let _ = writeln!(out, "smart_dns_fallback = {fallback_value}");
+    }
+    write_text(path, &out)
+}
+
 /// Replaces the `relay` line in the configuration, keeping every other line.
 ///
 /// An empty list removes the line: the file falls back to Smart DNS only, which

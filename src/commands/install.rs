@@ -14,6 +14,7 @@ use crate::service;
 use crate::ui::Style;
 use crate::web;
 
+mod relay;
 mod restore;
 use restore::{restore_agy, restore_gates, restore_servers};
 
@@ -59,6 +60,21 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
     });
     let home = user_home();
     let config = user_config(&home);
+    let setup = match relay::choose(args) {
+        Ok(setup) => setup,
+        Err(error) => {
+            style.err("relay", &error);
+            return ExitCode::from(1);
+        }
+    };
+    match relay::apply(&home, &setup) {
+        Ok(Some(detail)) => style.ok("relay", &detail),
+        Ok(None) => {}
+        Err(error) => {
+            style.err("relay", &error);
+            return ExitCode::from(1);
+        }
+    }
 
     // Only prompts here: the network measurement runs once, after the service
     // is up, in the user's context.
