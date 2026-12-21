@@ -35,8 +35,8 @@ chai patch restore    # вернуть оригиналы (--yes)
 
 | Цель | Где лежит | Метод |
 | --- | --- | --- |
-| `agy` / `agy.exe` | все установки в `PATH`, `~/.antigravity/bin`, `Programs\*\bin`, папки расширений IDE | известные сигнатуры входа и consumer-plan, семантический анализатор входа через `gopclntab` и адаптивный декодер ветки free-tier |
-| `language_server` / `language_server.exe` и бэкенд расширения `~/.gemini/bin/agy` (`--hub`) | `Programs\*\resources\bin`, `~/.antigravity-server/bin/<версия>/`, `~/.antigravity-server-insiders/bin/<версия>/`, папки расширений VS Code-семейства, установки Remote-SSH, внутри бандла macOS, `/opt` в Linux, `~/.gemini/bin/agy` | каждый литерал `ineligible` переименовывается в `inexigible`; на 2.40+ также `license_required` / `licenseRequired` |
+| `agy` / `agy.exe` | все установки в `PATH`, `~/.antigravity/bin`, `Programs\*\bin`, папки расширений IDE; Homebrew- и shell-обёртки разрешаются к бинарнику, который они запускают | известные сигнатуры входа и consumer-plan, семантический анализатор входа через `gopclntab`, адаптивный декодер ветки free-tier и на 2.40+/1.6+ принудительный возврат `false` во входе `authclient.unifiedLoginEnabled` |
+| `language_server` / `language_server.exe` и бэкенд расширения `~/.gemini/bin/agy` (`--hub`) | `Programs\*\resources\bin`, `~/.antigravity-server/bin/<версия>/`, `~/.antigravity-server-insiders/bin/<версия>/`, папки расширений VS Code-семейства, установки Remote-SSH, внутри бандла macOS, `/opt` и `~/Applications` в Linux, `~/.gemini/bin/agy`; при наличии `.bin`-соседа у обёртки выбирается он | каждый литерал `ineligible` переименовывается в `inexigible`; на 2.40+ также `license_required` / `licenseRequired`; на 2.40+/1.6+ вход `authclient.unifiedLoginEnabled` принудительно возвращает `false` |
 | IDE `main.js` / `app.asar` | `resources/app/out/.../main.js`, `app.asar` с IDE-записями, `extension.js` расширения | выражение после `resetIsTierGCPTos()` заменяется на `true` с добивкой пробелами, длина файла и архива сохраняется |
 
 После патча или отката гейта IDE chai удаляет байткод-кэши VS Code `CachedData` и
@@ -61,7 +61,12 @@ chai patch restore    # вернуть оригиналы (--yes)
 сравнение флага заменяется NOP-ами, чтобы `test reg,reg` оставлял переход в успешную ветку
 взведённым; на arm64 загрузка флага заменяется на `mov wF,#1`. Регистры и смещения стека
 могут меняться. Адаптивный декодер free-tier затем закрывает ветку внутри
-`checkFreeTierEligibility` и `ValidateAndOnboardAccount`. Сборка с переставленными
+`checkFreeTierEligibility` и `ValidateAndOnboardAccount`. На 2.40+ и CLI 1.6+ патч также
+находит `authclient.unifiedLoginEnabled` по таблице символов Go, проверяет литерал
+`AGY_UNIFIED_LOGIN` и цепочку вызовов `os.Getenv` → `strings.TrimSpace` → `strings.ToLower`
+и заставляет вход вернуть `false`, чтобы встроенный вход шёл классическим путём.
+Сборка без этого символа — старый клиент, её существующие гейты не трогаются; символ с
+неожиданной формой отклоняется, а не патчится наугад. Сборка с переставленными
 инструкциями всё равно патчится; неоднозначная или частично пропатченная форма называется в
 отчёте и остаётся нетронутой.
 Чтение таблицы символов понимает бинарники Go 1.26, где pcHeader оставляет `textStart`
@@ -85,8 +90,11 @@ chai patch restore    # вернуть оригиналы (--yes)
   каждого дистрибутива и для root и обычных домашних каталогов, через
   `\\wsl.localhost`.
 - macOS: `/Applications/Antigravity.app/Contents/Resources/bin/language_server` и
-  пользовательская папка `Applications`.
-- Linux: `/opt/antigravity`, `/opt/Antigravity` и `/usr/share/antigravity`.
+  пользовательская папка `Applications`. Симлинк `agy` из Homebrew cask разрешается через
+  скрипт `.homebrew-command-wrappers` к настоящему бинарнику рядом.
+- Linux: `/opt/antigravity`, `/opt/Antigravity`, `/usr/share/antigravity`, установки в
+  `~/Applications` (включая лаунчер `antigravity-app`) и корни установки из `PATH`.
+- Обёртка language server пропускается, если рядом есть `.bin`; патчится именно `.bin`.
 - Папки расширений `~/.vscode`, `~/.vscode-insiders`, `~/.cursor`, `~/.windsurf`,
   `~/.vscodium` и каталоги Remote-SSH `~/.vscode-server`,
   `~/.vscode-server-insiders`: серверы с именами `language_server_linux_x64`,
@@ -116,12 +124,12 @@ entitlements, идентификатор, флаги подписи и Hardened 
 `codesign` и перечитываются после подписи. При ошибке ресурс откатывается.
 
 chai подписывает пропатченный бинарник ad hoc, а затем переподписывает бандл целиком с
-сохранёнными флагами и entitlements, и печать пересчитывается по новым байтам. IDE-архив
-`app.asar` или скрипт внутри бандла переписывается на месте, а бандл переподписывается так
-же. Если подпись или проверка не удалась, оригинальный ресурс возвращается на место: он всё
-ещё несёт подпись Google, поэтому нетронутая печать снова валидна. Language server патчится
-раньше IDE-гейта, поэтому последняя подпись бандла покрывает все ресурсы, изменённые за
-один запуск.
+сохранёнными флагами и entitlements, и печать пересчитывается по новым байтам. Бандл с уже
+валидной печатью не переподписывается. IDE-архив `app.asar` или скрипт внутри бандла
+переписывается на месте, а бандл переподписывается так же. Если подпись или проверка не
+удалась, оригинальный ресурс возвращается на место: он всё ещё несёт подпись Google,
+поэтому нетронутая печать снова валидна. Language server патчится раньше IDE-гейта, поэтому
+последняя подпись бандла покрывает все ресурсы, изменённые за один запуск.
 
 Непосредственно перед заменой файла chai проверяет, что цель всё ещё побайтно совпадает с
 буфером, который был проанализирован и сохранён в бэкап. Если фоновое обновление успело

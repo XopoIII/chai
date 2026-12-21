@@ -45,6 +45,15 @@ const RACE_DELAY: Duration = Duration::from_millis(600);
 #[cfg(test)]
 const RACE_DELAY: Duration = Duration::from_millis(50);
 
+/// Spacing between backup candidates once the primary lagged past [`RACE_DELAY`].
+#[cfg(not(test))]
+const RACE_BACKUP_STAGGER: Duration = Duration::from_millis(15);
+#[cfg(test)]
+const RACE_BACKUP_STAGGER: Duration = Duration::from_millis(5);
+
+/// Upper bound on backup candidates started while one primary is still racing.
+const MAX_RACE_BACKUPS: usize = 4;
+
 /// Pause between two attempts inside the grace window.
 #[cfg(not(test))]
 const CONNECT_PAUSE: Duration = Duration::from_millis(500);

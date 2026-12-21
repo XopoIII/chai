@@ -5,6 +5,30 @@ All notable changes to chai are recorded here. The format follows
 [semantic versioning](https://semver.org/). The Russian mirror is
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## Unreleased
+
+### Added
+
+- `chai patch` now locates `authclient.unifiedLoginEnabled` through the Go symbol table
+  and forces it to return false on Antigravity 2.40+ and CLI 1.6+, routing the built-in
+  sign-in back to the classic gate. A build without the symbol is left on its existing
+  gates; a symbol with an unexpected shape is refused.
+- `agy` discovery resolves Homebrew cask and Linux static shell wrappers to the binary
+  they exec without running the wrapper. `language_server` discovery prefers a `.bin`
+  sibling when a build ships a wrapper, and covers `~/Applications` and `PATH` installs
+  on Linux, including `antigravity-app`.
+- `catalog = dns:<name>` resolves a versioned catalog from a DNS TXT record through three
+  `DoH` endpoints with a hedged `UDP` fallback; truncated or failing answers keep the
+  cached lists.
+
+### Changed
+
+- Update comparison follows `SemVer` 2.0.0, so a stable release is newer than its own
+  prerelease and build metadata does not change precedence.
+- Backup candidates in the tunnel race start with a short stagger after the 600 ms primary
+  lag instead of waiting another full race delay for each one.
+- Windows console setup enables virtual terminal processing on stderr as well as stdout.
+
 ## 0.38.0 - 2026-12-21
 
 ### Added

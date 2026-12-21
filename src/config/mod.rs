@@ -445,8 +445,9 @@ smart_dns_fallback = yes\n\
 # list stays as the fallback.\n\
 # providers_list = https://example.org/chai-providers.txt\n\
 #\n\
-# catalog - HTTPS URL or local file with one versioned catalog for both lists:\n\
+# catalog - HTTPS URL, local file or `dns:<name>` TXT record with one versioned catalog for both lists:\n\
 # a `# chai catalog v1` header, then `relay = <ip>` and `provider = <ip>` lines.\n\
+# The TXT form is asked through DoH first and plain UDP as a fallback.\n\
 # When set, it replaces relay_list and providers_list at install time.\n\
 # catalog = https://raw.githubusercontent.com/XopoIII/chai/main/catalog.txt\n\
 #\n\

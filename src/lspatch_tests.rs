@@ -118,6 +118,14 @@ fn official_language_server_fixture_patches_cleanly() {
     assert_eq!(stock_after, 0);
     assert!(renamed_after >= stock);
     assert_eq!(unreplace_all(&patched), data);
+    let unified = crate::unified::detect(&data).expect("official unified gate is recognized");
+    if unified.state == crate::unified::State::Stock {
+        let mut with_unified = patched.clone();
+        let bytes = crate::unified::patch_bytes(unified.arch).expect("known architecture");
+        with_unified[unified.offset..unified.offset + bytes.len()].copy_from_slice(bytes);
+        let after = crate::unified::detect(&with_unified).expect("patched unified gate");
+        assert_eq!(after.state, crate::unified::State::Patched);
+    }
 }
 
 #[test]

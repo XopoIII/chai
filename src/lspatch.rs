@@ -129,9 +129,38 @@ fn parse_state(label: &str) -> Option<State> {
 pub(crate) fn state(path: &Path) -> Result<State, String> {
     let cached = crate::inspect::cached("lspatch", path, || {
         let (stock, patched) = counts(path)?;
-        Ok(label_state(classify(stock, patched)).to_owned())
+        let state = if stock > 0 || patched == 0 {
+            classify(stock, patched)
+        } else {
+            match unified_finding(path) {
+                Ok(finding) if finding.state == crate::unified::State::Stock => State::Partial,
+                Ok(_) | Err(_) => State::Patched,
+            }
+        };
+        Ok(label_state(state).to_owned())
     })?;
     parse_state(&cached).ok_or_else(|| format!("unknown cached language server state: {cached}"))
+}
+
+/// Runs the unified sign-in gate detector on one copy.
+fn unified_finding(path: &Path) -> Result<crate::unified::Finding, String> {
+    let data =
+        std::fs::read(path).map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+    crate::unified::detect(&data)
+}
+
+/// True when the literals are renamed and the unified gate is absent or patched.
+fn verify_patched(path: &Path) -> bool {
+    if !counts(path).is_ok_and(|(stock, patched)| stock == 0 && patched > 0) {
+        return false;
+    }
+    match unified_finding(path) {
+        Ok(finding) => matches!(
+            finding.state,
+            crate::unified::State::Absent | crate::unified::State::Patched
+        ),
+        Err(_) => false,
+    }
 }
 
 fn classify(stock: usize, patched: usize) -> State {
@@ -185,10 +214,17 @@ pub(crate) fn apply(target: &Target) -> Result<Applied, String> {
         .map_err(|error| format!("cannot read {}: {error}", target.path.display()))?;
     let occurrences: usize = PAIRS.iter().map(|pair| count_in(&data, pair.from)).sum();
     let already: usize = PAIRS.iter().map(|pair| count_in(&data, pair.to)).sum();
-    if occurrences == 0 {
-        if already > 0 {
-            return Err(format!("{} is already patched", target.path.display()));
-        }
+    let unified = crate::unified::detect(&data).map_err(|error| {
+        format!(
+            "{}: unrecognized unified sign-in gate: {error}; left untouched",
+            target.path.display()
+        )
+    })?;
+    let unified_stock = unified.state == crate::unified::State::Stock;
+    if occurrences == 0 && already > 0 && !unified_stock {
+        return Err(format!("{} is already patched", target.path.display()));
+    }
+    if occurrences == 0 && already == 0 {
         return Err(format!(
             "{} has no verified gate literal: this build is not \
              recognised and was left untouched",
@@ -204,11 +240,38 @@ pub(crate) fn apply(target: &Target) -> Result<Applied, String> {
     stop_holders(&target.path);
     crate::atomic::verify_unchanged(&target.path, &data)?;
     let backup = store::remember(target, &data)?;
-    let mut replaced = replace_all(&data);
-    crate::pe::fixup_if_pe(&mut replaced);
+    let mut replaced = if occurrences > 0 {
+        replace_all(&data)
+    } else {
+        data.clone()
+    };
+    let mut patched_unified = false;
+    if unified_stock {
+        let bytes = crate::unified::patch_bytes(unified.arch).ok_or_else(|| {
+            format!(
+                "{}: unified sign-in gate has an unknown architecture",
+                target.path.display()
+            )
+        })?;
+        let Some(slot) = unified
+            .offset
+            .checked_add(bytes.len())
+            .and_then(|end| replaced.get_mut(unified.offset..end))
+        else {
+            return Err(format!(
+                "{}: unified sign-in gate is outside the binary",
+                target.path.display()
+            ));
+        };
+        slot.copy_from_slice(bytes);
+        patched_unified = true;
+    }
+    if occurrences > 0 || patched_unified {
+        crate::pe::fixup_if_pe(&mut replaced);
+    }
     write_signed(&target.path, "ide", &replaced)?;
     resign::after_patch(&target.path, &backup)?;
-    let verified = counts(&target.path).is_ok_and(|(stock, patched)| stock == 0 && patched > 0);
+    let verified = verify_patched(&target.path);
     if !verified {
         let rolled_back = write_signed(&target.path, "ide-rollback", &data).is_ok();
         if rolled_back {
@@ -228,7 +291,7 @@ pub(crate) fn apply(target: &Target) -> Result<Applied, String> {
         path: target.path.clone(),
         version: target.version.clone(),
         backup,
-        occurrences,
+        occurrences: occurrences + usize::from(patched_unified),
     })
 }
 

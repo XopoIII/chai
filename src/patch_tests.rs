@@ -121,8 +121,19 @@ fn official_cli_fixture_patches_cleanly() {
         !set.stock.is_empty(),
         "official CLI fixture has no stock gate"
     );
+    let unified_before =
+        crate::unified::detect(&data).expect("official CLI unified gate is recognized");
     let patched = apply_gates(&data, &set.stock).expect("apply official gates");
     assert_eq!(classify_state(&patched), State::Patched);
+    let unified_after =
+        crate::unified::detect(&patched).expect("patched CLI unified gate is recognized");
+    assert!(matches!(
+        unified_after.state,
+        crate::unified::State::Absent | crate::unified::State::Patched
+    ));
+    if unified_before.state == crate::unified::State::Stock {
+        assert_eq!(unified_after.state, crate::unified::State::Patched);
+    }
 }
 
 #[test]

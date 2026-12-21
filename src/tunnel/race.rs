@@ -7,12 +7,77 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::Instant;
 
-use super::{CONNECT_GRACE, CONNECT_PAUSE, RACE_DELAY, STALL, Target, debug, dial, pump};
+use super::{
+    CONNECT_GRACE, CONNECT_PAUSE, MAX_RACE_BACKUPS, RACE_BACKUP_STAGGER, RACE_DELAY, STALL, Target,
+    debug, dial, pump,
+};
 use crate::proxy::Health;
 
 type HelloOutcome = (usize, Result<(TcpStream, Vec<u8>), String>);
 type HelloResult = Result<(TcpStream, Vec<u8>), String>;
 type OpenOutcome = (usize, Result<TcpStream, String>);
+
+/// Schedules the first candidate, then staggered backups after the race delay.
+struct Race {
+    next: usize,
+    started: usize,
+    finished: usize,
+    backups: usize,
+    next_at: Option<Instant>,
+}
+
+impl Race {
+    fn new(start: usize) -> Self {
+        Self {
+            next: start,
+            started: 0,
+            finished: 0,
+            backups: 0,
+            next_at: None,
+        }
+    }
+
+    fn active(&self) -> bool {
+        self.started > self.finished
+    }
+
+    /// Returns the candidate index to start now, when one is due.
+    fn due(&mut self, total: usize, now: Instant) -> Option<usize> {
+        if self.next >= total {
+            return None;
+        }
+        if !self.active() {
+            let index = self.next;
+            self.next += 1;
+            self.started += 1;
+            self.backups = 0;
+            self.next_at = Some(now + RACE_DELAY);
+            return Some(index);
+        }
+        let at = self.next_at?;
+        if now < at || self.backups >= MAX_RACE_BACKUPS {
+            return None;
+        }
+        let index = self.next;
+        self.next += 1;
+        self.started += 1;
+        self.backups += 1;
+        self.next_at = Some(now + RACE_BACKUP_STAGGER);
+        Some(index)
+    }
+
+    /// When the next spawn is due, or `None` to wait for a race result.
+    fn wait_until(&self, total: usize) -> Option<Instant> {
+        if self.next >= total || self.backups >= MAX_RACE_BACKUPS {
+            return None;
+        }
+        self.next_at
+    }
+
+    fn finish(&mut self) {
+        self.finished += 1;
+    }
+}
 
 /// Replays the hello on racing candidates; the first answer wins.
 #[expect(
@@ -30,9 +95,9 @@ pub(super) fn ladder(
     health: &Health,
 ) -> std::io::Result<()> {
     let (sender, receiver) = mpsc::channel();
-    let mut next = index;
-    let mut started = 0_usize;
-    let mut finished = 0_usize;
+    let mut race = Race::new(index + 1);
+    race.started = 1;
+    race.next_at = Some(Instant::now() + RACE_DELAY);
     let mut pending = BTreeSet::new();
     let mut penalized = BTreeSet::new();
     spawn_hello(
@@ -44,32 +109,35 @@ pub(super) fn ladder(
         port,
         hello,
     );
-    started += 1;
-    next += 1;
     pending.insert(index);
-    let mut next_at = Some(Instant::now() + RACE_DELAY);
-    while next < targets.len() || finished < started {
-        let due = started == finished || next_at.is_some_and(|at| Instant::now() >= at);
-        if next < targets.len() && due {
-            if started > finished && next_at.is_some_and(|at| Instant::now() >= at) {
+    while race.next < targets.len() || race.active() {
+        let now = Instant::now();
+        if let Some(next) = race.due(targets.len(), now) {
+            if race.backups == 1 {
                 mark_pending(targets, &pending, &mut penalized, health);
             }
-            let target = targets[next].clone();
-            spawn_hello(&sender, next, target, None, host, port, hello);
+            spawn_hello(
+                &sender,
+                next,
+                targets[next].clone(),
+                None,
+                host,
+                port,
+                hello,
+            );
             pending.insert(next);
-            started += 1;
-            next += 1;
-            next_at = Some(Instant::now() + RACE_DELAY);
             continue;
         }
-        if next >= targets.len() && finished == started {
-            break;
-        }
-        let message = receive(&receiver, next, targets.len(), next_at);
+        let message = match race.wait_until(targets.len()) {
+            Some(at) => receiver
+                .recv_timeout(at.saturating_duration_since(Instant::now()))
+                .ok(),
+            None => receiver.recv().ok(),
+        };
         let Some((index, result)) = message else {
             continue;
         };
-        finished += 1;
+        race.finish();
         pending.remove(&index);
         let label = targets[index].label();
         match result {
@@ -86,23 +154,6 @@ pub(super) fn ladder(
         }
     }
     Ok(())
-}
-
-/// Waits for one race result, or until the next candidate is due.
-fn receive(
-    receiver: &mpsc::Receiver<HelloOutcome>,
-    next: usize,
-    total: usize,
-    next_at: Option<Instant>,
-) -> Option<HelloOutcome> {
-    if next < total {
-        let wait = next_at.map_or(RACE_DELAY, |at| {
-            at.saturating_duration_since(Instant::now())
-        });
-        receiver.recv_timeout(wait).ok()
-    } else {
-        receiver.recv().ok()
-    }
 }
 
 /// Penalizes candidates that stayed silent past the race delay once.
@@ -199,19 +250,15 @@ fn open(
         return None;
     }
     let (sender, receiver) = mpsc::channel::<OpenOutcome>();
-    let mut next = start;
-    let mut started = 0_usize;
-    let mut finished = 0_usize;
-    let mut next_at: Option<Instant> = None;
+    let mut race = Race::new(start);
     let mut pending = BTreeSet::new();
     let mut penalized = BTreeSet::new();
-    while next < targets.len() || finished < started {
-        let due = started == finished || next_at.is_some_and(|at| Instant::now() >= at);
-        if next < targets.len() && due {
-            if started > finished && next_at.is_some_and(|at| Instant::now() >= at) {
+    while race.next < targets.len() || race.active() {
+        let now = Instant::now();
+        if let Some(index) = race.due(targets.len(), now) {
+            if race.backups == 1 {
                 mark_pending(targets, &pending, &mut penalized, health);
             }
-            let index = next;
             let target = targets[index].clone();
             let host_owned = host.to_owned();
             let sender = sender.clone();
@@ -224,26 +271,18 @@ fn open(
                 let _ = sender.send((index, result));
             });
             pending.insert(index);
-            started += 1;
-            next += 1;
-            next_at = Some(Instant::now() + RACE_DELAY);
             continue;
         }
-        if next >= targets.len() && finished == started {
-            break;
-        }
-        let message = if next < targets.len() {
-            let wait = next_at.map_or(RACE_DELAY, |at| {
-                at.saturating_duration_since(Instant::now())
-            });
-            receiver.recv_timeout(wait).ok()
-        } else {
-            receiver.recv().ok()
+        let message = match race.wait_until(targets.len()) {
+            Some(at) => receiver
+                .recv_timeout(at.saturating_duration_since(Instant::now()))
+                .ok(),
+            None => receiver.recv().ok(),
         };
         let Some((index, result)) = message else {
             continue;
         };
-        finished += 1;
+        race.finish();
         pending.remove(&index);
         let label = targets[index].label();
         match result {

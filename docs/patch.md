@@ -34,8 +34,8 @@ of Antigravity or of chai does not leave a stock binary behind for long.
 
 | Target | Where it lives | Method |
 | --- | --- | --- |
-| `agy` / `agy.exe` | every installation on `PATH`, `~/.antigravity/bin`, `Programs\*\bin`, IDE extension folders | the known login and consumer-plan branch signatures, the semantic `gopclntab` login-gate analyzer, and the adaptive free-tier branch decoder |
-| `language_server` / `language_server.exe` and the extension backend `~/.gemini/bin/agy` (`--hub`) | `Programs\*\resources\bin`, `~/.antigravity-server/bin/<version>/`, `~/.antigravity-server-insiders/bin/<version>/`, VS Code-family extension folders, Remote-SSH server pins, inside the macOS bundle, `/opt` on Linux, `~/.gemini/bin/agy` | every `ineligible` literal renamed to `inexigible`; on 2.40+ also `license_required` / `licenseRequired` |
+| `agy` / `agy.exe` | every installation on `PATH`, `~/.antigravity/bin`, `Programs\*\bin`, IDE extension folders; Homebrew and shell wrappers are resolved to the binary they exec | the known login and consumer-plan branch signatures, the semantic `gopclntab` login-gate analyzer, the adaptive free-tier branch decoder, and on 2.40+/1.6+ the `authclient.unifiedLoginEnabled` entry forced to return false |
+| `language_server` / `language_server.exe` and the extension backend `~/.gemini/bin/agy` (`--hub`) | `Programs\*\resources\bin`, `~/.antigravity-server/bin/<version>/`, `~/.antigravity-server-insiders/bin/<version>/`, VS Code-family extension folders, Remote-SSH server pins, inside the macOS bundle, `/opt` and `~/Applications` on Linux, `~/.gemini/bin/agy`; a wrapper's `.bin` sibling is preferred | every `ineligible` literal renamed to `inexigible`; on 2.40+ also `license_required` / `licenseRequired`; on 2.40+/1.6+ the `authclient.unifiedLoginEnabled` entry forced to return false |
 | IDE `main.js` / `app.asar` | `resources/app/out/.../main.js`, `app.asar` with IDE entries, extension `extension.js` | the expression after `resetIsTierGCPTos()` is replaced with `true` and space padding, keeping the file and archive length |
 
 After the IDE gate is patched or restored, chai removes the VS Code bytecode caches
@@ -60,8 +60,14 @@ its failure call must target `backend.IneligibilityFromResult`. On x64 the flag 
 becomes NOPs so the earlier `test reg,reg` keeps the eligible jump taken; on arm64 the flag
 load becomes `mov wF,#1`. Registers and stack offsets are free to change. The adaptive
 free-tier decoder then covers the branch inside `checkFreeTierEligibility` and
-`ValidateAndOnboardAccount`. A build that rearranges those instructions still patches; an
-ambiguous or partially patched shape is reported and left untouched. The symbol-table reader handles Go
+`ValidateAndOnboardAccount`. On 2.40+ and CLI 1.6+ the patch also locates
+`authclient.unifiedLoginEnabled` through the Go symbol table, verifies the
+`AGY_UNIFIED_LOGIN` literal and the `os.Getenv` → `strings.TrimSpace` → `strings.ToLower`
+call chain, and forces the entry to return false so the built-in sign-in uses the classic
+path. A build without that symbol is an older client and is left on its existing gates; a
+symbol with an unexpected shape is refused instead of guessed. A build that rearranges
+those instructions still patches; an ambiguous or partially patched shape is reported and
+left untouched. The symbol-table reader handles Go
 1.26 binaries whose pcHeader leaves `textStart` zero and keeps it in
 `runtime.firstmoduledata`, and PE builds where the table is folded into `.rdata` instead of
 its own section. After a Windows patch the PE checksum is recalculated, the stale
@@ -83,8 +89,13 @@ entry carries `integrity` metadata are refused instead of rewritten.
   for every distribution and for the root and ordinary home directories, reached through
   `\\wsl.localhost`.
 - macOS: `/Applications/Antigravity.app/Contents/Resources/bin/language_server` and the
-  user's own `Applications` folder.
-- Linux: `/opt/antigravity`, `/opt/Antigravity` and `/usr/share/antigravity`.
+  user's own `Applications` folder. A Homebrew cask `agy` symlink is resolved through its
+  `.homebrew-command-wrappers` script to the real binary beside it.
+- Linux: `/opt/antigravity`, `/opt/Antigravity`, `/usr/share/antigravity`, the
+  `~/Applications` installs (including the `antigravity-app` launcher) and install roots
+  found through `PATH`.
+- A language-server wrapper is skipped when a sibling `.bin` binary exists; the `.bin`
+  file is patched instead.
 - VS Code-family extension folders under `~/.vscode`, `~/.vscode-insiders`, `~/.cursor`,
   `~/.windsurf`, `~/.vscodium`, and Remote-SSH server directories under
   `~/.vscode-server` and `~/.vscode-server-insiders`: language servers named
@@ -115,12 +126,12 @@ entitlements; the other entitlements, identifier, signing flags and Hardened Run
 passed back to `codesign` and read back afterwards. A failure rolls the resource back.
 
 chai signs the patched binary ad hoc and then re-signs the enclosing bundle with those
-preserved flags and entitlements, which rewrites the seal over the new bytes. An IDE
-`app.asar` or script inside the bundle is rewritten in place and the enclosing bundle is
-re-signed the same way. If signing or verification fails, the original resource is put
-back: it still carries the signature Google shipped, so the untouched seal is valid again.
-Language servers are patched before the IDE gate, so the last bundle signing covers every
-resource changed in one run.
+preserved flags and entitlements, which rewrites the seal over the new bytes. A bundle
+whose seal is already valid is not re-signed. An IDE `app.asar` or script inside the bundle
+is rewritten in place and the enclosing bundle is re-signed the same way. If signing or
+verification fails, the original resource is put back: it still carries the signature
+Google shipped, so the untouched seal is valid again. Language servers are patched before
+the IDE gate, so the last bundle signing covers every resource changed in one run.
 
 Right before a patched file replaces the target, chai confirms the target is still
 byte-identical to the buffer it analyzed and backed up. If a background update replaced the

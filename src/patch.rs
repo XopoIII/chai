@@ -79,20 +79,40 @@ enum Gate {
     X64Backend(usize),
     /// A branch found by the adaptive free-tier analyzer.
     Adaptive(BranchPatch),
+    /// The entry of `authclient.unifiedLoginEnabled` forced to return false.
+    UnifiedLogin {
+        offset: usize,
+        arch: crate::gopclntab::Arch,
+    },
 }
 
 impl Gate {
-    fn patched(self) -> ([u8; 6], usize) {
+    fn patched(self) -> ([u8; 8], usize) {
         match self {
-            Gate::Arm64(_) => ([0x22, 0x00, 0x80, 0x52, 0, 0], 4),
-            Gate::X64Long(_) | Gate::X64Backend(_) => ([0x90, 0x90, 0x90, 0x90, 0, 0], 4),
-            Gate::Adaptive(patch) => (patch.bytes, usize::from(patch.len)),
+            Gate::Arm64(_) => ([0x22, 0x00, 0x80, 0x52, 0, 0, 0, 0], 4),
+            Gate::X64Long(_) | Gate::X64Backend(_) => ([0x90, 0x90, 0x90, 0x90, 0, 0, 0, 0], 4),
+            Gate::Adaptive(patch) => {
+                let mut bytes = [0u8; 8];
+                let len = usize::from(patch.len).min(6);
+                bytes[..len].copy_from_slice(&patch.bytes[..len]);
+                (bytes, len)
+            }
+            Gate::UnifiedLogin { arch, .. } => {
+                let source = crate::unified::patch_bytes(arch).unwrap_or(&[]);
+                let mut bytes = [0u8; 8];
+                let len = source.len().min(8);
+                bytes[..len].copy_from_slice(&source[..len]);
+                (bytes, len)
+            }
         }
     }
 
     fn offset(self) -> usize {
         match self {
-            Gate::Arm64(offset) | Gate::X64Long(offset) | Gate::X64Backend(offset) => offset,
+            Gate::Arm64(offset)
+            | Gate::X64Long(offset)
+            | Gate::X64Backend(offset)
+            | Gate::UnifiedLogin { offset, .. } => offset,
             Gate::Adaptive(patch) => patch.offset,
         }
     }
@@ -112,6 +132,11 @@ impl Gate {
                 }
             }
             Gate::Adaptive(patch) => patch.label,
+            Gate::UnifiedLogin { arch, .. } => match arch {
+                crate::gopclntab::Arch::X64 => "x86_64-unified-login",
+                crate::gopclntab::Arch::Arm64 => "arm64-unified-login",
+                crate::gopclntab::Arch::Unknown => "unified-login",
+            },
         }
     }
 }
@@ -169,9 +194,23 @@ fn collect_gates(data: &[u8]) -> GateSet {
     if !semantic.blocked {
         stock.extend(semantic_gates(semantic.stock));
     }
+    let unified = crate::unified::detect(data);
+    let unified_patched = matches!(
+        &unified,
+        Ok(finding) if finding.state == crate::unified::State::Patched
+    );
+    if let Ok(finding) = &unified
+        && finding.state == crate::unified::State::Stock
+    {
+        stock.push(Gate::UnifiedLogin {
+            offset: finding.offset,
+            arch: finding.arch,
+        });
+    }
     stock.sort_by_key(|gate| gate.offset());
     stock.dedup_by_key(|gate| gate.offset());
     let patched = fixed_patched
+        || unified_patched
         || (!analysis.blocked && !analysis.patched.is_empty())
         || (!semantic.blocked && !semantic.patched.is_empty());
     GateSet {
@@ -332,19 +371,36 @@ fn patched_gates(data: &[u8]) -> Vec<Gate> {
 fn classify_state(data: &[u8]) -> State {
     let fixed_stock = fixed_stock_gates(data);
     let fixed_patched = !patched_gates(data).is_empty();
+    let unified = crate::unified::detect(data);
+    if unified.is_err() {
+        return State::Unsupported;
+    }
+    let unified_stock = matches!(
+        &unified,
+        Ok(finding) if finding.state == crate::unified::State::Stock
+    );
+    let unified_patched = matches!(
+        &unified,
+        Ok(finding) if finding.state == crate::unified::State::Patched
+    );
     let semantic = region::analyze(data);
     let semantic_stock = !semantic.blocked && !semantic.stock.is_empty();
     let semantic_patched = !semantic.blocked && !semantic.patched.is_empty();
-    if !fixed_stock.is_empty() || semantic_stock {
-        return classify_flags(true, fixed_patched || semantic_patched);
+    if !fixed_stock.is_empty() || semantic_stock || unified_stock {
+        let analysis = freetier::analyze(data);
+        let adaptive_patched = !analysis.blocked && !analysis.patched.is_empty();
+        return classify_flags(
+            true,
+            fixed_patched || semantic_patched || unified_patched || adaptive_patched,
+        );
     }
     let analysis = freetier::analyze(data);
     if analysis.blocked {
-        return classify_flags(false, fixed_patched || semantic_patched);
+        return classify_flags(false, fixed_patched || semantic_patched || unified_patched);
     }
     classify_flags(
         !analysis.stock.is_empty(),
-        fixed_patched || semantic_patched || !analysis.patched.is_empty(),
+        fixed_patched || semantic_patched || unified_patched || !analysis.patched.is_empty(),
     )
 }
 
@@ -371,6 +427,14 @@ pub(crate) fn apply_at(agy: &crate::provider::Agy) -> Result<Applied, String> {
     let _lock = crate::atomic::Lock::acquire(&agy.path)?;
     let data = std::fs::read(&agy.path)
         .map_err(|error| format!("cannot read {}: {error}", agy.path.display()))?;
+    if let Err(error) = crate::unified::detect(&data) {
+        return Err(format!(
+            "unrecognized unified sign-in gate in agy v{} at {}: {error}; left untouched so the \
+             binary is not corrupted",
+            agy.version,
+            agy.path.display()
+        ));
+    }
     let set = collect_gates(&data);
     let was_partial = set.patched;
     let blocked = set.blocked;
@@ -381,7 +445,7 @@ pub(crate) fn apply_at(agy: &crate::provider::Agy) -> Result<Applied, String> {
         }
         if blocked {
             return Err(format!(
-                "ambiguous free-tier gate shape in agy v{} at {}: left untouched so the \
+                "ambiguous eligibility gate shape in agy v{} at {}: left untouched so the \
                  binary is not corrupted; report the version.",
                 agy.version,
                 agy.path.display()

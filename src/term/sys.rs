@@ -13,6 +13,8 @@ mod windows {
 
     /// The output handle of the standard output stream.
     const STD_OUTPUT_HANDLE: u32 = 0xFFFF_FFF5;
+    /// The output handle of the standard error stream.
+    const STD_ERROR_HANDLE: u32 = 0xFFFF_FFF4;
     /// The input handle of the standard input stream.
     const STD_INPUT_HANDLE: u32 = 0xFFFF_FFF6;
     /// `ENABLE_VIRTUAL_TERMINAL_PROCESSING`.
@@ -77,8 +79,15 @@ mod windows {
 
     /// Turns on ANSI processing in the classic console.
     pub(crate) fn vt() -> bool {
+        let stdout = enable_vt(STD_OUTPUT_HANDLE);
+        let _ = enable_vt(STD_ERROR_HANDLE);
+        stdout
+    }
+
+    /// Enables virtual terminal processing on one standard output handle.
+    fn enable_vt(handle_id: u32) -> bool {
         unsafe {
-            let handle = GetStdHandle(STD_OUTPUT_HANDLE);
+            let handle = GetStdHandle(handle_id);
             let mut mode: u32 = 0;
             if GetConsoleMode(handle, &raw mut mode) == 0 {
                 return false;

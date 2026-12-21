@@ -33,6 +33,9 @@ pub(crate) const TYPE_HTTPS: u16 = 65;
 /// DNS record type CNAME.
 pub(crate) const TYPE_CNAME: u16 = 5;
 
+/// DNS record type TXT, used by the optional catalog directory.
+pub(crate) const TYPE_TXT: u16 = 16;
+
 /// A running UDP DNS relay.
 #[derive(Debug)]
 pub(crate) struct DnsRelay {

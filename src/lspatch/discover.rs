@@ -60,6 +60,7 @@ fn collect(include_wsl: bool) -> Vec<Target> {
     let mut seen = std::collections::BTreeSet::new();
     let mut found = Vec::new();
     for path in candidates {
+        let path = prefer_real_binary(path);
         let Ok(metadata) = std::fs::metadata(&path) else {
             continue;
         };
@@ -239,10 +240,46 @@ fn collect_servers(dir: &Path, depth: u8, found: &mut Vec<PathBuf>) {
 
 fn is_server_name(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
+    if !lower.starts_with("language_server") {
+        return false;
+    }
+    let is_bin = ends_with_ascii(&lower, ".bin") || ends_with_ascii(&lower, ".bin.exe");
     let is_exe = Path::new(&lower)
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"));
-    lower.starts_with("language_server") && (is_exe || !lower.contains('.'))
+    is_bin || is_exe || !lower.contains('.')
+}
+
+/// ASCII case-insensitive suffix check on an already lower-cased name.
+fn ends_with_ascii(lower: &str, suffix: &str) -> bool {
+    lower.len() >= suffix.len()
+        && lower.as_bytes()[lower.len() - suffix.len()..].eq_ignore_ascii_case(suffix.as_bytes())
+}
+
+/// The compiled `.bin` sibling of a language-server wrapper, when the name is
+/// not already a `.bin`.
+fn bin_sibling(path: &Path) -> Option<PathBuf> {
+    let name = path.file_name()?.to_str()?;
+    let lower = name.to_ascii_lowercase();
+    if ends_with_ascii(&lower, ".bin") || ends_with_ascii(&lower, ".bin.exe") {
+        return None;
+    }
+    let sibling = if ends_with_ascii(&lower, ".exe") {
+        format!("{}.bin.exe", &name[..name.len() - 4])
+    } else {
+        format!("{name}.bin")
+    };
+    Some(path.with_file_name(sibling))
+}
+
+/// Prefers the real `.bin` binary when a build ships a wrapper beside it.
+fn prefer_real_binary(path: PathBuf) -> PathBuf {
+    if let Some(sibling) = bin_sibling(&path)
+        && sibling.is_file()
+    {
+        return sibling;
+    }
+    path
 }
 
 #[cfg(target_os = "macos")]
@@ -272,7 +309,41 @@ fn linux_paths() -> Vec<PathBuf> {
                 .join("resources/bin/language_server"),
         );
     }
+    for home in crate::users::homes() {
+        for name in ["Antigravity", "antigravity", "Antigravity-x64"] {
+            found.push(
+                home.join("Applications")
+                    .join(name)
+                    .join("resources/bin/language_server"),
+            );
+        }
+    }
+    for root in path_app_roots() {
+        found.push(root.join("resources/bin/language_server"));
+    }
     found
+}
+
+/// Install roots of Antigravity launchers found in `PATH` on Linux.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn path_app_roots() -> Vec<PathBuf> {
+    let Some(path) = std::env::var_os("PATH") else {
+        return Vec::new();
+    };
+    let mut roots = Vec::new();
+    for directory in std::env::split_paths(&path) {
+        for name in ["antigravity-app", "antigravity", "antigravity-ide"] {
+            let candidate = directory.join(name);
+            if !candidate.is_file() {
+                continue;
+            }
+            let resolved = crate::path_resolve::canonicalize(&candidate).unwrap_or(candidate);
+            if let Some(root) = resolved.parent() {
+                roots.push(root.to_path_buf());
+            }
+        }
+    }
+    roots
 }
 
 /// The version shown to the user: the version directory, then the app's

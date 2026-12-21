@@ -3,7 +3,7 @@
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::time::Duration;
 
-use super::{TYPE_A, TYPE_AAAA, TYPE_CNAME};
+use super::{TYPE_A, TYPE_AAAA, TYPE_CNAME, TYPE_TXT};
 
 /// A parsed DNS question.
 #[derive(Debug, Clone)]
@@ -182,6 +182,58 @@ pub(crate) fn build_response(
         out.extend_from_slice(&address.octets());
     }
     Some(out)
+}
+
+/// Extracts and joins TXT character strings from a complete response.
+///
+/// A truncated answer or a non-zero RCODE is refused: a partial catalog must
+/// never be mistaken for a complete one that dropped relays.
+pub(crate) fn parse_txt(packet: &[u8]) -> Option<String> {
+    if packet.len() < 12 {
+        return None;
+    }
+    let flags = u16::from_be_bytes([packet[2], packet[3]]);
+    if flags & 0x0200 != 0 || flags & 0x000F != 0 {
+        return None;
+    }
+    let questions = u16::from_be_bytes([packet[4], packet[5]]);
+    let answers = u16::from_be_bytes([packet[6], packet[7]]);
+    if answers == 0 {
+        return None;
+    }
+    let mut offset = 12usize;
+    for _ in 0..questions {
+        let next = skip_name(packet, offset)?;
+        offset = next.saturating_add(4);
+    }
+    let mut text = String::new();
+    for _ in 0..answers {
+        let next = skip_name(packet, offset)?;
+        offset = next;
+        let fixed = packet.get(offset..offset + 10)?;
+        let kind = u16::from_be_bytes([fixed[0], fixed[1]]);
+        let rdlength = usize::from(u16::from_be_bytes([fixed[8], fixed[9]]));
+        let data = offset + 10;
+        let end = data.checked_add(rdlength)?;
+        if end > packet.len() {
+            return None;
+        }
+        if kind == TYPE_TXT {
+            let mut cursor = data;
+            while cursor < end {
+                let length = usize::from(*packet.get(cursor)?);
+                cursor += 1;
+                let chunk_end = cursor.checked_add(length)?;
+                if chunk_end > end {
+                    return None;
+                }
+                text.push_str(&String::from_utf8_lossy(&packet[cursor..chunk_end]));
+                cursor = chunk_end;
+            }
+        }
+        offset = end;
+    }
+    (!text.is_empty()).then_some(text)
 }
 
 /// Extracts A records from a DNS response.
@@ -383,80 +435,5 @@ pub(crate) fn query_type(port: u16, name: &str, qtype: u16) -> Option<Vec<Ipv4Ad
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::dns::TYPE_AAAA;
-
-    #[test]
-    fn the_smallest_ttl_of_an_answer_is_reported() {
-        let query = build_query_type(7, "gemini.google.com", TYPE_A);
-        let question = parse_question(&query).expect("a question");
-        let response = build_response(&query, &question, &[Ipv4Addr::new(45, 91, 138, 24)], 60)
-            .expect("a response");
-        assert_eq!(min_ttl(&response), Some(60));
-        assert_eq!(
-            min_ttl(&build_empty(&query, &question).expect("an empty answer")),
-            None
-        );
-        assert_eq!(min_ttl(&[]), None);
-    }
-
-    #[test]
-    fn query_and_question_round_trip() {
-        let query = build_query_type(7, "gemini.google.com", TYPE_A);
-        let question = parse_question(&query).unwrap();
-        assert_eq!(question.id, 7);
-        assert_eq!(question.name, "gemini.google.com");
-        assert_eq!(question.qtype, TYPE_A);
-    }
-
-    #[test]
-    fn response_carries_the_answers() {
-        let query = build_query_type(9, "aistudio.google.com", TYPE_A);
-        let question = parse_question(&query).unwrap();
-        let addresses = vec![Ipv4Addr::new(45, 131, 64, 204)];
-        let response = build_response(&query, &question, &addresses, 60).unwrap();
-        assert_eq!(parse_answers(&response), addresses);
-    }
-
-    #[test]
-    fn every_address_of_a_multi_answer_is_written() {
-        let addresses = vec![
-            Ipv4Addr::new(45, 131, 64, 204),
-            Ipv4Addr::new(45, 131, 64, 205),
-        ];
-        let query = build_query_type(5, "chatgpt.com", TYPE_A);
-        let question = parse_question(&query).unwrap();
-        let response = build_response(&query, &question, &addresses, 60).unwrap();
-        assert_eq!(parse_answers(&response), addresses);
-    }
-
-    #[test]
-    fn empty_response_keeps_the_question() {
-        let query = build_query_type(4, "chatgpt.com", TYPE_AAAA);
-        let question = parse_question(&query).unwrap();
-        let response = build_empty(&query, &question).unwrap();
-        assert_eq!(response.len(), question.end);
-        assert_eq!(parse_answers(&response), Vec::<Ipv4Addr>::new());
-        assert_eq!(parse_answers_v6(&response), Vec::<Ipv6Addr>::new());
-    }
-
-    #[test]
-    fn aaaa_answers_are_parsed_instead_of_silently_lost() {
-        let query = build_query_type(5, "gemini.google.com", TYPE_AAAA);
-        let question = parse_question(&query).unwrap();
-        let mut response = query.clone();
-        response[2..4].copy_from_slice(&0x8180u16.to_be_bytes());
-        response[6..8].copy_from_slice(&1u16.to_be_bytes());
-        response.extend_from_slice(&[0xc0, 0x0c]);
-        response.extend_from_slice(&TYPE_AAAA.to_be_bytes());
-        response.extend_from_slice(&1u16.to_be_bytes());
-        response.extend_from_slice(&60u32.to_be_bytes());
-        response.extend_from_slice(&16u16.to_be_bytes());
-        response.extend_from_slice(&[0x20, 0x01, 0x48, 0x60, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
-        assert_eq!(question.name, "gemini.google.com");
-        let parsed = parse_answers_v6(&response);
-        assert_eq!(parsed.len(), 1);
-        assert_eq!(parsed[0].to_string(), "2001:4860::1");
-    }
-}
+#[path = "wire_tests.rs"]
+mod tests;

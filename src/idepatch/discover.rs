@@ -181,6 +181,39 @@ fn install_roots() -> Vec<PathBuf> {
                     roots.push(path);
                 }
             }
+            for name in ["Antigravity", "antigravity", "Antigravity-x64"] {
+                let path = home.join("Applications").join(name);
+                if path.is_dir() {
+                    roots.push(path);
+                }
+            }
+        }
+        for root in path_app_roots() {
+            if root.is_dir() {
+                roots.push(root);
+            }
+        }
+    }
+    roots
+}
+
+/// Install roots of Antigravity launchers found in `PATH` on Linux.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn path_app_roots() -> Vec<PathBuf> {
+    let Some(path) = std::env::var_os("PATH") else {
+        return Vec::new();
+    };
+    let mut roots = Vec::new();
+    for directory in std::env::split_paths(&path) {
+        for name in ["antigravity-app", "antigravity", "antigravity-ide"] {
+            let candidate = directory.join(name);
+            if !candidate.is_file() {
+                continue;
+            }
+            let resolved = crate::path_resolve::canonicalize(&candidate).unwrap_or(candidate);
+            if let Some(root) = resolved.parent() {
+                roots.push(root.to_path_buf());
+            }
         }
     }
     roots

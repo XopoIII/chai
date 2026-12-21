@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use super::{PAIRS, Target, count_in, counts, resign, stop_holders, write_signed};
+use super::{PAIRS, Target, count_in, counts, resign, stop_holders, unified_finding, write_signed};
 use crate::config;
 use crate::sha256;
 
@@ -205,11 +205,44 @@ pub(crate) fn restore_in_place(path: &Path) -> Result<(), String> {
     let data =
         std::fs::read(path).map_err(|error| format!("cannot read {}: {error}", path.display()))?;
     let renamed: usize = PAIRS.iter().map(|pair| count_in(&data, pair.to)).sum();
-    if renamed == 0 {
+    let unified = crate::unified::detect(&data).map_err(|error| {
+        format!(
+            "{}: unrecognized unified sign-in gate: {error}",
+            path.display()
+        )
+    })?;
+    let unified_patched = unified.state == crate::unified::State::Patched;
+    if renamed == 0 && !unified_patched {
         return Err(format!("{} is not patched", path.display()));
     }
     stop_holders(path);
-    let restored = super::unreplace_all(&data);
+    let mut restored = if renamed > 0 {
+        super::unreplace_all(&data)
+    } else {
+        data.clone()
+    };
+    if unified_patched {
+        let bytes = crate::unified::stock_bytes(unified.arch).ok_or_else(|| {
+            format!(
+                "{}: unified sign-in gate has an unknown architecture",
+                path.display()
+            )
+        })?;
+        let Some(slot) = unified
+            .offset
+            .checked_add(bytes.len())
+            .and_then(|end| restored.get_mut(unified.offset..end))
+        else {
+            return Err(format!(
+                "{}: unified sign-in gate is outside the binary",
+                path.display()
+            ));
+        };
+        slot.copy_from_slice(bytes);
+    }
+    if renamed > 0 || unified_patched {
+        crate::pe::fixup_if_pe(&mut restored);
+    }
     write_signed(path, "ide-restore", &restored)?;
     resign::after_restore(path);
     if !counts(path).is_ok_and(|(_, patched)| patched == 0) {
@@ -218,7 +251,20 @@ pub(crate) fn restore_in_place(path: &Path) -> Result<(), String> {
             path.display()
         ));
     }
-    Ok(())
+    match unified_finding(path) {
+        Ok(finding)
+            if matches!(
+                finding.state,
+                crate::unified::State::Absent | crate::unified::State::Stock
+            ) =>
+        {
+            Ok(())
+        }
+        Ok(_) | Err(_) => Err(format!(
+            "restored-still-patched: {} still carries a unified sign-in patch",
+            path.display()
+        )),
+    }
 }
 
 /// Puts a recorded backup back, after checking its hash.

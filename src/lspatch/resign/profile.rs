@@ -7,6 +7,14 @@
 //! Validation without an exception, the caller either stops or opts in to add
 //! `com.apple.security.cs.disable-library-validation=true`.
 
+#![cfg_attr(
+    not(any(target_os = "macos", test)),
+    expect(
+        dead_code,
+        reason = "macOS signing profile helpers are used by the macOS-only bundle signing code"
+    )
+)]
+
 use std::path::Path;
 
 /// Parsed signature flags and entitlements of a signed bundle or binary.

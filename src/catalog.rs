@@ -104,9 +104,16 @@ fn push(list: &mut Vec<String>, address: String, limit: usize) {
 /// Refreshes the cached lists from the catalog; failures only warn.
 pub(crate) fn sync_to(style: &Style, config: &Config, dir: &Path) -> Option<(char, String)> {
     let source = config.catalog.as_deref()?;
-    let text = match crate::relaylist::read_text(style, source, "the catalog") {
-        Ok(text) => text,
-        Err(error) => return Some(('!', format!("keeping the cached lists: {error}"))),
+    let text = if let Some(name) = source.strip_prefix("dns:") {
+        match crate::catalog_dns::resolve(name) {
+            Ok(text) => text,
+            Err(error) => return Some(('!', format!("keeping the cached lists: {error}"))),
+        }
+    } else {
+        match crate::relaylist::read_text(style, source, "the catalog") {
+            Ok(text) => text,
+            Err(error) => return Some(('!', format!("keeping the cached lists: {error}"))),
+        }
     };
     match parse(&text) {
         Ok(catalog) => match store(dir, &catalog) {
