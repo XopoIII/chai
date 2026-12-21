@@ -34,9 +34,14 @@ of Antigravity or of chai does not leave a stock binary behind for long.
 
 | Target | Where it lives | Method |
 | --- | --- | --- |
-| `agy` / `agy.exe` | every installation on `PATH`, `~/.antigravity/bin`, `Programs\*\bin`, IDE extension folders | the known login and consumer-plan branch signatures, plus the adaptive free-tier branch decoder |
+| `agy` / `agy.exe` | every installation on `PATH`, `~/.antigravity/bin`, `Programs\*\bin`, IDE extension folders | the known login and consumer-plan branch signatures, the semantic `gopclntab` login-gate analyzer, and the adaptive free-tier branch decoder |
 | `language_server` / `language_server.exe` | `Programs\*\resources\bin`, `~/.antigravity-server/bin/<version>/`, `~/.antigravity-server-insiders/bin/<version>/`, VS Code-family extension folders, Remote-SSH server pins, inside the macOS bundle, `/opt` on Linux | every `ineligible` literal renamed to `inexigible`; on 2.40+ also `license_required` / `licenseRequired` |
 | IDE `main.js` / `app.asar` | `resources/app/out/.../main.js`, `app.asar` with IDE entries, extension `extension.js` | the expression after `resetIsTierGCPTos()` is replaced with `true` and space padding, keeping the file and archive length |
+
+After the IDE gate is patched or restored, chai removes the VS Code bytecode caches
+`CachedData` and `Code Cache/js` from the Antigravity user-data folders, so the next start
+does not serve compiled bytecode of the old tier expression. Only those two cache paths are
+removed; they are regenerated on start.
 
 For the language server, the version label is the version directory when one exists;
 otherwise chai reads `package.json` from the header of the app's `app.asar`.
@@ -48,10 +53,15 @@ untouched, so the inverse rename is exact and a stored backup is optional. Renam
 literal also renames the protobuf field name the client decodes, which is why the field the
 server sends is simply not read.
 
-The CLI patch first applies the fixed byte signatures, then decodes the free-tier branch
-inside the `checkFreeTierEligibility` and `ValidateAndOnboardAccount` functions named by the
-Go symbol table. A build that rearranges those instructions still patches; an ambiguous or
-partially patched shape is reported and left untouched. The symbol-table reader handles Go
+The CLI patch first applies the fixed byte signatures, then locates the login gate
+semantically through the Go symbol table: `backend.(*ServerBackend).handleAuthResult.func1`
+must jump to the same eligible branch from its nil check and its `hasValidAuth` check, and
+its failure call must target `backend.IneligibilityFromResult`. On x64 the flag comparison
+becomes NOPs so the earlier `test reg,reg` keeps the eligible jump taken; on arm64 the flag
+load becomes `mov wF,#1`. Registers and stack offsets are free to change. The adaptive
+free-tier decoder then covers the branch inside `checkFreeTierEligibility` and
+`ValidateAndOnboardAccount`. A build that rearranges those instructions still patches; an
+ambiguous or partially patched shape is reported and left untouched. The symbol-table reader handles Go
 1.26 binaries whose pcHeader leaves `textStart` zero and keeps it in
 `runtime.firstmoduledata`, and PE builds where the table is folded into `.rdata` instead of
 its own section. After a Windows patch the PE checksum is recalculated, the stale
@@ -93,12 +103,26 @@ resource inside it — including `Contents/Resources/bin/language_server`. Rewri
 therefore breaks the seal even when macOS reports the binary itself as signed, and Gatekeeper
 answers with "the application is damaged" instead of the usual warning.
 
-chai signs the patched binary ad hoc and then re-signs the enclosing bundle, which rewrites
-the seal over the new bytes. An IDE `app.asar` or script inside the bundle is rewritten in
-place and the enclosing bundle is re-signed the same way. If signing or verification fails,
-the original resource is put back: it still carries the signature Google shipped, so the
-untouched seal is valid again. Language servers are patched before the IDE gate, so the
-last bundle signing covers every resource changed in one run.
+Before any write inside a bundle, chai reads the signature of the app's main executable.
+When Library Validation is enabled without an exception, ad-hoc signing would drop the Team
+ID and the app may stop launching, so the patch stops unless
+`--macos-disable-library-validation` is passed. With the flag, only
+`com.apple.security.cs.disable-library-validation=true` is added to the main executable's
+entitlements; the other entitlements, identifier, signing flags and Hardened Runtime are
+passed back to `codesign` and read back afterwards. A failure rolls the resource back.
+
+chai signs the patched binary ad hoc and then re-signs the enclosing bundle with those
+preserved flags and entitlements, which rewrites the seal over the new bytes. An IDE
+`app.asar` or script inside the bundle is rewritten in place and the enclosing bundle is
+re-signed the same way. If signing or verification fails, the original resource is put
+back: it still carries the signature Google shipped, so the untouched seal is valid again.
+Language servers are patched before the IDE gate, so the last bundle signing covers every
+resource changed in one run.
+
+Right before a patched file replaces the target, chai confirms the target is still
+byte-identical to the buffer it analyzed and backed up. If a background update replaced the
+binary in between, the patch aborts without writing, and a fresh backup is checked against
+the same bytes before it is trusted.
 
 `codesign --verify --deep --strict` runs after every re-sign and in `chai doctor`; the
 doctor row quotes the first `codesign` reason (`invalid Info.plist`, a modified sealed
@@ -139,7 +163,9 @@ replaced; `chai uninstall` restores everything it patched before it removes the 
   account blocked server-side stays blocked.
 - Antigravity CLI 1.5.28+ carries a second gate, `checkConsumerPlanEligibility`, next to the
   sign-in gate, and `checkFreeTierEligibility` checks the free tier. chai patches all of them,
-  together with the language-server literals for 2.40+ and the IDE tier gate.
+  together with the language-server literals for 2.40+ and the IDE tier gate. The semantic
+  login-gate analyzer needs the Go symbol table and `IneligibilityFromResult` in the same
+  build; stripped or unknown layouts are reported and left untouched.
 - Antigravity's terms do not allow modifying the client. The change is local, reversible
   and made by the person who runs the command; `--no-patch` skips it during install.
 - Each app update is a new binary: patch it again.

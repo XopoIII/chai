@@ -247,6 +247,33 @@ fn sync_parent(target: &Path) {
     let _ = target;
 }
 
+/// Confirms the target still holds `expected` right before it is rewritten.
+///
+/// A background auto-update can replace a binary between the read and the
+/// write. Hashing the file again catches that race; nothing is written when
+/// the bytes changed.
+pub(crate) fn verify_unchanged(target: &Path, expected: &[u8]) -> Result<(), String> {
+    let metadata = std::fs::metadata(target)
+        .map_err(|error| format!("cannot read {}: {error}", target.display()))?;
+    if metadata.len() != expected.len() as u64 {
+        return Err(format!(
+            "{} changed while the patch was prepared; nothing was written, retry",
+            target.display()
+        ));
+    }
+    let actual = crate::sha256::file_hex(target)
+        .map_err(|error| format!("cannot read {}: {error}", target.display()))?;
+    let mut hasher = crate::sha256::Sha256::new();
+    hasher.update(expected);
+    if actual != crate::sha256::hex(&hasher.finalize()) {
+        return Err(format!(
+            "{} changed while the patch was prepared; nothing was written, retry",
+            target.display()
+        ));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -328,6 +355,21 @@ mod tests {
         assert_eq!(std::fs::read(&target).expect("read"), b"new");
         assert!(second.exists());
         let _ = std::fs::remove_file(&second);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn verify_unchanged_accepts_identical_bytes_and_refuses_an_update() {
+        let root = dir("unchanged");
+        let target = root.join("binary");
+        std::fs::write(&target, b"first").expect("write");
+        verify_unchanged(&target, b"first").expect("identical");
+        std::fs::write(&target, b"other").expect("rewrite");
+        let error = verify_unchanged(&target, b"first").expect_err("changed");
+        assert!(
+            error.contains("changed while the patch was prepared"),
+            "{error}"
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -12,6 +12,7 @@
 
 use std::path::{Path, PathBuf};
 
+mod cache;
 mod discover;
 mod js;
 mod store;
@@ -149,10 +150,9 @@ pub(crate) fn has_patched(path: &Path) -> bool {
     matches!(state(path), Ok(State::Patched | State::Partial))
 }
 
-fn write_bytes(path: &Path, data: &[u8], backup: &Path) -> Result<(), String> {
+fn write_bytes(path: &Path, data: &[u8]) -> Result<(), String> {
     let temporary = crate::atomic::write_staged(path, "ide-gate", data)?;
     crate::atomic::install(&temporary, path)?;
-    crate::lspatch::resign::after_patch(path, backup)?;
     Ok(())
 }
 
@@ -203,6 +203,7 @@ fn apply_with(target: &Target, close_owner: bool) -> Result<Applied, String> {
             target.path.display()
         ));
     }
+    crate::lspatch::resign::preflight(&target.path)?;
     let backup = if scan.existing > 0 {
         store::stock_backup_for(&target.path)
             .ok_or_else(|| {
@@ -220,10 +221,12 @@ fn apply_with(target: &Target, close_owner: bool) -> Result<Applied, String> {
     if close_owner {
         stop_owner_of(&target.path);
     }
-    write_bytes(&target.path, &patched, &backup)?;
+    crate::atomic::verify_unchanged(&target.path, &data)?;
+    write_bytes(&target.path, &patched)?;
+    crate::lspatch::resign::after_patch(&target.path, &backup)?;
     let verified = matches!(state(&target.path), Ok(State::Patched));
     if !verified {
-        let rolled_back = write_bytes(&target.path, &data, &backup).is_ok();
+        let rolled_back = write_bytes(&target.path, &data).is_ok();
         if rolled_back {
             crate::lspatch::resign::after_resource_restore(&target.path);
         }
@@ -237,6 +240,7 @@ fn apply_with(target: &Target, close_owner: bool) -> Result<Applied, String> {
             }
         ));
     }
+    cache::clear();
     Ok(Applied {
         path: target.path.clone(),
         version: target.version.clone(),
@@ -269,7 +273,7 @@ pub(crate) fn restore(backup: &Backup) -> Result<(), String> {
     }
     let _lock = crate::atomic::Lock::acquire(&backup.source)?;
     stop_owner_of(&backup.source);
-    write_bytes(&backup.source, &data, &backup.path)?;
+    write_bytes(&backup.source, &data)?;
     crate::lspatch::resign::after_resource_restore(&backup.source);
     let restored = std::fs::read(&backup.source)
         .ok()
@@ -281,6 +285,7 @@ pub(crate) fn restore(backup: &Backup) -> Result<(), String> {
             backup.source.display()
         ));
     }
+    cache::clear();
     Ok(())
 }
 

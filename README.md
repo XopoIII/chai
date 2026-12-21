@@ -130,10 +130,11 @@ rules of its own, the installer shows them and offers to clean them up.
 `chai install` asks once whether chai may check for and install updates daily; answer no to
 keep updates manual with `chai update`. After that `chai` opens the menu, and `agy` works in
 any new terminal. It also
-patches every account gate: `agy` when a known signature matches (four bytes, backup kept,
-re-signed), the Antigravity language server (one same-length literal, every copy it can
-find, Windows, WSL and editor extensions) and the IDE main-process tier gate (`true` with
-space padding, original backed up). It then lists other AI CLIs it found: they inherit the
+patches every account gate: `agy` when a known signature or the semantic `gopclntab` gate
+matches (backup kept, re-signed), the Antigravity language server (one same-length literal,
+every copy it can find, Windows, WSL and editor extensions) and the IDE main-process tier
+gate (`true` with space padding, original backed up, bytecode caches cleared). It then lists
+other AI CLIs it found: they inherit the
 same proxy automatically. `--no-patch` skips the patches; `chai patch restore --yes`
 reverts them, and `chai uninstall` restores them for you.
 

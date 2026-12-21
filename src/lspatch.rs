@@ -198,9 +198,11 @@ pub(crate) fn apply(target: &Target) -> Result<Applied, String> {
     if already == 0 {
         crate::vendor::verify(&target.path, &data)?;
     }
+    resign::preflight(&target.path)?;
     // A running copy holds the file on Windows and would keep the old bytes in
     // memory everywhere. Stop it; the app starts a new one from the patched file.
     stop_holders(&target.path);
+    crate::atomic::verify_unchanged(&target.path, &data)?;
     let backup = store::remember(target, &data)?;
     let mut replaced = replace_all(&data);
     crate::pe::fixup_if_pe(&mut replaced);

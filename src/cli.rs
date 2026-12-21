@@ -68,6 +68,9 @@ pub(crate) struct Args {
     pub(crate) report: bool,
     pub(crate) system: bool,
     pub(crate) no_patch: bool,
+    /// `chai patch --macos-disable-library-validation`: opt in to the
+    /// Library Validation exception when re-signing an Electron bundle.
+    pub(crate) disable_library_validation: bool,
     /// `chai install --no-verify`: skip the live request after installing.
     pub(crate) no_verify: bool,
     pub(crate) auto_update: Option<bool>,
@@ -196,6 +199,7 @@ fn parse_from(raw: &[String]) -> Result<Args, String> {
             "help" | "--help" | "-h" if at_command => args.command = Command::Help,
             "--no-proxy" => args.no_proxy = true,
             "--no-patch" => args.no_patch = true,
+            "--macos-disable-library-validation" => args.disable_library_validation = true,
             "--no-verify" => args.no_verify = true,
             "--elevated" => args.elevated = true,
             "--auto-update" => args.auto_update = Some(true),
@@ -294,6 +298,8 @@ Flags:
   --yes           do not ask for confirmation
   --no-proxy      run agy or probe without the proxy
   --no-patch      install without patching agy
+  --macos-disable-library-validation
+                  macOS: add the Library Validation exception when patching an app
   --auto-update   install and check for updates once a day (no prompt)
   --no-auto-update  keep updates manual
   --plain         disable colours and symbols
@@ -353,5 +359,18 @@ mod tests {
         assert_eq!(args.command, Command::Doctor);
         assert!(args.plain);
         assert!(args.json);
+    }
+
+    #[test]
+    fn the_macos_library_validation_flag_is_parsed() {
+        let args = parse_from(&words(&[
+            "patch",
+            "apply",
+            "--macos-disable-library-validation",
+        ]))
+        .expect("parse");
+        assert_eq!(args.command, Command::Patch);
+        assert_eq!(args.patch_action.as_deref(), Some("apply"));
+        assert!(args.disable_library_validation);
     }
 }

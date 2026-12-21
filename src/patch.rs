@@ -12,6 +12,7 @@ use crate::sha256;
 
 mod backup;
 mod freetier;
+mod region;
 mod state;
 pub(crate) use backup::{Backup, backup, backups, restore, stock_backup};
 pub(crate) use state::{State, state, state_at};
@@ -161,16 +162,22 @@ fn collect_gates(data: &[u8]) -> GateSet {
     let mut stock = fixed_stock_gates(data);
     let fixed_patched = !patched_gates(data).is_empty();
     let analysis = freetier::analyze(data);
+    let semantic = region::analyze(data);
     if !analysis.blocked {
         stock.extend(adaptive_gates(analysis.stock));
     }
+    if !semantic.blocked {
+        stock.extend(semantic_gates(semantic.stock));
+    }
     stock.sort_by_key(|gate| gate.offset());
     stock.dedup_by_key(|gate| gate.offset());
-    let patched = fixed_patched || (!analysis.blocked && !analysis.patched.is_empty());
+    let patched = fixed_patched
+        || (!analysis.blocked && !analysis.patched.is_empty())
+        || (!semantic.blocked && !semantic.patched.is_empty());
     GateSet {
         stock,
         patched,
-        blocked: analysis.blocked,
+        blocked: analysis.blocked || semantic.blocked,
     }
 }
 
@@ -197,18 +204,27 @@ fn fixed_stock_gates(data: &[u8]) -> Vec<Gate> {
 fn adaptive_gates(findings: Vec<freetier::Finding>) -> Vec<Gate> {
     findings
         .into_iter()
-        .map(|finding| {
-            let mut bytes = [0u8; 6];
-            let len = finding.bytes.len().min(bytes.len());
-            bytes[..len].copy_from_slice(&finding.bytes[..len]);
-            Gate::Adaptive(BranchPatch {
-                offset: finding.offset,
-                len: len as u8,
-                bytes,
-                label: finding.label,
-            })
-        })
+        .map(|finding| adaptive_gate(finding.offset, &finding.bytes, finding.label))
         .collect()
+}
+
+fn semantic_gates(findings: Vec<region::Finding>) -> Vec<Gate> {
+    findings
+        .into_iter()
+        .map(|finding| adaptive_gate(finding.offset, &finding.bytes, finding.label))
+        .collect()
+}
+
+fn adaptive_gate(offset: usize, bytes_in: &[u8], label: &'static str) -> Gate {
+    let mut bytes = [0u8; 6];
+    let len = bytes_in.len().min(bytes.len());
+    bytes[..len].copy_from_slice(&bytes_in[..len]);
+    Gate::Adaptive(BranchPatch {
+        offset,
+        len: len as u8,
+        bytes,
+        label,
+    })
 }
 
 fn stock_gates_range(data: &[u8], from: usize, to: usize) -> Vec<Gate> {
@@ -316,16 +332,19 @@ fn patched_gates(data: &[u8]) -> Vec<Gate> {
 fn classify_state(data: &[u8]) -> State {
     let fixed_stock = fixed_stock_gates(data);
     let fixed_patched = !patched_gates(data).is_empty();
-    if !fixed_stock.is_empty() {
-        return classify_flags(true, fixed_patched);
+    let semantic = region::analyze(data);
+    let semantic_stock = !semantic.blocked && !semantic.stock.is_empty();
+    let semantic_patched = !semantic.blocked && !semantic.patched.is_empty();
+    if !fixed_stock.is_empty() || semantic_stock {
+        return classify_flags(true, fixed_patched || semantic_patched);
     }
     let analysis = freetier::analyze(data);
     if analysis.blocked {
-        return classify_flags(false, fixed_patched);
+        return classify_flags(false, fixed_patched || semantic_patched);
     }
     classify_flags(
         !analysis.stock.is_empty(),
-        fixed_patched || !analysis.patched.is_empty(),
+        fixed_patched || semantic_patched || !analysis.patched.is_empty(),
     )
 }
 
@@ -383,10 +402,20 @@ pub(crate) fn apply_at(agy: &crate::provider::Agy) -> Result<Applied, String> {
     // Close the CLI before its bytes are rewritten: a running copy would keep
     // the old code in memory and, on Windows, keep the file locked.
     stop_agy(&agy.path);
+    crate::atomic::verify_unchanged(&agy.path, &data)?;
     let backup = if was_partial {
         backup::stock_backup_for(&agy.path).map(|found| found.path)
     } else {
-        Some(backup::write_backup(&agy.path, &agy.version, agy.size)?.path)
+        let written = backup::write_backup(&agy.path, &agy.version, agy.size)?;
+        let mut hasher = sha256::Sha256::new();
+        hasher.update(&data);
+        if written.hash != sha256::hex(&hasher.finalize()) {
+            return Err(format!(
+                "backup {} does not match the binary that was read; nothing was written",
+                written.path.display()
+            ));
+        }
+        Some(written.path)
     };
     let mut names: Vec<&str> = Vec::new();
     for gate in &gates {

@@ -95,6 +95,7 @@ fn run() -> ExitCode {
         }
     };
     config::set_system_mode(args.system);
+    lspatch::resign::set_allow_disable_library_validation(args.disable_library_validation);
     let config = config::Config::load();
     warp::configure(config.warp_proxy.as_deref());
     let style = ui::Style::detect(args.plain);
