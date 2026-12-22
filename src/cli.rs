@@ -78,6 +78,10 @@ pub(crate) struct Args {
     pub(crate) dns_clean: bool,
     /// `chai relay scan --write <path>`: save the verified list.
     pub(crate) write: Option<String>,
+    /// Hidden: relay choice forwarded to the elevated copy.
+    pub(crate) relay_choice: Option<String>,
+    /// True for actions started from the menu, so the relay question still runs.
+    pub(crate) prompt_relay: bool,
     /// True in the elevated copy of `chai install`; hidden from the help.
     pub(crate) elevated: bool,
 }
@@ -230,6 +234,16 @@ fn parse_from(raw: &[String]) -> Result<Args, String> {
             other if other.starts_with("--relay=") => {
                 args.relay = Some(other["--relay=".len()..].to_owned());
             }
+            "--relay-choice" => {
+                index += 1;
+                match raw.get(index) {
+                    Some(choice) => args.relay_choice = Some(choice.clone()),
+                    None => return Err("--relay-choice requires a value".to_owned()),
+                }
+            }
+            other if other.starts_with("--relay-choice=") => {
+                args.relay_choice = Some(other["--relay-choice=".len()..].to_owned());
+            }
             _ => args.passthrough.push(value),
         }
         index += 1;
@@ -359,6 +373,20 @@ mod tests {
         assert_eq!(args.command, Command::Doctor);
         assert!(args.plain);
         assert!(args.json);
+    }
+
+    #[test]
+    fn a_forwarded_relay_choice_is_parsed_with_its_addresses() {
+        let args = parse_from(&words(&[
+            "install",
+            "--yes",
+            "--relay-choice=own",
+            "--relay=45.91.138.24,91.218.247.249",
+        ]))
+        .expect("parse");
+        assert_eq!(args.command, Command::Install);
+        assert_eq!(args.relay_choice.as_deref(), Some("own"));
+        assert_eq!(args.relay.as_deref(), Some("45.91.138.24,91.218.247.249"));
     }
 
     #[test]

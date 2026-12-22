@@ -116,8 +116,8 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, IntPtr wPa
     }
     Write-Host ""
 
-    # chai asks its own questions (service, updates) exactly once, so the
-    # installer does not ask them again.
+    # chai asks its own questions (service, updates, free relays) exactly once,
+    # so the installer does not ask them again.
     if (-not [Console]::IsInputRedirected) {
         & (Join-Path $installDir "chai.exe") install
         if ($LASTEXITCODE -ne 0) {

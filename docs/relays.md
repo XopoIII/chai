@@ -102,15 +102,16 @@ providers.
 
 ## Built-in Smart DNS providers
 
-`smart_dns = yes` (the default) asks these public DNS servers for their relay
-answers. The first value is the name shown by `chai relay scan`; a provider that
-does not serve a surface is skipped after the TLS check.
+`smart_dns = yes` asks these public DNS servers for their relay answers. It is
+off by default; the installer and `chai update` ask before enabling it. The first
+value is the name shown by `chai relay scan`; a provider that does not serve a
+surface is skipped after the TLS check.
 
 Configured addresses come first, ordered by measured latency; a verified
 provider relay is the fallback for a surface no configured relay served, and
 takes over when the configured addresses are set aside after a region refusal.
-`smart_dns_fallback = yes` (the default) allows that rescue even when
-`smart_dns = no`; set it to `no` to disable provider queries completely.
+`smart_dns_fallback = yes` allows that rescue even when `smart_dns = no`; it is
+also off by default, and setting both to `no` disables provider queries completely.
 
 | Provider | DNS servers |
 | --- | --- |

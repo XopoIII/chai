@@ -149,8 +149,9 @@ The mark is state, not a ban: it expires on its own, and `chai uninstall` remove
 together with everything else. While the service is running it also watches Antigravity
 logs every five seconds: a fresh `User location is not supported` line sets the active
 configured relay aside and rebuilds the CLI pins and DNS rules through Smart DNS without a
-restart. `smart_dns_fallback = yes` (the default) keeps that fallback available even when
-`smart_dns = no`; after the 30-minute mark expires the configured relay is tried first
+restart. `smart_dns_fallback = yes` keeps that fallback available even when
+`smart_dns = no`; both are off by default and the installer asks before enabling them.
+After the 30-minute mark expires the configured relay is tried first
 again. With `relay_rotate =` set, a fresh refusal or two failed connections run that command
 first; a successful rotation keeps the configured relay active instead of setting it aside.
 The VPS configuration and rotation helper are in

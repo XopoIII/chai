@@ -16,10 +16,10 @@ chai uninstall          # remove the service and every file it wrote
 
 ## What the installer does
 
-1. asks once about the background service, daily updates and the relay path: free public
-   relays via Smart DNS (default), your own public IPv4 relay with or without the Smart DNS
-   fallback, or configure later; an already installed service keeps its config and uses
-   `chai relay` instead;
+1. asks once about the background service, daily updates and the relay path: do not use
+   free public relays (default), free public relays via Smart DNS, your own public IPv4 relay
+   with or without the Smart DNS fallback, or configure later; `chai update` and the
+   installer ask the same free-relay question again on an installed service;
 2. asks for a password, then copies the binary, the config, the unit and starts the service;
 3. measures the network once in the user's context: protocol matrix per surface, the routing
    plan, throttled domains and anything in the environment that needs attention;
@@ -65,8 +65,9 @@ in place; an empty plan is thrown away and the previous rules keep serving.
 - The service watches Antigravity logs every five seconds. A fresh location refusal runs
   `relay_rotate =` when configured; if it succeeds the configured relay stays first,
   otherwise the relay is set aside and the proxy pins and scoped DNS rules are rebuilt
-  through Smart DNS without a restart. `smart_dns_fallback = yes` (the default) enables
-  that fallback even when `smart_dns = no`. Two failed connections through the active
+  through Smart DNS without a restart. `smart_dns_fallback = yes` enables that fallback
+  even when `smart_dns = no`; both are off by default and the installer asks before
+  turning them on. Two failed connections through the active
   configured relay also trigger `relay_rotate =` with a 20 second cooldown. The server
   side of that rotation is described in [Running your own relay server](relay-server.md).
 - `relay_list` in the config points at an HTTPS URL or a local file with extra addresses.

@@ -353,7 +353,10 @@ mod tests {
 
     #[test]
     fn desired_addresses_include_relays_providers_and_doh_bootstraps() {
-        let config = Config::default();
+        let config = Config {
+            smart_dns: true,
+            ..Config::default()
+        };
         let addresses = desired_addresses(&["45.91.138.24".to_owned()], &config);
         assert!(addresses.iter().any(|address| address == "45.91.138.24"));
         assert!(addresses.iter().any(|address| address == "153.80.200.170"));

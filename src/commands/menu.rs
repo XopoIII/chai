@@ -452,6 +452,7 @@ fn flags(command: Command) -> Args {
     Args {
         command,
         yes: true,
+        prompt_relay: true,
         ..Args::default()
     }
 }

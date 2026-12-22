@@ -14,7 +14,7 @@ use crate::service;
 use crate::ui::Style;
 use crate::web;
 
-mod relay;
+pub(crate) mod relay;
 mod restore;
 use restore::{restore_agy, restore_gates, restore_servers};
 
@@ -59,7 +59,6 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
         }
     });
     let home = user_home();
-    let config = user_config(&home);
     let setup = match relay::choose(args) {
         Ok(setup) => setup,
         Err(error) => {
@@ -75,13 +74,22 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
             return ExitCode::from(1);
         }
     }
+    let config = user_config(&home);
 
     // Only prompts here: the network measurement runs once, after the service
     // is up, in the user's context.
     let (hosts_clean, dns_clean) = crate::foreign::preflight(style, args);
 
     if !service::is_root() {
-        let code = elevate(style, args, "install", auto_update, hosts_clean, dns_clean);
+        let code = elevate(
+            style,
+            args,
+            "install",
+            auto_update,
+            hosts_clean,
+            dns_clean,
+            &setup,
+        );
         // On Windows the elevated copy runs the user-level steps itself, so the
         // parent only waits for it and replays its output.
         #[cfg(not(windows))]
@@ -96,7 +104,7 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
     #[cfg(windows)]
     crate::config::harden_installed_system_dirs();
 
-    let code = install_system(style, &home, args, auto_update);
+    let code = install_system(style, &home, args, auto_update, &setup);
     if code != ExitCode::SUCCESS {
         return code;
     }
@@ -221,7 +229,15 @@ pub(crate) fn uninstall(style: &Style, args: &Args) -> ExitCode {
         return ExitCode::from(1);
     }
     if !service::is_root() {
-        return elevate(style, args, "uninstall", false, false, false);
+        return elevate(
+            style,
+            args,
+            "uninstall",
+            false,
+            false,
+            false,
+            &relay::RelaySetup::Keep,
+        );
     }
     style.banner("full removal");
     #[cfg(not(windows))]
@@ -384,6 +400,7 @@ fn elevate(
     auto_update: bool,
     hosts_clean: bool,
     dns_clean: bool,
+    setup: &relay::RelaySetup,
 ) -> ExitCode {
     let Ok(executable) = std::env::current_exe() else {
         style.err("sudo", "cannot resolve the current executable");
@@ -402,6 +419,9 @@ fn elevate(
     }
     if dns_clean {
         command.arg("--dns-clean");
+    }
+    for arg in setup.forwarded_args() {
+        command.arg(arg);
     }
     command.arg("--elevated");
     command.arg(if auto_update {
@@ -428,6 +448,7 @@ fn elevate(
     auto_update: bool,
     hosts_clean: bool,
     dns_clean: bool,
+    setup: &relay::RelaySetup,
 ) -> ExitCode {
     let mut forwarded = vec![verb.to_owned(), "--yes".to_owned()];
     if args.force {
@@ -445,6 +466,7 @@ fn elevate(
     if dns_clean {
         forwarded.push("--dns-clean".to_owned());
     }
+    forwarded.extend(setup.forwarded_args());
     forwarded.push(if auto_update {
         "--auto-update".to_owned()
     } else {

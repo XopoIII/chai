@@ -77,7 +77,7 @@ echo
 
 # `curl | sh` leaves stdin on the script, so the installed command reads the
 # terminal directly when one is attached. chai asks its own questions (service,
-# updates) exactly once, so the installer does not ask them again.
+# updates, free relays) exactly once, so the installer does not ask them again.
 if [ -t 1 ] && [ -r /dev/tty ]; then
     if ! "$INSTALL_DIR/chai" install < /dev/tty; then
         echo "next: run \`chai\` for the menu, or \`chai install\` to keep it running at boot"

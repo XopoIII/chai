@@ -284,6 +284,7 @@ pub(crate) fn install_system(
     home: &Path,
     args: &Args,
     auto_update: bool,
+    setup: &crate::commands::install::relay::RelaySetup,
 ) -> ExitCode {
     let binary = service::binary_path();
     style.blank();
@@ -307,6 +308,12 @@ pub(crate) fn install_system(
             Ok(()) => style.ok("config", &target.display().to_string()),
             Err(error) => style.warn("config", &format!("cannot write the copy: {error}")),
         }
+    }
+
+    match crate::commands::install::relay::apply_to(&target, setup) {
+        Ok(Some(detail)) => style.ok("relay", &format!("{detail} · {}", target.display())),
+        Ok(None) => {}
+        Err(error) => style.warn("relay", &error),
     }
 
     match crate::config::set_auto_update(&target, auto_update) {

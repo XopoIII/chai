@@ -162,11 +162,14 @@ fn reads_the_relay_rotate_command() {
 }
 
 #[test]
-fn smart_dns_fallback_defaults_on_and_can_be_disabled() {
-    assert!(Config::default().smart_dns_fallback);
-    assert!(Config::parse("smart_dns = no\n").smart_dns_fallback);
+fn smart_dns_defaults_off_and_can_be_enabled() {
+    assert!(!Config::default().smart_dns);
+    assert!(!Config::default().smart_dns_fallback);
+    assert!(Config::parse("smart_dns = yes\n").smart_dns);
+    assert!(!Config::parse("smart_dns = no\n").smart_dns);
     assert!(!Config::parse("smart_dns_fallback = no\n").smart_dns_fallback);
     assert!(Config::parse("smart_dns_fallback = yes\n").smart_dns_fallback);
+    assert!(Config::parse("relay_fallback = on\n").smart_dns_fallback);
     assert!(!Config::parse("relay_fallback = off\n").smart_dns_fallback);
 }
 

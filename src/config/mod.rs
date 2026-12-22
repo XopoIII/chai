@@ -72,8 +72,8 @@ impl Default for Config {
             relay_list: None,
             providers_list: None,
             catalog: None,
-            smart_dns: true,
-            smart_dns_fallback: true,
+            smart_dns: false,
+            smart_dns_fallback: false,
             relay_rotate: None,
             smart_dns_providers: Vec::new(),
             smart_dns_doh: true,
@@ -426,12 +426,12 @@ proxy_port = 8899\n\
 auto_update = no\n\
 #\n\
 # smart_dns - ask public Smart DNS providers for their relay addresses when\n\
-# they work from this network. Configured relays come first; providers are the\n\
-# fallback.\n\
-smart_dns = yes\n\
+# they work from this network. Off by default; the installer asks explicitly.\n\
+# Configured relays come first; providers are the fallback.\n\
+smart_dns = no\n\
 # smart_dns_fallback - when a configured relay is set aside after a region\n\
 # refusal, ask Smart DNS providers for a fallback even if smart_dns is off.\n\
-smart_dns_fallback = yes\n\
+smart_dns_fallback = no\n\
 # relay_rotate - optional command the service runs when the active configured\n\
 # relay answers a region refusal or repeated connection failures stop working.\n\
 # A successful command rotates the egress and keeps the configured relay first.\n\
