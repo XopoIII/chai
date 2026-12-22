@@ -20,7 +20,7 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
 PINS = ROOT / "tests" / "upstream-versions.json"
-EXPECTED_TESTS = 3
+EXPECTED_TESTS = 4
 
 
 def verify_digest(path, algorithm, expected):
