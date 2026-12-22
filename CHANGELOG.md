@@ -5,6 +5,17 @@ All notable changes to chai are recorded here. The format follows
 [semantic versioning](https://semver.org/). The Russian mirror is
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.40.0 - 2026-12-22
+
+### Changed
+
+- Free public relays via Smart DNS are now opt-in. `chai install`, `chai update`, the
+  installer one-liners and the menu ask about them even on an installed service; the
+  default answer turns `smart_dns` and `smart_dns_fallback` off while keeping configured
+  `relay =` addresses. The choice is applied to both the user and service configs;
+  non-interactive updates leave the config unchanged.
+- New configurations default to `smart_dns = no` and `smart_dns_fallback = no`.
+
 ## 0.39.0 - 2026-12-22
 
 ### Added

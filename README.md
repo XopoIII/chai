@@ -1,15 +1,15 @@
 # ☕️ chai
 
+**Antigravity patcher, scoped-DNS bypass and diagnostics for AI CLIs and AI websites.**
+
+One binary: patch the Antigravity account gates, route blocked AI tools and sites, and name
+the layer that failed. No VPN, no paid tiers; TLS stays end to end.
+
 ![chai install --dry-run: the network measurement before anything changes](docs/images/install-dry-run.png)
 
 English · [Russian](README.ru.md)
 
 [![Docs](https://img.shields.io/badge/docs-xopoiii.github.io-a45a1a?style=flat-square)](https://xopoiii.github.io/chai/)
-
-**One command for AI CLIs, the Antigravity app and AI websites that a region blocks.**
-Antigravity CLI (`agy`), the Antigravity app, Gemini, AI Studio, Flow, ChatGPT, Claude,
-Copilot and Grok go through one verified relay. No VPN, no paid tiers; TLS stays end to end
-and certificates are never replaced.
 
 ```sh
 curl -fsSL https://github.com/XopoIII/chai/releases/latest/download/install.sh | sh
@@ -20,7 +20,7 @@ its questions a single time: the background service, update checks, and one live
 that proves the path. `chai check` repeats that verdict whenever you want it:
 
 ```text
-  chai 0.39.0
+  chai 0.40.0
   ✓ models  34 available
   ✓ live    the proxied path works end to end
   · relay   45.91.138.24
@@ -128,9 +128,11 @@ is saved for a bug report. If a previous bypass left pinned names in the hosts f
 rules of its own, the installer shows them and offers to clean them up.
 
 `chai install` asks once whether chai may check for and install updates daily (answer no to
-keep updates manual with `chai update`) and how to reach the AI hosts: free public relays via
-Smart DNS (default), your own public IPv4 relay with or without the Smart DNS fallback, or
-configure later. After that `chai` opens the menu, and `agy` works in any new terminal. It also
+keep updates manual with `chai update`) and how to reach the AI hosts: do not use free public
+relays (default), free public relays via Smart DNS, your own public IPv4 relay with or without
+the Smart DNS fallback, or configure later. `chai update`, the menu actions and the installer
+one-liner ask the same free-relay question again on an installed service, also defaulting to
+no. After that `chai` opens the menu, and `agy` works in any new terminal. It also
 patches every account gate: `agy` when a known signature or the semantic `gopclntab` gate
 matches (backup kept, re-signed), the Antigravity language server (one same-length literal,
 every copy it can find, Windows, WSL and editor extensions) and the IDE main-process tier
@@ -242,8 +244,8 @@ proxy_port = 8899
 direct_first = no
 ecs_subnet = 45.131.64.0/24
 relay_list = https://raw.githubusercontent.com/XopoIII/chai/main/relays.txt
-smart_dns = yes
-smart_dns_fallback = yes
+smart_dns = no
+smart_dns_fallback = no
 # tun_bypass = no
 # relay_rotate = /usr/bin/ssh -i /etc/chai/rotate_key root@relay rotate
 # smart_dns_doh = yes
@@ -259,8 +261,8 @@ several comma-separated. Copilot and Grok always use the configured addresses, b
 provider asked for GitHub or xAI answers with the real, blocked one. A configured relay set
 aside after a region refusal is replaced by the provider relay automatically; the service
 also notices a fresh `User location is not supported` line in Antigravity logs and switches
-without a restart. `smart_dns_fallback = yes` (default) keeps that rescue working even when
-`smart_dns = no`; set it to `no` to keep providers completely disabled. When the active
+without a restart. `smart_dns_fallback = yes` keeps that rescue working even when
+`smart_dns = no`; both are off by default and the installer asks before turning them on. When the active
 configured relay stops working because of a region refusal or repeated connection failures,
 `relay_rotate =` runs an optional command (for example an SSH call that rotates the relay's
 egress) and keeps the same configured relay first if the command succeeds. For browsers every

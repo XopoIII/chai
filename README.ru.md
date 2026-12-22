@@ -1,13 +1,13 @@
 # chai
 
+**Патчер Antigravity, scoped-DNS обход и диагностика для AI CLI и AI-сайтов.**
+
+Один бинарник: патчит проверки аккаунта Antigravity, пускает заблокированные AI-инструменты
+и сайты и называет слой, который отказал. Без VPN и платных тарифов; TLS остаётся сквозным.
+
 ![chai install --dry-run: измерение сети до любых изменений](docs/images/install-dry-run.png)
 
 [English](README.md) · Русский
-
-**Одна команда для AI CLI, приложения Antigravity и AI-сайтов, которые блокирует регион.**
-Antigravity CLI (`agy`), приложение Antigravity, Gemini, AI Studio, Flow, ChatGPT, Claude,
-Copilot и Grok идут через один проверенный relay. Без VPN, без платных тарифов; TLS
-остаётся сквозным, сертификаты не подменяются.
 
 ```sh
 curl -fsSL https://github.com/XopoIII/chai/releases/latest/download/install.sh | sh
@@ -18,7 +18,7 @@ curl -fsSL https://github.com/XopoIII/chai/releases/latest/download/install.sh |
 доказывает путь. `chai check` повторяет этот вердикт в любой момент:
 
 ```text
-  chai 0.39.0
+  chai 0.40.0
   ✓ models  34 available
   ✓ live    the proxied path works end to end
   · relay   45.91.138.24
@@ -126,8 +126,10 @@ install` или `chai wsl remove` повторяет или откатывает
 
 `chai install` один раз спрашивает, можно ли проверять и ставить обновления ежедневно
 (ответьте нет, чтобы обновляться вручную через `chai update`), и как выходить к AI-хостам:
-бесплатные публичные релеи через Smart DNS (по умолчанию), свой публичный IPv4-релей с
-запасным Smart DNS или без него, либо настройка позже. После этого `chai` открывает меню,
+не использовать бесплатные публичные релеи (по умолчанию), бесплатные публичные релеи через
+Smart DNS, свой публичный IPv4-релей с запасным Smart DNS или без него, либо настройка
+позже. `chai update`, пункты меню и установщик по ссылке задают тот же вопрос про
+бесплатные релеи и при уже установленной службе, тоже с ответом «нет» по умолчанию. После этого `chai` открывает меню,
 а `agy` работает в любом новом терминале. Кроме того, `chai install` патчит обе
 проверки аккаунта: `agy`, если совпадает известная сигнатура или семантический гейт через
 `gopclntab` (резервная копия сохраняется, бинарник переподписывается), language server
@@ -241,8 +243,8 @@ proxy_port = 8899
 direct_first = no
 ecs_subnet = 45.131.64.0/24
 relay_list = https://raw.githubusercontent.com/XopoIII/chai/main/relays.txt
-smart_dns = yes
-smart_dns_fallback = yes
+smart_dns = no
+smart_dns_fallback = no
 # tun_bypass = no
 # relay_rotate = /usr/bin/ssh -i /etc/chai/rotate_key root@relay rotate
 # smart_dns_providers = 193.233.112.88, 153.80.200.170
@@ -258,8 +260,9 @@ smart_dns_fallback = yes
 заблокированным адресом. Настроенный relay, отложенный после регионального отказа,
 автоматически заменяется relay провайдера; служба также замечает свежую строку
 `User location is not supported` в логах Antigravity и переключается без перезапуска.
-`smart_dns_fallback = yes` (по умолчанию) сохраняет этот запасной путь даже при
-`smart_dns = no`; поставьте `no`, чтобы полностью отключить провайдеров. Если активный
+`smart_dns_fallback = yes` сохраняет этот запасной путь даже при
+`smart_dns = no`; по умолчанию оба параметра выключены, и установщик спрашивает перед
+включением. Если активный
 настроенный relay перестаёт работать из-за отказа по региону или повторных ошибок
 соединения, `relay_rotate =` запускает необязательную команду (например SSH-вызов,
 меняющий egress на сервере relay); при успехе настроенный relay остаётся первым. Для браузеров в
