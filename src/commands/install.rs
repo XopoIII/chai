@@ -1,8 +1,6 @@
 //! `chai install` and `chai uninstall`: the persistent system service.
 
 use std::path::{Path, PathBuf};
-#[cfg(not(windows))]
-use std::process::Command;
 use std::process::ExitCode;
 
 use crate::cli::Args;
@@ -14,6 +12,7 @@ use crate::service;
 use crate::ui::Style;
 use crate::web;
 
+mod elevate;
 pub(crate) mod relay;
 mod restore;
 use restore::{restore_agy, restore_gates, restore_servers};
@@ -81,7 +80,7 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
     let (hosts_clean, dns_clean) = crate::foreign::preflight(style, args);
 
     if !service::is_root() {
-        let code = elevate(
+        let code = elevate::run(
             style,
             args,
             "install",
@@ -229,7 +228,7 @@ pub(crate) fn uninstall(style: &Style, args: &Args) -> ExitCode {
         return ExitCode::from(1);
     }
     if !service::is_root() {
-        return elevate(
+        return elevate::run(
             style,
             args,
             "uninstall",
@@ -390,89 +389,6 @@ fn remove_system_files(style: &Style) {
         let _ = std::fs::remove_file(&log);
         style.ok("log", &log.display().to_string());
     }
-}
-
-#[cfg(not(windows))]
-fn elevate(
-    style: &Style,
-    args: &Args,
-    verb: &str,
-    auto_update: bool,
-    hosts_clean: bool,
-    dns_clean: bool,
-    setup: &relay::RelaySetup,
-) -> ExitCode {
-    let Ok(executable) = std::env::current_exe() else {
-        style.err("sudo", "cannot resolve the current executable");
-        return ExitCode::from(1);
-    };
-    let mut command = Command::new("sudo");
-    command.arg("--").arg(executable).arg(verb).arg("--yes");
-    if args.force {
-        command.arg("--force");
-    }
-    if args.verbose {
-        command.arg("--verbose");
-    }
-    if hosts_clean {
-        command.arg("--hosts-clean");
-    }
-    if dns_clean {
-        command.arg("--dns-clean");
-    }
-    for arg in setup.forwarded_args() {
-        command.arg(arg);
-    }
-    command.arg("--elevated");
-    command.arg(if auto_update {
-        "--auto-update"
-    } else {
-        "--no-auto-update"
-    });
-    style.info("sudo", "requesting administrator rights");
-    match command.status() {
-        Ok(status) if status.success() => ExitCode::SUCCESS,
-        Ok(_) => ExitCode::from(1),
-        Err(error) => {
-            style.err("sudo", &error.to_string());
-            ExitCode::from(1)
-        }
-    }
-}
-
-#[cfg(windows)]
-fn elevate(
-    style: &Style,
-    args: &Args,
-    verb: &str,
-    auto_update: bool,
-    hosts_clean: bool,
-    dns_clean: bool,
-    setup: &relay::RelaySetup,
-) -> ExitCode {
-    let mut forwarded = vec![verb.to_owned(), "--yes".to_owned()];
-    if args.force {
-        forwarded.push("--force".to_owned());
-    }
-    if args.verbose {
-        forwarded.push("--verbose".to_owned());
-    }
-    if args.no_patch {
-        forwarded.push("--no-patch".to_owned());
-    }
-    if hosts_clean {
-        forwarded.push("--hosts-clean".to_owned());
-    }
-    if dns_clean {
-        forwarded.push("--dns-clean".to_owned());
-    }
-    forwarded.extend(setup.forwarded_args());
-    forwarded.push(if auto_update {
-        "--auto-update".to_owned()
-    } else {
-        "--no-auto-update".to_owned()
-    });
-    crate::elevate::relaunch(style, &forwarded)
 }
 
 /// Home directory of the invoking user, even under sudo.
