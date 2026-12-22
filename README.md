@@ -20,7 +20,7 @@ its questions a single time: the background service, update checks, and one live
 that proves the path. `chai check` repeats that verdict whenever you want it:
 
 ```text
-  chai 0.41.0
+  chai 0.42.0
   ✓ models  34 available
   ✓ live    the proxied path works end to end
   · relay   45.91.138.24
@@ -128,11 +128,15 @@ is saved for a bug report. If a previous bypass left pinned names in the hosts f
 rules of its own, the installer shows them and offers to clean them up.
 
 `chai install` asks once whether chai may check for and install updates daily (answer no to
-keep updates manual with `chai update`) and how to reach the AI hosts: do not use free public
-relays (default), free public relays via Smart DNS, your own public IPv4 relay with or without
-the Smart DNS fallback, or configure later. `chai update`, the menu actions and the installer
-one-liner ask the same free-relay question again on an installed service, also defaulting to
-no. After that `chai` opens the menu, and `agy` works in any new terminal. It also
+keep updates manual with `chai update`) and, on a fresh setup, how to reach the AI hosts: do
+not use free public relays (default), free public relays via Smart DNS, your own public IPv4
+relay with or without the Smart DNS fallback, or configure later. When a configuration
+already exists — an installed service or a user config with a relay choice — the installer
+keeps and uses it: it does not ask about relays again and does not overwrite the existing
+`auto_update` setting. `chai update`, the menu actions and the installer one-liner never
+change relay settings; the service keeps using the addresses and Smart DNS flags already in
+the system config. Change them explicitly later with `chai relay`, `--relay`,
+`--auto-update` or `--no-auto-update`. After that `chai` opens the menu, and `agy` works in any new terminal. It also
 patches every account gate: `agy` when a known signature or the semantic `gopclntab` gate
 matches (backup kept, re-signed), the Antigravity language server (one same-length literal,
 every copy it can find, Windows, WSL and editor extensions) and the IDE main-process tier

@@ -150,7 +150,8 @@ together with everything else. While the service is running it also watches Anti
 logs every five seconds: a fresh `User location is not supported` line sets the active
 configured relay aside and rebuilds the CLI pins and DNS rules through Smart DNS without a
 restart. `smart_dns_fallback = yes` keeps that fallback available even when
-`smart_dns = no`; both are off by default and the installer asks before enabling them.
+`smart_dns = no`; both are off by default. A fresh install asks before enabling them,
+while an existing configuration is kept as it is.
 After the 30-minute mark expires the configured relay is tried first
 again. With `relay_rotate =` set, a fresh refusal or two failed connections run that command
 first; a successful rotation keeps the configured relay active instead of setting it aside.

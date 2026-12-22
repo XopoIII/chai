@@ -15,6 +15,8 @@ use crate::web;
 mod elevate;
 pub(crate) mod relay;
 mod restore;
+#[cfg(test)]
+mod tests;
 use restore::{restore_agy, restore_gates, restore_servers};
 
 /// Installs the service, its configuration and the shell environment.
@@ -50,15 +52,9 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
     if !confirm(style, "Install the chai background service?", args.yes) {
         return ExitCode::from(1);
     }
-    let auto_update = args.auto_update.unwrap_or_else(|| {
-        if args.yes {
-            true
-        } else {
-            confirm_default("Check for updates once a day and install them?", true)
-        }
-    });
     let home = user_home();
-    let setup = match relay::choose(args) {
+    let auto_update = resolve_auto_update(args, &home);
+    let setup = match relay::choose(args, &user_config_path(&home)) {
         Ok(setup) => setup,
         Err(error) => {
             style.err("relay", &error);
@@ -116,6 +112,51 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
     }
     finish(style, args, &home, &config);
     code
+}
+
+/// Resolves the daily update setting without overwriting an existing choice.
+///
+/// `None` tells the elevated installer to keep the setting already present in
+/// the service config, including when a non-root parent cannot read it.
+fn resolve_auto_update(args: &Args, home: &Path) -> Option<bool> {
+    decide_auto_update(args, has_existing_auto_update(home))
+}
+
+/// Applies the explicit flags, preserves an existing choice, or asks once.
+fn decide_auto_update(args: &Args, existing: bool) -> Option<bool> {
+    if args.keep_auto_update {
+        return None;
+    }
+    if let Some(value) = args.auto_update {
+        return Some(value);
+    }
+    if existing {
+        return None;
+    }
+    if args.yes {
+        Some(true)
+    } else {
+        Some(confirm_default(
+            "Check for updates once a day and install them?",
+            true,
+        ))
+    }
+}
+
+/// True when the effective config already records an auto-update choice.
+fn has_existing_auto_update(home: &Path) -> bool {
+    let user = user_config_path(home);
+    if service::is_installed() {
+        return match std::fs::read_to_string(crate::config::system_config_path()) {
+            Ok(text) => crate::config::explicit_auto_update(&text).is_some(),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                crate::config::explicit_auto_update_at(&user).is_some()
+            }
+            // The installed service owns a config we cannot read; preserve it.
+            Err(_) => true,
+        };
+    }
+    crate::config::explicit_auto_update_at(&user).is_some()
 }
 
 /// Reports the network checks and the last steps, once, after the service is up.
@@ -232,7 +273,7 @@ pub(crate) fn uninstall(style: &Style, args: &Args) -> ExitCode {
             style,
             args,
             "uninstall",
-            false,
+            Some(false),
             false,
             false,
             &relay::RelaySetup::Keep,

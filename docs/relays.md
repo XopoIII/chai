@@ -103,7 +103,8 @@ providers.
 ## Built-in Smart DNS providers
 
 `smart_dns = yes` asks these public DNS servers for their relay answers. It is
-off by default; the installer and `chai update` ask before enabling it. The first
+off by default; a fresh install asks before enabling it, while an existing
+configuration is kept as it is. The first
 value is the name shown by `chai relay scan`; a provider that does not serve a
 surface is skipped after the TLS check.
 

@@ -16,10 +16,13 @@ chai uninstall          # remove the service and every file it wrote
 
 ## What the installer does
 
-1. asks once about the background service, daily updates and the relay path: do not use
-   free public relays (default), free public relays via Smart DNS, your own public IPv4 relay
-   with or without the Smart DNS fallback, or configure later; `chai update` and the
-   installer ask the same free-relay question again on an installed service;
+1. asks once about the background service, daily updates and the relay path on a fresh
+   setup: do not use free public relays (default), free public relays via Smart DNS, your
+   own public IPv4 relay with or without the Smart DNS fallback, or configure later. When a
+   configuration already exists — an installed service or a user config with a relay choice
+   — the installer keeps and uses it without asking about relays or rewriting the existing
+   `auto_update` setting; `--relay`, `--auto-update` and `--no-auto-update` still override
+   explicitly;
 2. asks for a password, then copies the binary, the config, the unit and starts the service;
 3. measures the network once in the user's context: protocol matrix per surface, the routing
    plan, throttled domains and anything in the environment that needs attention;
@@ -66,10 +69,11 @@ in place; an empty plan is thrown away and the previous rules keep serving.
   `relay_rotate =` when configured; if it succeeds the configured relay stays first,
   otherwise the relay is set aside and the proxy pins and scoped DNS rules are rebuilt
   through Smart DNS without a restart. `smart_dns_fallback = yes` enables that fallback
-  even when `smart_dns = no`; both are off by default and the installer asks before
-  turning them on. Two failed connections through the active
-  configured relay also trigger `relay_rotate =` with a 20 second cooldown. The server
-  side of that rotation is described in [Running your own relay server](relay-server.md).
+  even when `smart_dns = no`; both are off by default. A fresh install asks before turning
+  them on, while an existing configuration is kept as it is. Two failed connections through
+  the active configured relay also trigger `relay_rotate =` with a 20 second cooldown. The
+  server side of that rotation is described in
+  [Running your own relay server](relay-server.md).
 - `relay_list` in the config points at an HTTPS URL or a local file with extra addresses.
   `chai relay update` refreshes it, `chai relay list` shows the merged set, and `chai install`
   refreshes it into the system state directory. Entries must be public IPv4 addresses, so a
@@ -97,7 +101,8 @@ With a known byte signature the installer also patches the Antigravity CLI eligi
 `--no-patch` leaves the binary untouched.
 
 `chai install` copies the configuration once; later edits to the user config are not
-picked up automatically. Edit the system copy and run `chai service restart`.
+picked up automatically. An existing system config is kept, including its relay and
+`auto_update` choices. Edit the system copy and run `chai service restart`.
 `chai status` compares the two and shows a warning when they differ.
 
 ## The shell block
@@ -213,7 +218,9 @@ Stop the other relay and the browser part comes up by itself within half a minut
 
 `chai update --check` asks GitHub for the newest tag. `chai update` downloads the archive,
 verifies `checksums.txt` with the built-in SHA-256, extracts it, replaces the installed
-binary and restarts the service. The binary being replaced is kept next to the target, so
+binary and restarts the service. It leaves the relay configuration and `auto_update` setting
+untouched, so the service keeps using the chosen relay addresses and Smart DNS flags. The
+binary being replaced is kept next to the target, so
 `chai update --rollback` puts it back if the new version does not start. The installed
 binary is owned by root, so the command asks for sudo itself (UAC on Windows).
 

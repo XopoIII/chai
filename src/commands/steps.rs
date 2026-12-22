@@ -5,6 +5,7 @@ use std::process::ExitCode;
 
 use crate::cli::Args;
 use crate::commands::install::copy_user_config;
+use crate::commands::install::relay::{RelaySetup, apply_to, existing_summary};
 use crate::config::Config;
 use crate::service;
 use crate::ui::Style;
@@ -283,8 +284,8 @@ pub(crate) fn install_system(
     style: &Style,
     home: &Path,
     args: &Args,
-    auto_update: bool,
-    setup: &crate::commands::install::relay::RelaySetup,
+    auto_update: Option<bool>,
+    setup: &RelaySetup,
 ) -> ExitCode {
     let binary = service::binary_path();
     style.blank();
@@ -300,33 +301,9 @@ pub(crate) fn install_system(
         }
     }
 
+    install_config(style, home, setup);
+    install_auto_update(style, auto_update);
     let target = crate::config::system_config_path();
-    if target.exists() {
-        style.info("config", &format!("kept {}", target.display()));
-    } else {
-        match copy_user_config(home) {
-            Ok(()) => style.ok("config", &target.display().to_string()),
-            Err(error) => style.warn("config", &format!("cannot write the copy: {error}")),
-        }
-    }
-
-    match crate::commands::install::relay::apply_to(&target, setup) {
-        Ok(Some(detail)) => style.ok("relay", &format!("{detail} · {}", target.display())),
-        Ok(None) => {}
-        Err(error) => style.warn("relay", &error),
-    }
-
-    match crate::config::set_auto_update(&target, auto_update) {
-        Ok(()) => style.ok(
-            "updates",
-            if auto_update {
-                "checked daily and installed"
-            } else {
-                "manual"
-            },
-        ),
-        Err(error) => style.warn("updates", &format!("cannot write the setting: {error}")),
-    }
 
     #[cfg(windows)]
     match crate::commands::install::ensure_token(&target) {
@@ -383,6 +360,62 @@ pub(crate) fn install_system(
         style.info("log", &service::log_path().display().to_string());
     }
     ExitCode::SUCCESS
+}
+
+/// Reports the active config and applies an explicit relay choice to it.
+fn install_config(style: &Style, home: &Path, setup: &RelaySetup) {
+    let target = crate::config::system_config_path();
+    let keep = matches!(setup, RelaySetup::Keep);
+    let detail = |summary: Option<String>| match (keep, summary) {
+        (true, Some(summary)) => {
+            format!(
+                "existing configuration kept · {summary} · {}",
+                target.display()
+            )
+        }
+        (true, None) => format!("existing configuration kept · {}", target.display()),
+        (false, _) => target.display().to_string(),
+    };
+    if target.exists() {
+        let detail = detail(existing_summary(&target));
+        style.info("config", &detail);
+    } else {
+        match copy_user_config(home) {
+            Ok(()) => {
+                let detail = detail(existing_summary(&target));
+                style.ok("config", &detail);
+            }
+            Err(error) => style.warn("config", &format!("cannot write the copy: {error}")),
+        }
+    }
+    match apply_to(&target, setup) {
+        Ok(Some(detail)) => style.ok("relay", &format!("{detail} · {}", target.display())),
+        Ok(None) => {}
+        Err(error) => style.warn("relay", &error),
+    }
+}
+
+/// Writes a new update choice or keeps the one already in the service config.
+fn install_auto_update(style: &Style, auto_update: Option<bool>) {
+    let target = crate::config::system_config_path();
+    match auto_update {
+        Some(enabled) => match crate::config::set_auto_update(&target, enabled) {
+            Ok(()) => style.ok(
+                "updates",
+                if enabled {
+                    "checked daily and installed"
+                } else {
+                    "manual"
+                },
+            ),
+            Err(error) => style.warn("updates", &format!("cannot write the setting: {error}")),
+        },
+        None => match crate::config::explicit_auto_update_at(&target) {
+            Some(true) => style.ok("updates", "kept from config · checked daily and installed"),
+            Some(false) => style.ok("updates", "kept from config · manual"),
+            None => style.info("updates", "kept from config · manual"),
+        },
+    }
 }
 
 fn install_binary(target: &Path) -> Result<(), String> {

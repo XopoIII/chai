@@ -9,7 +9,6 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 use crate::cli::Args;
-use crate::commands::install::relay;
 use crate::config::Config;
 use crate::service;
 use crate::ui::Style;
@@ -109,16 +108,9 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     } else if !confirm(style) {
         return ExitCode::from(1);
     }
-    let free = match relay::ask_free(args) {
-        Ok(value) => value,
-        Err(error) => {
-            style.err("relay", &error);
-            return ExitCode::from(1);
-        }
-    };
 
     if service::is_installed() && !service::is_root() {
-        return elevate_and_repair(style, args, free);
+        return elevate_and_repair(style, args);
     }
 
     // Repair ACLs left damaged by earlier releases before replacing the
@@ -134,10 +126,6 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
             style.ok("installed", &target.display().to_string());
             if service::is_installed() {
                 crate::commands::install::ensure_system_config(style);
-            }
-            if let Some(free) = free {
-                let path = crate::relaylist::active_path();
-                apply_free_to(style, &path, free);
             }
             let service_ok = restart_installed(style, "restarted on the new version");
             refresh_wsl(style);
@@ -164,25 +152,14 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
 }
 
 /// Runs the elevated update and repairs the user-level state afterwards.
-fn elevate_and_repair(style: &Style, args: &Args, free: Option<bool>) -> ExitCode {
-    let code = elevate(style, args, free);
+fn elevate_and_repair(style: &Style, args: &Args) -> ExitCode {
+    let code = elevate(style, args);
     if code == ExitCode::SUCCESS {
-        if let Some(free) = free {
-            apply_free_to(style, &crate::config::config_path(), free);
-        }
         refresh_wsl(style);
         #[cfg(not(windows))]
         repair_after_update(style, args);
     }
     code
-}
-
-/// Writes the free-relay answer into one config file.
-fn apply_free_to(style: &Style, path: &Path, free: bool) {
-    match relay::apply_free(path, free) {
-        Ok(detail) => style.ok("relay", &format!("{detail} · {}", path.display())),
-        Err(error) => style.warn("relay", &error),
-    }
 }
 
 /// Restarts the service after an update, waiting for launchd's unload first.
@@ -324,7 +301,7 @@ fn find_binary(directory: &Path, asset: &str) -> Option<PathBuf> {
 }
 
 #[cfg(not(windows))]
-fn elevate(style: &Style, args: &Args, free: Option<bool>) -> ExitCode {
+fn elevate(style: &Style, args: &Args) -> ExitCode {
     let Ok(executable) = std::env::current_exe() else {
         style.err("sudo", "cannot resolve the current executable");
         return ExitCode::from(1);
@@ -336,9 +313,6 @@ fn elevate(style: &Style, args: &Args, free: Option<bool>) -> ExitCode {
     }
     if args.no_patch {
         command.arg("--no-patch");
-    }
-    if let Some(free) = free {
-        command.arg(relay::free_arg(free));
     }
     command.arg("--elevated");
     style.info("sudo", "the installed binary needs administrator rights");
@@ -353,16 +327,13 @@ fn elevate(style: &Style, args: &Args, free: Option<bool>) -> ExitCode {
 }
 
 #[cfg(windows)]
-fn elevate(style: &Style, args: &Args, free: Option<bool>) -> ExitCode {
+fn elevate(style: &Style, args: &Args) -> ExitCode {
     let mut forwarded = vec!["update".to_owned(), "--yes".to_owned()];
     if args.check {
         forwarded.push("--check".to_owned());
     }
     if args.no_patch {
         forwarded.push("--no-patch".to_owned());
-    }
-    if let Some(free) = free {
-        forwarded.push(relay::free_arg(free));
     }
     crate::elevate::relaunch(style, &forwarded)
 }

@@ -74,6 +74,8 @@ pub(crate) struct Args {
     /// `chai install --no-verify`: skip the live request after installing.
     pub(crate) no_verify: bool,
     pub(crate) auto_update: Option<bool>,
+    /// Hidden: keep the existing auto-update setting in the elevated copy.
+    pub(crate) keep_auto_update: bool,
     pub(crate) hosts_clean: bool,
     pub(crate) dns_clean: bool,
     /// `chai relay scan --write <path>`: save the verified list.
@@ -208,6 +210,7 @@ fn parse_from(raw: &[String]) -> Result<Args, String> {
             "--elevated" => args.elevated = true,
             "--auto-update" => args.auto_update = Some(true),
             "--no-auto-update" => args.auto_update = Some(false),
+            "--keep-auto-update" => args.keep_auto_update = true,
             "--hosts-clean" => args.hosts_clean = true,
             "--dns-clean" => args.dns_clean = true,
             "--plain" | "--no-color" => args.plain = true,
@@ -387,6 +390,13 @@ mod tests {
         assert_eq!(args.command, Command::Install);
         assert_eq!(args.relay_choice.as_deref(), Some("own"));
         assert_eq!(args.relay.as_deref(), Some("45.91.138.24,91.218.247.249"));
+    }
+
+    #[test]
+    fn the_elevated_install_keeps_the_auto_update_setting() {
+        let args = parse_from(&words(&["install", "--yes", "--keep-auto-update"])).expect("parse");
+        assert!(args.keep_auto_update);
+        assert_eq!(args.auto_update, None);
     }
 
     #[test]

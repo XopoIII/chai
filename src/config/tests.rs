@@ -126,6 +126,28 @@ fn parses_and_writes_the_auto_update_flag() {
 }
 
 #[test]
+fn reads_an_explicit_auto_update_only_when_set() {
+    assert_eq!(explicit_auto_update("hosts = a.example\n"), None);
+    assert_eq!(explicit_auto_update("# auto_update = yes\n"), None);
+    assert_eq!(explicit_auto_update("auto_update = no\n"), Some(false));
+    assert_eq!(explicit_auto_update("auto_update = yes\n"), Some(true));
+    assert_eq!(explicit_auto_update("self_update = on\n"), Some(true));
+    assert_eq!(
+        explicit_auto_update("auto_update = yes\nauto_update = no\n"),
+        Some(false)
+    );
+}
+
+#[test]
+fn reads_an_explicit_auto_update_from_a_file() {
+    let path = temporary();
+    std::fs::write(&path, "relay = 1.1.1.1\nauto_update = no\n").unwrap();
+    assert_eq!(explicit_auto_update_at(&path), Some(false));
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(explicit_auto_update_at(&path), None);
+}
+
+#[test]
 fn compares_settings_by_value() {
     let base = Config::default();
     let mut other = Config::default();

@@ -1,11 +1,12 @@
-//! Relay choice asked during `chai install` and `chai update`.
+//! Relay choice asked during `chai install`.
 //!
 //! Free public Smart DNS relays are opt-in: the default answer is "no", and an
 //! explicit choice writes `smart_dns` and `smart_dns_fallback` to the active
 //! config. A user with a relay of their own can enter its public IPv4
-//! address(es) here. The choice is written to the user's config before
-//! elevation and forwarded to the elevated copy, which applies it to the
-//! system config the service reads.
+//! address(es) here. An existing relay configuration is never asked about
+//! again: `chai install` keeps it, and `chai update` does not touch it. The
+//! choice is written to the user's config before elevation and forwarded to
+//! the elevated copy, which applies it to the system config the service reads.
 
 use std::io::{IsTerminal, Write};
 use std::path::Path;
@@ -75,8 +76,44 @@ fn prompt_allowed(args: &Args) -> bool {
     std::io::stdin().is_terminal() && (args.prompt_relay || !args.yes)
 }
 
+/// Summarizes an existing relay configuration in one config file.
+pub(crate) fn existing_summary(path: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(path).ok()?;
+    summary_from_text(&text)
+}
+
+/// Describes the relay path a config already chooses, if any.
+fn summary_from_text(text: &str) -> Option<String> {
+    let config = config::Config::parse(text);
+    if !config.relays.is_empty() {
+        let suffix = if config.smart_dns_fallback {
+            "with Smart DNS fallback"
+        } else if config.smart_dns {
+            "with Smart DNS providers"
+        } else {
+            "only"
+        };
+        return Some(format!("own relay {} {suffix}", config.relays.join(", ")));
+    }
+    if let Some(catalog) = config.catalog.as_deref() {
+        return Some(format!("catalog {catalog}"));
+    }
+    if let Some(list) = config.relay_list.as_deref() {
+        return Some(format!("relay list {list}"));
+    }
+    if config.smart_dns || config.smart_dns_fallback {
+        return Some("free public relays via Smart DNS".to_owned());
+    }
+    None
+}
+
+/// True when an installed service or its config already makes the relay choice.
+fn has_existing_choice(installed: bool, config_path: &Path) -> bool {
+    installed || existing_summary(config_path).is_some()
+}
+
 /// Asks how the service should reach the AI hosts.
-pub(crate) fn choose(args: &Args) -> Result<RelaySetup, String> {
+pub(crate) fn choose(args: &Args, config_path: &Path) -> Result<RelaySetup, String> {
     if let Some(setup) = RelaySetup::from_args(args)? {
         return Ok(setup);
     }
@@ -93,6 +130,9 @@ pub(crate) fn choose(args: &Args) -> Result<RelaySetup, String> {
             addresses,
             fallback: true,
         });
+    }
+    if has_existing_choice(crate::service::is_installed(), config_path) {
+        return Ok(RelaySetup::Keep);
     }
     if !prompt_allowed(args) {
         return Ok(RelaySetup::Keep);
@@ -135,39 +175,6 @@ pub(crate) fn choose(args: &Args) -> Result<RelaySetup, String> {
             _ => println!("  enter 1, 2, 3, 4 or 5"),
         }
     }
-}
-
-/// Asks whether the service should use free public Smart DNS relays.
-///
-/// Returns `None` when the question is skipped (non-interactive, already
-/// answered by an elevated copy, or no `--yes` override in a menu action).
-pub(crate) fn ask_free(args: &Args) -> Result<Option<bool>, String> {
-    if let Some(setup) = RelaySetup::from_args(args)? {
-        return Ok(match setup {
-            RelaySetup::Free => Some(true),
-            RelaySetup::NoFree => Some(false),
-            RelaySetup::Own { fallback, .. } => Some(fallback),
-            RelaySetup::Keep => None,
-        });
-    }
-    if !prompt_allowed(args) {
-        return Ok(None);
-    }
-    print!("  Use free public relays via Smart DNS? [y/N] ");
-    let _ = std::io::stdout().flush();
-    let mut answer = String::new();
-    if std::io::stdin().read_line(&mut answer).is_err() {
-        return Ok(None);
-    }
-    Ok(Some(matches!(
-        answer.trim().to_ascii_lowercase().as_str(),
-        "y" | "yes"
-    )))
-}
-
-/// Hidden argument that carries a free-relay answer to the elevated copy.
-pub(crate) fn free_arg(free: bool) -> String {
-    format!("--relay-choice={}", if free { "free" } else { "off" })
 }
 
 /// Comma-separated public IPv4 addresses, without duplicates.
@@ -219,17 +226,6 @@ pub(crate) fn apply_to(path: &Path, setup: &RelaySetup) -> Result<Option<String>
             Ok(Some(format!("own relay {} {suffix}", addresses.join(", "))))
         }
     }
-}
-
-/// Enables or disables free public relays without touching configured relays.
-pub(crate) fn apply_free(path: &Path, free: bool) -> Result<String, String> {
-    config::set_smart_dns(path, free, free)
-        .map_err(|error| format!("cannot write {}: {error}", path.display()))?;
-    Ok(if free {
-        "free public relays via Smart DNS".to_owned()
-    } else {
-        "free public relays off".to_owned()
-    })
 }
 
 #[cfg(test)]
@@ -324,40 +320,68 @@ mod tests {
     }
 
     #[test]
-    fn apply_free_keeps_the_relay_line() {
-        let home = temp_home("free-only");
-        write_config(&home, "relay = 45.91.138.24\nsmart_dns = yes\n");
+    fn an_existing_relay_configuration_is_summarized() {
+        assert_eq!(
+            summary_from_text("relay = 45.91.138.24\nsmart_dns_fallback = yes\n").as_deref(),
+            Some("own relay 45.91.138.24 with Smart DNS fallback")
+        );
+        assert_eq!(
+            summary_from_text("relay = 45.91.138.24\nsmart_dns = no\n").as_deref(),
+            Some("own relay 45.91.138.24 only")
+        );
+        assert_eq!(
+            summary_from_text("smart_dns = yes\n").as_deref(),
+            Some("free public relays via Smart DNS")
+        );
+        assert_eq!(
+            summary_from_text("relay_list = https://example.test/relays.txt\n").as_deref(),
+            Some("relay list https://example.test/relays.txt")
+        );
+        assert_eq!(
+            summary_from_text("smart_dns = no\nsmart_dns_fallback = no\n"),
+            None
+        );
+    }
+
+    #[test]
+    fn existing_configuration_skips_the_relay_question() {
+        let home = temp_home("existing");
         let path = home.join(".config/chai/config.conf");
-        apply_free(&path, false).expect("off");
-        let config = config::Config::parse(&std::fs::read_to_string(&path).expect("read"));
-        assert_eq!(config.relays, vec!["45.91.138.24"]);
-        assert!(!config.smart_dns);
-        assert!(!config.smart_dns_fallback);
-        apply_free(&path, true).expect("on");
-        let config = config::Config::parse(&std::fs::read_to_string(&path).expect("read"));
-        assert_eq!(config.relays, vec!["45.91.138.24"]);
-        assert!(config.smart_dns);
-        assert!(config.smart_dns_fallback);
+        assert!(!has_existing_choice(false, &path));
+        write_config(&home, "relay = 45.91.138.24\nsmart_dns_fallback = yes\n");
+        assert!(has_existing_choice(false, &path));
+        assert!(has_existing_choice(true, &path));
+        assert_eq!(
+            existing_summary(&path).as_deref(),
+            Some("own relay 45.91.138.24 with Smart DNS fallback")
+        );
         let _ = std::fs::remove_dir_all(&home);
     }
 
     #[test]
-    fn forwarded_free_answers_skip_the_question() {
-        let on = Args {
-            relay_choice: Some("free".to_owned()),
-            ..Args::default()
-        };
-        assert_eq!(ask_free(&on).expect("on"), Some(true));
-        let off = Args {
-            relay_choice: Some("off".to_owned()),
-            ..Args::default()
-        };
-        assert_eq!(ask_free(&off).expect("off"), Some(false));
-        let silent = Args {
+    fn keep_leaves_an_existing_configuration_byte_for_byte() {
+        let home = temp_home("keep");
+        let text =
+            "relay = 45.91.138.24\nsmart_dns = yes\nsmart_dns_fallback = yes\nauto_update = no\n";
+        write_config(&home, text);
+        let path = home.join(".config/chai/config.conf");
+        assert_eq!(apply(&home, &RelaySetup::Keep).expect("keep"), None);
+        assert_eq!(std::fs::read_to_string(&path).expect("read"), text);
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn choose_keeps_an_existing_relay_configuration() {
+        let home = temp_home("choose");
+        write_config(&home, "relay = 45.91.138.24\nsmart_dns_fallback = yes\n");
+        let path = home.join(".config/chai/config.conf");
+        let args = Args {
             yes: true,
+            prompt_relay: true,
             ..Args::default()
         };
-        assert_eq!(ask_free(&silent).expect("silent"), None);
+        assert_eq!(choose(&args, &path).expect("choose"), RelaySetup::Keep);
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     #[test]

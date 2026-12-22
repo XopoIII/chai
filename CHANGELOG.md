@@ -5,6 +5,25 @@ All notable changes to chai are recorded here. The format follows
 [semantic versioning](https://semver.org/). The Russian mirror is
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.42.0 - 2026-12-22
+
+### Changed
+
+- `chai install` detects an existing relay configuration — an installed service or a user
+  config with own relay addresses, a relay list, a catalog or Smart DNS — and keeps it
+  without asking the free-relay question or rewriting `auto_update`. It prints the kept
+  relay summary; explicit flags still override.
+- `chai update` and the menu no longer ask about free public relays or write
+  `smart_dns`/`smart_dns_fallback`. Updates only replace the binary, repair and restart the
+  service, leaving the relay and update configuration intact.
+
+### Fixed
+
+- Reinstalling with `--yes` no longer forces `auto_update = yes` over an existing manual
+  choice.
+- Updating an own-relay configuration no longer disables `smart_dns_fallback` when the old
+  prompt was answered with the default.
+
 ## 0.41.0 - 2026-12-22
 
 ### Added

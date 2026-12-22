@@ -396,9 +396,11 @@ pub(crate) fn system_config_path() -> PathBuf {
 }
 
 mod dirs;
+mod query;
 mod write;
 
 pub(crate) use dirs::{harden_installed_system_dirs, private_dir};
+pub(crate) use query::{explicit_auto_update, explicit_auto_update_at};
 #[cfg(windows)]
 pub(crate) use write::set_wsl_token;
 pub(crate) use write::{restrict, set_auto_update, set_relays, set_smart_dns, write_template};

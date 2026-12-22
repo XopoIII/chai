@@ -13,7 +13,7 @@ pub(super) fn run(
     style: &Style,
     args: &Args,
     verb: &str,
-    auto_update: bool,
+    auto_update: Option<bool>,
     hosts_clean: bool,
     dns_clean: bool,
     setup: &RelaySetup,
@@ -40,11 +40,7 @@ pub(super) fn run(
         command.arg(arg);
     }
     command.arg("--elevated");
-    command.arg(if auto_update {
-        "--auto-update"
-    } else {
-        "--no-auto-update"
-    });
+    command.arg(auto_update_arg(auto_update));
     style.info("sudo", "requesting administrator rights");
     match command.status() {
         Ok(status) if status.success() => ExitCode::SUCCESS,
@@ -61,7 +57,7 @@ pub(super) fn run(
     style: &Style,
     args: &Args,
     verb: &str,
-    auto_update: bool,
+    auto_update: Option<bool>,
     hosts_clean: bool,
     dns_clean: bool,
     setup: &RelaySetup,
@@ -83,10 +79,15 @@ pub(super) fn run(
         forwarded.push("--dns-clean".to_owned());
     }
     forwarded.extend(setup.forwarded_args());
-    forwarded.push(if auto_update {
-        "--auto-update".to_owned()
-    } else {
-        "--no-auto-update".to_owned()
-    });
+    forwarded.push(auto_update_arg(auto_update).to_owned());
     crate::elevate::relaunch(style, &forwarded)
+}
+
+/// Hidden argument that carries the resolved update setting to the elevated copy.
+fn auto_update_arg(auto_update: Option<bool>) -> &'static str {
+    match auto_update {
+        Some(true) => "--auto-update",
+        Some(false) => "--no-auto-update",
+        None => "--keep-auto-update",
+    }
 }
