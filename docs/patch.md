@@ -34,7 +34,7 @@ of Antigravity or of chai does not leave a stock binary behind for long.
 
 | Target | Where it lives | Method |
 | --- | --- | --- |
-| `agy` / `agy.exe` | every installation on `PATH`, `~/.antigravity/bin`, `Programs\*\bin`, IDE extension folders; Homebrew and shell wrappers are resolved to the binary they exec | the known login and consumer-plan branch signatures, the semantic `gopclntab` login-gate analyzer, the adaptive free-tier branch decoder, and on 2.40+/1.6+ the `authclient.unifiedLoginEnabled` entry forced to return false |
+| `agy` / `agy.exe` | every installation on `PATH`, `~/.antigravity/bin`, `Programs\*\bin`, IDE extension folders; Homebrew and shell wrappers are resolved to the binary they exec | the known login and consumer-plan branch signatures, the semantic `gopclntab` login and consumer-plan gate analyzers, the adaptive free-tier branch decoder, and on 2.40+/1.6+ the `authclient.unifiedLoginEnabled` entry forced to return false |
 | `language_server` / `language_server.exe` and the extension backend `~/.gemini/bin/agy` (`--hub`) | `Programs\*\resources\bin`, `~/.antigravity-server/bin/<version>/`, `~/.antigravity-server-insiders/bin/<version>/`, VS Code-family extension folders, Remote-SSH server pins, inside the macOS bundle, `/opt` and `~/Applications` on Linux, `~/.gemini/bin/agy`; a wrapper's `.bin` sibling is preferred | every `ineligible` literal renamed to `inexigible`; on 2.40+ also `license_required` / `licenseRequired`; on 2.40+/1.6+ the `authclient.unifiedLoginEnabled` entry forced to return false |
 | IDE `main.js` / `app.asar` | `resources/app/out/.../main.js`, `app.asar` with IDE entries, extension `extension.js` | the expression after `resetIsTierGCPTos()` is replaced with `true` and space padding, keeping the file and archive length |
 
@@ -53,13 +53,16 @@ untouched, so the inverse rename is exact and a stored backup is optional. Renam
 literal also renames the protobuf field name the client decodes, which is why the field the
 server sends is simply not read.
 
-The CLI patch first applies the fixed byte signatures, then locates the login gate
-semantically through the Go symbol table: `backend.(*ServerBackend).handleAuthResult.func1`
-must jump to the same eligible branch from its nil check and its `hasValidAuth` check, and
-its failure call must target `backend.IneligibilityFromResult`. On x64 the flag comparison
-becomes NOPs so the earlier `test reg,reg` keeps the eligible jump taken; on arm64 the flag
-load becomes `mov wF,#1`. Registers and stack offsets are free to change. The adaptive
-free-tier decoder then covers the branch inside `checkFreeTierEligibility` and
+The CLI patch first applies the fixed byte signatures, then locates the login and
+consumer-plan gates semantically through the Go symbol table:
+`backend.(*ServerBackend).handleAuthResult.func1` and
+`backend.(*ServerBackend).checkConsumerPlanEligibility` must jump to the same eligible
+branch from their nil and flag checks, and the failure path must call
+`backend.IneligibilityFromResult` inside a bounded instruction window (the login gate calls
+it directly; the consumer-plan gate runs a callback and one more check first). On x64 the
+flag comparison becomes NOPs so the earlier `test reg,reg` keeps the eligible jump taken; on
+arm64 the flag load becomes `mov wF,#1`. Registers and stack offsets are free to change.
+The adaptive free-tier decoder then covers the branch inside `checkFreeTierEligibility` and
 `ValidateAndOnboardAccount`. On 2.40+ and CLI 1.6+ the patch also locates
 `authclient.unifiedLoginEnabled` through the Go symbol table, verifies the
 `AGY_UNIFIED_LOGIN` literal and the `os.Getenv` → `strings.TrimSpace` → `strings.ToLower`
@@ -67,12 +70,12 @@ call chain, and forces the entry to return false so the built-in sign-in uses th
 path. A build without that symbol is an older client and is left on its existing gates; a
 symbol with an unexpected shape is refused instead of guessed. A build that rearranges
 those instructions still patches; an ambiguous or partially patched shape is reported and
-left untouched. The symbol-table reader handles Go
-1.26 binaries whose pcHeader leaves `textStart` zero and keeps it in
-`runtime.firstmoduledata`, and PE builds where the table is folded into `.rdata` instead of
-its own section. After a Windows patch the PE checksum is recalculated, the stale
-Authenticode directory and `FORCE_INTEGRITY` flag are cleared, and a trailing certificate
-table is dropped.
+left untouched. The symbol-table reader handles Go 1.26+ binaries whose pcHeader leaves
+`textStart` zero and keeps it in `runtime.firstmoduledata`, Go 1.28 builds whose record
+lives in `.go.module` (`__go_module` on macOS) with ELF relative relocations, and PE builds
+where the table is folded into `.rdata` instead of its own section. After a Windows patch
+the PE checksum is recalculated, the stale Authenticode directory and `FORCE_INTEGRITY`
+flag are cleared, and a trailing certificate table is dropped.
 
 A copy with neither the literal nor its replacement is left alone: that is an unknown build,
 and chai reports it instead of writing a guess into a 200 MB binary.
@@ -178,8 +181,8 @@ replaced; `chai uninstall` restores everything it patched before it removes the 
 - Antigravity CLI 1.5.28+ carries a second gate, `checkConsumerPlanEligibility`, next to the
   sign-in gate, and `checkFreeTierEligibility` checks the free tier. chai patches all of them,
   together with the language-server literals for 2.40+ and the IDE tier gate. The semantic
-  login-gate analyzer needs the Go symbol table and `IneligibilityFromResult` in the same
-  build; stripped or unknown layouts are reported and left untouched.
+  gate analyzers need the Go symbol table and `IneligibilityFromResult` in the same build;
+  stripped or unknown layouts are reported and left untouched.
 - Antigravity's terms do not allow modifying the client. The change is local, reversible
   and made by the person who runs the command; `--no-patch` skips it during install.
 - Each app update is a new binary: patch it again.

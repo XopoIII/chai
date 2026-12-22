@@ -65,8 +65,9 @@ impl Verdict {
                  not a DNS, failure"
             }
             Self::AccountLicense => {
-                "the account or licence is refused (`#3501` / SUBSCRIPTION_REQUIRED); \
-                 this is not a network or patch layer"
+                "the account, billing or organization policy is refused (`#3501` / \
+                 SUBSCRIPTION_REQUIRED / paid billing / org policy); this is not a network \
+                 or patch layer"
             }
             Self::Verification => {
                 "Google asks for account verification; no local patch or relay changes that"
@@ -451,6 +452,8 @@ fn classify_line(low: &str) -> Option<Verdict> {
     if low.contains("#3501")
         || low.contains("valid license of this product")
         || low.contains("subscription_required")
+        || low.contains("eligible paid billing account")
+        || low.contains("disallowed by organization policy")
     {
         return Some(Verdict::AccountLicense);
     }

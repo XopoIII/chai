@@ -11,6 +11,7 @@
 | `400 User location is not supported for the API use` | сеть / аккаунт | релей выходит из страны, которую API не обслуживает: [читать](blog/user-location-not-supported.md); если несколько релеев из поддерживаемых стран дают тот же `400`, проверьте страну аккаунта |
 | `Your current account is not eligible` | аккаунт | решение принимает страна аккаунта: [читать](blog/account-not-eligible.md) |
 | `#3501`, `You do not have a valid license`, `SUBSCRIPTION_REQUIRED` | аккаунт / лицензия | проверьте подписку или доступ аккаунта: [читать](blog/antigravity-3501.md) |
+| `eligible paid billing account in a supported region`, `disallowed by organization policy` | аккаунт / проект | у проекта Google Cloud в этой сессии нет активного биллинга или его политика запрещает модель; смените аккаунт или проект либо измените политику проекта в Google Cloud |
 | `Verification Required`, `not eligible for Gemini Code Assist` | аккаунт | подтвердите аккаунт Google или используйте другой |
 | `Quota exceeded`, `Rate limit exceeded`, `Quota limit reached`, `Out of AI credits`, `Upgrade to keep going` | квота | дождитесь сброса лимита, выберите другую модель или откройте `/upgrade` для плана аккаунта; релей или патч не меняют план аккаунта |
 | `The message size (N bytes) exceeds L MB limit` | лимиты / запрос | начните новый чат или сократите переписку; путь работает, а `chai check` сообщает `message-size` |

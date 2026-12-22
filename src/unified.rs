@@ -140,7 +140,7 @@ pub(crate) fn detect(data: &[u8]) -> Result<Finding, String> {
     };
     let calls = match target.arch {
         Arch::X64 => x64_call_chain(code, body, target, getenv, trim, lower)?,
-        Arch::Arm64 => arm64_call_chain(code, target, getenv, trim, lower)?,
+        Arch::Arm64 => arm64_call_chain(code, body, target, getenv, trim, lower)?,
         Arch::Unknown => {
             return Err("authclient.unifiedLoginEnabled has an unknown architecture".to_owned());
         }
@@ -163,6 +163,9 @@ fn name_matches(name: &str, symbol: &str) -> bool {
 }
 
 /// Reads the x64 stack-check branch at offset 4 and returns the body start.
+///
+/// The branch jumps forward to the morestack slow path at the end of the
+/// function, so the body begins right after the branch, not at its target.
 fn x64_stack_check(code: &[u8]) -> Result<usize, String> {
     let opcode = *code
         .get(4)
@@ -188,10 +191,14 @@ fn x64_stack_check(code: &[u8]) -> Result<usize, String> {
     if target <= 4 + usize::try_from(length).unwrap_or(0) || target >= code.len() {
         return Err("unifiedLoginEnabled x64 stack-check target is out of range".to_owned());
     }
-    Ok(target)
+    usize::try_from(4 + length)
+        .map_err(|_| "unifiedLoginEnabled x64 stack check is out of range".to_owned())
 }
 
 /// Reads the arm64 `b.ls morestack` at offset 8 and returns the body start.
+///
+/// The branch jumps forward to the morestack slow path, so the body begins at
+/// the next instruction.
 fn arm64_stack_check(code: &[u8]) -> Result<usize, String> {
     let bytes: [u8; 4] = code
         .get(8..12)
@@ -209,7 +216,7 @@ fn arm64_stack_check(code: &[u8]) -> Result<usize, String> {
     if target < 12 || target >= code.len() {
         return Err("unifiedLoginEnabled arm64 stack-check target is out of range".to_owned());
     }
-    Ok(target)
+    Ok(12)
 }
 
 /// Scans x64 calls after the stack check for `Getenv`, `TrimSpace` and `ToLower`.
@@ -262,6 +269,7 @@ fn x64_call_chain(
 /// Scans arm64 `bl` instructions for `Getenv`, `TrimSpace` and `ToLower`.
 fn arm64_call_chain(
     code: &[u8],
+    body: usize,
     target: &FuncRange,
     getenv: &FuncRange,
     trim: &FuncRange,
@@ -270,7 +278,7 @@ fn arm64_call_chain(
     let mut getenv_pos = None;
     let mut trim_pos = None;
     let mut lower_pos = None;
-    let mut pos = 12usize;
+    let mut pos = body;
     while pos + 4 <= code.len() {
         let bytes: [u8; 4] = match code
             .get(pos..pos + 4)

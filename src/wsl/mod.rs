@@ -369,6 +369,8 @@ mod tests {
         let script = install_script(&config);
         assert!(script.contains("chai_port='9000'"));
         assert!(script.contains("https://example.test"));
+        assert!(script.contains("export ALL_PROXY=\"$HTTPS_PROXY\""));
+        assert!(script.contains("set -gx ALL_PROXY \"$HTTPS_PROXY\""));
         assert!(script.contains("wslinfo --networking-mode"));
         assert!(!script.contains("{{"));
     }

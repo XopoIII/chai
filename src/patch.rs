@@ -99,11 +99,13 @@ struct GateSet {
 
 /// Collects every gate the fixed signatures and the adaptive analyzer know.
 ///
-/// The fixed scan covers the login and consumer-plan gates. The adaptive
-/// analyzer adds the free-tier branch inside `checkFreeTierEligibility`, which
-/// no fixed signature addresses, and keeps working when a newer build moves
-/// the instructions. A blocked analyzer (ambiguous or partially patched
-/// shape) contributes nothing so the fixed gates still work.
+/// The fixed scan covers the login and consumer-plan gates. The semantic
+/// analyzer locates the same two gates through the Go symbol table, so a build
+/// that rearranges their registers or places the failure call a few
+/// instructions away still patches, and the adaptive analyzer adds the
+/// free-tier branch inside `checkFreeTierEligibility`, which no fixed signature
+/// addresses. A blocked analyzer (ambiguous or partially patched shape)
+/// contributes nothing so the fixed gates still work.
 fn collect_gates(data: &[u8]) -> GateSet {
     let mut stock = fixed_stock_gates(data);
     let fixed_patched = !patched_gates(data).is_empty();

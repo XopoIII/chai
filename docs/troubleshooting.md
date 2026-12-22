@@ -200,7 +200,9 @@ an account-level check, not DNS. `chai patch apply` flips that one client-side f
 a backup of the original binary and re-signs it; `chai patch restore --yes` puts the
 original bytes back. `agy` updates replace the binary, but the running service notices the
 new file and re-patches it; if the new build has no known signature yet, `chai patch apply`
-says so and `chai update` may bring it.
+says so and `chai update` may bring it. Antigravity CLI 1.6.2 also honors
+`AGY_CLI_DISABLE_AUTO_UPDATE=1` (`on` or `true` work too) to skip its own background
+updates while you keep a verified build in place.
 
 ## The Antigravity app says "this account is not eligible"
 

@@ -11,6 +11,7 @@ people reinstall Antigravity, change a relay and still see the same line.
 | `400 User location is not supported for the API use` | network / account | the relay leaves from a country the API does not serve; if several relays from supported countries return the same `400`, check the account's country: [read](blog/user-location-not-supported.md) |
 | `Your current account is not eligible` | account | the account's country is the decision: [read](blog/account-not-eligible.md) |
 | `#3501`, `You do not have a valid license`, `SUBSCRIPTION_REQUIRED` | account / licence | check the subscription or the account's access: [read](blog/antigravity-3501.md) |
+| `eligible paid billing account in a supported region`, `disallowed by organization policy` | account / project | the Google Cloud project behind this session has no active billing or its policy blocks the model; switch accounts or projects, or change the project policy in Google Cloud |
 | `Verification Required`, `not eligible for Gemini Code Assist` | account | verify the Google account, or use another one |
 | `Quota exceeded`, `Rate limit exceeded`, `Quota limit reached`, `Out of AI credits`, `Upgrade to keep going` | quota | wait for the limit to reset, pick another model, or open `/upgrade` for the account plan; a relay or patch cannot change the account plan |
 | `The message size (N bytes) exceeds L MB limit` | limits / request | start a new chat or trim the conversation; the path works, and `chai check` reports `message-size` |

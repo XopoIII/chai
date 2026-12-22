@@ -115,6 +115,20 @@ fn refusal_lines_keep_their_layer() {
         Some(Verdict::AccountLicense)
     );
     assert_eq!(
+        verdict_in(
+            "The requested model requires an eligible paid billing account in a supported \
+             region; your project does not have access to it.\n"
+        ),
+        Some(Verdict::AccountLicense)
+    );
+    assert_eq!(
+        verdict_in(
+            "The requested model is disallowed by organization policy \
+             (constraints/vertexai.allowedModels); your project does not have access to it.\n"
+        ),
+        Some(Verdict::AccountLicense)
+    );
+    assert_eq!(
         verdict_in("API Error: {Reason:UNSUPPORTED_LOCATION}\n"),
         Some(Verdict::LocationBlock)
     );

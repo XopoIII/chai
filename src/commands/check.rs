@@ -345,8 +345,9 @@ impl Failure {
                     .to_owned()
             }
             Failure::Account => {
-                "the account or licence is refused (#3501 / SUBSCRIPTION_REQUIRED / 402); \
-                 this is not a network failure"
+                "the account, billing or organization policy refused the model (#3501 / \
+                 SUBSCRIPTION_REQUIRED / 402 / paid billing / org policy); this is not a \
+                 network failure"
                     .to_owned()
             }
             Failure::Verification => {
@@ -410,6 +411,8 @@ fn classify(outcome: &Outcome) -> Option<Failure> {
         || text.contains("valid license of this product")
         || text.contains("#3501")
         || text.contains("subscription_required")
+        || text.contains("eligible paid billing account")
+        || text.contains("disallowed by organization policy")
     {
         return Some(Failure::Account);
     }

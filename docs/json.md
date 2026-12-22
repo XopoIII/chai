@@ -81,8 +81,8 @@ machine, and a broken report is refused with a sentence instead of being half-re
 aside, `unpatched` means the local build still has the eligibility gate, and
 `quota` means the relay is fine. `message-size` is a server 400 for an oversized
 conversation, `not-found` is a transient Google `NOT_FOUND (code 404)` shard or
-model miss, `plans` covers the plans/no-paid-tier gate, `account` and
-`verification` belong to the account layer.
+model miss, `plans` covers the plans/no-paid-tier gate, `account` covers the licence,
+billing and organization-policy refusals, and `verification` belongs to the account layer.
 
 ## `chai probe --json`
 

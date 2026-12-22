@@ -80,12 +80,14 @@ if [ -n "$chai_host" ]; then
   export CLOUD_CODE_URL='{{CLOUD_POSIX}}'
   export HTTPS_PROXY="$chai_url"
   export HTTP_PROXY="$HTTPS_PROXY"
+  export ALL_PROXY="$HTTPS_PROXY"
   export https_proxy="$HTTPS_PROXY"
   export http_proxy="$HTTP_PROXY"
+  export all_proxy="$HTTPS_PROXY"
   export NO_PROXY="localhost,127.0.0.1,::1"
   export no_proxy="$NO_PROXY"
 else
-  unset CLOUD_CODE_URL HTTPS_PROXY HTTP_PROXY https_proxy http_proxy NO_PROXY no_proxy
+  unset CLOUD_CODE_URL HTTPS_PROXY HTTP_PROXY ALL_PROXY https_proxy http_proxy all_proxy NO_PROXY no_proxy
 fi
 unset chai_port chai_gateway chai_host chai_try chai_mode chai_token chai_url
 unset -f chai_up 2>/dev/null || :
@@ -127,16 +129,20 @@ if test -n "$chai_host"
     set -gx CLOUD_CODE_URL '{{CLOUD_FISH}}'
     set -gx HTTPS_PROXY "$chai_url"
     set -gx HTTP_PROXY "$HTTPS_PROXY"
+    set -gx ALL_PROXY "$HTTPS_PROXY"
     set -gx https_proxy "$HTTPS_PROXY"
     set -gx http_proxy "$HTTP_PROXY"
+    set -gx all_proxy "$HTTPS_PROXY"
     set -gx NO_PROXY "localhost,127.0.0.1,::1"
     set -gx no_proxy "$NO_PROXY"
 else
     set -e CLOUD_CODE_URL
     set -e HTTPS_PROXY
     set -e HTTP_PROXY
+    set -e ALL_PROXY
     set -e https_proxy
     set -e http_proxy
+    set -e all_proxy
     set -e NO_PROXY
     set -e no_proxy
 end

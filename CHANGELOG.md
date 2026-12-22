@@ -5,6 +5,32 @@ All notable changes to chai are recorded here. The format follows
 [semantic versioning](https://semver.org/). The Russian mirror is
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.41.0 - 2026-12-22
+
+### Added
+
+- The semantic CLI analyzer now covers `checkConsumerPlanEligibility` as well as
+  `handleAuthResult.func1`, accepting the `IneligibilityFromResult` call in a bounded window
+  after a callback and a second flag check. The arm64 gate in Antigravity CLI 1.6.2 is
+  patched as `arm64-consumer-plan`.
+- `chai check` classifies the 1.6.2 paid-billing and organization-policy refusals as
+  `account`; `chai doctor` log analysis lists them as an account-layer refusal.
+- The managed shell block and the WSL proxy block export `ALL_PROXY` and `all_proxy`.
+
+### Changed
+
+- `tests/upstream-versions.json` tracks Antigravity CLI 1.6.2 as current and 1.6.1 as
+  previous. Documentation covers the consumer-plan analyzer and
+  `AGY_CLI_DISABLE_AUTO_UPDATE` for CLI 1.6.2.
+
+### Fixed
+
+- The Go symbol-table reader resolves the Go 1.28 `.go.module` record (`__go_module` on
+  macOS) and ELF relative relocations, so CLI 1.6.2 on Linux x86_64 resolves the real
+  `textStart` and finds every gate at the right offset.
+- The x86_64 unified sign-in scan starts at the function body after the stack-check branch
+  instead of the morestack target, so `authclient.unifiedLoginEnabled` is found on 1.6.2.
+
 ## 0.40.0 - 2026-12-22
 
 ### Changed

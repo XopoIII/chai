@@ -41,8 +41,8 @@ own DoH server ignores the system resolver everywhere.
 
 ## Why the CLI proxy is not enough
 
-`chai` sets `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` only for the `agy` child process.
-A browser is not that child and ignores those variables. TLS must stay end to end, so a
+`chai` sets `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` for the `agy` child process and
+in the managed shell block. A browser is not that process and ignores those variables. TLS must stay end to end, so a
 transparent CONNECT proxy is only usable if the browser is told to use it, and pointing
 the whole system at a proxy changes all traffic. DNS is the one layer a browser cannot
 ignore when it does not use its own secure DNS.

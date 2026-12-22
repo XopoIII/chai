@@ -144,6 +144,41 @@ fn a_zero_text_start_without_moduledata_falls_back_to_the_text_section() {
 }
 
 #[test]
+fn a_module_section_with_relative_relocations_resolves_text() {
+    let mut data = vec![0u8; 0x300];
+    data[0..4].copy_from_slice(b"\x7fELF");
+    data[0x12..0x14].copy_from_slice(&0x3eu16.to_le_bytes());
+    let relocations: [(u64, u64); 4] = [
+        (0x5000, 0x6000),
+        (0x5008, 0x6048),
+        (0x50b0, 0x7000),
+        (0x50b8, 0x7100),
+    ];
+    for (index, (slot, addend)) in relocations.iter().enumerate() {
+        let offset = 0x40 + index * 24;
+        data[offset..offset + 8].copy_from_slice(&slot.to_le_bytes());
+        data[offset + 8..offset + 16].copy_from_slice(&8u64.to_le_bytes());
+        data[offset + 16..offset + 24].copy_from_slice(&(*addend as i64).to_le_bytes());
+    }
+    let sections = vec![
+        Section {
+            name: ".go.module".to_owned(),
+            file_offset: 0x100,
+            size: 0x100,
+            va: 0x5000,
+        },
+        Section {
+            name: ".rela.dyn".to_owned(),
+            file_offset: 0x40,
+            size: 24 * 4,
+            va: 0x1000,
+        },
+    ];
+    let text = meta::resolve_text_start(&data, &sections, 0x6000, 0x48, 0x200);
+    assert_eq!(text, Some(0x7000));
+}
+
+#[test]
 fn a_pclntab_inside_rdata_is_found_by_magic() {
     let header = sample_pclntab();
     let mut data = vec![0u8; 0x400];

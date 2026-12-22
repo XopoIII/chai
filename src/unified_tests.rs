@@ -39,7 +39,7 @@ fn the_stack_checks_are_validated() {
     x64[..4].copy_from_slice(&X64_STOCK);
     x64[4] = 0x76;
     x64[5] = 0x10;
-    assert_eq!(x64_stack_check(&x64).ok(), Some(0x16));
+    assert_eq!(x64_stack_check(&x64).ok(), Some(6));
     x64[4] = 0x90;
     assert!(x64_stack_check(&x64).is_err());
 
@@ -47,7 +47,7 @@ fn the_stack_checks_are_validated() {
     arm[..8].copy_from_slice(&ARM64_STOCK);
     let branch: u32 = 0x5400_0009 | (4 << 5);
     arm[8..12].copy_from_slice(&branch.to_le_bytes());
-    assert_eq!(arm64_stack_check(&arm).ok(), Some(24));
+    assert_eq!(arm64_stack_check(&arm).ok(), Some(12));
     arm[8] = 0x00;
     assert!(arm64_stack_check(&arm).is_err());
 }

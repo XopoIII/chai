@@ -1,14 +1,19 @@
 //! Container metadata for the Go symbol-table reader.
 //!
 //! Newer Go builds (Go 1.26+) leave `pcHeader.textStart` zero and keep the text
-//! virtual address in `runtime.firstmoduledata`. This module resolves that
-//! address from the data sections and reports the CPU architecture of a binary
-//! slice so callers pick the right instruction decoder.
+//! virtual address in `runtime.firstmoduledata`. Starting with Go 1.28 the
+//! linker places that record in its own `.go.module` (Mach-O `__go_module`)
+//! section, and on ELF the pointers are relative relocations whose file slots
+//! are zero until the loader applies them. This module resolves that address
+//! from the data sections and reports the CPU architecture of a binary slice so
+//! callers pick the right instruction decoder.
+
+use std::collections::BTreeMap;
 
 use super::{Arch, Section, parse_sections, read_u16, read_u32, read_u64, slices};
 
 /// Section names that may hold `runtime.firstmoduledata`, in scan order.
-const PRIMARY: &[&str] = &[".data", "__data"];
+const PRIMARY: &[&str] = &[".go.module", ".go_module", "__go_module", ".data", "__data"];
 const FALLBACK: &[&str] = &[
     ".noptrdata",
     "__noptrdata",
@@ -157,9 +162,14 @@ pub(super) fn resolve_text_start(
             if !names.contains(&section.name.as_str()) {
                 continue;
             }
-            if let Some(text) =
-                scan_section(data, section, pc_header_va, funcname_offset, pcln_offset)
-            {
+            if let Some(text) = scan_section(
+                data,
+                sections,
+                section,
+                pc_header_va,
+                funcname_offset,
+                pcln_offset,
+            ) {
                 return Some(text);
             }
         }
@@ -167,8 +177,64 @@ pub(super) fn resolve_text_start(
     None
 }
 
+/// True when the section is Go 1.28's dedicated moduledata section.
+fn is_module_section(name: &str) -> bool {
+    matches!(name, ".go.module" | ".go_module" | "__go_module")
+}
+
+/// Reads the relative relocations that land inside one small ELF section.
+///
+/// ELF keeps the pointer slots zero on disk and stores the target addresses in
+/// `.rela.dyn`. Only the moduledata section is resolved this way, so the large
+/// relocation table is walked once per binary rather than for every section.
+fn module_relocations(data: &[u8], sections: &[Section], section: &Section) -> BTreeMap<u64, u64> {
+    let mut map = BTreeMap::new();
+    if !data.starts_with(b"\x7fELF") {
+        return map;
+    }
+    let Some(machine) = read_u16(data, 0x12) else {
+        return map;
+    };
+    let relative = match machine {
+        0x3e => 8u64,
+        0xb7 => 1027u64,
+        _ => return map,
+    };
+    let start_va = section.va;
+    let Some(end_va) = start_va.checked_add(section.size as u64) else {
+        return map;
+    };
+    for table in sections {
+        if table.name != ".rela.dyn" && table.name != ".rela" {
+            continue;
+        }
+        let mut offset = table.file_offset;
+        let end = table.file_offset.saturating_add(table.size).min(data.len());
+        while offset.saturating_add(24) <= end {
+            let slot = read_u64(data, offset).unwrap_or(0);
+            let info = read_u64(data, offset + 8).unwrap_or(0);
+            let addend = read_u64(data, offset + 16).unwrap_or(0) as i64;
+            if slot >= start_va && slot < end_va && (info & 0xffff_ffff) == relative && addend > 0 {
+                map.insert(slot, addend as u64);
+            }
+            offset = offset.saturating_add(24);
+        }
+    }
+    map
+}
+
+/// Reads one pointer slot, falling back to its ELF relative relocation.
+fn slot_pointer(data: &[u8], relocs: &BTreeMap<u64, u64>, offset: usize, slot_va: u64) -> u64 {
+    let raw = read_u64(data, offset).unwrap_or(0);
+    if raw != 0 {
+        return raw;
+    }
+    relocs.get(&slot_va).copied().unwrap_or(0)
+}
+
 fn scan_section(
     data: &[u8],
+    sections: &[Section],
     section: &Section,
     pc_header_va: u64,
     funcname_offset: u64,
@@ -180,15 +246,23 @@ fn scan_section(
         .min(data.len());
     let funcname = pc_header_va.saturating_add(funcname_offset);
     let pcln = pc_header_va.saturating_add(pcln_offset);
+    let relocs = if is_module_section(&section.name) {
+        module_relocations(data, sections, section)
+    } else {
+        BTreeMap::new()
+    };
     let mut offset = section.file_offset;
     while offset.saturating_add(192) <= end {
-        if read_u64(data, offset) == Some(pc_header_va) {
-            let name_ptr = read_u64(data, offset + 8);
-            let pcln_ptr = read_u64(data, offset + 104);
-            let ftab_ptr = read_u64(data, offset + 128);
-            if name_ptr == Some(funcname) || pcln_ptr == Some(pcln) || ftab_ptr == Some(pcln) {
-                let text = read_u64(data, offset + 176).unwrap_or(0);
-                let etext = read_u64(data, offset + 184).unwrap_or(0);
+        let slot_va = section
+            .va
+            .wrapping_add((offset - section.file_offset) as u64);
+        if slot_pointer(data, &relocs, offset, slot_va) == pc_header_va {
+            let name_ptr = slot_pointer(data, &relocs, offset + 8, slot_va.wrapping_add(8));
+            let pcln_ptr = slot_pointer(data, &relocs, offset + 104, slot_va.wrapping_add(104));
+            let ftab_ptr = slot_pointer(data, &relocs, offset + 128, slot_va.wrapping_add(128));
+            if name_ptr == funcname || pcln_ptr == pcln || ftab_ptr == pcln {
+                let text = slot_pointer(data, &relocs, offset + 176, slot_va.wrapping_add(176));
+                let etext = slot_pointer(data, &relocs, offset + 184, slot_va.wrapping_add(184));
                 if text != 0 && etext > text {
                     return Some(text);
                 }

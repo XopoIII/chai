@@ -60,6 +60,23 @@ fn account_and_plan_refusals_are_not_unpatched_or_http() {
 }
 
 #[test]
+fn paid_billing_and_org_policy_are_account_failures() {
+    let billing = "FAILED_PRECONDITION (code 400): The requested model requires an \
+                    eligible paid billing account in a supported region; your project \
+                    does not have access to it.";
+    assert_eq!(
+        classify(&outcome(Some(1), billing, false)),
+        Some(Failure::Account)
+    );
+    let org = "The requested model is disallowed by organization policy \
+               (constraints/vertexai.allowedModels); your project does not have access to it.";
+    assert_eq!(
+        classify(&outcome(Some(1), org, false)),
+        Some(Failure::Account)
+    );
+}
+
+#[test]
 fn a_429_is_a_quota_failure() {
     let text = "RESOURCE_EXHAUSTED: quota exceeded";
     assert_eq!(

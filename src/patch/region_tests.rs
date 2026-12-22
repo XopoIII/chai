@@ -167,6 +167,97 @@ fn an_arm64_gate_with_mismatched_branch_or_call_is_refused() {
     ));
 }
 
+/// arm64 consumer-plan gate (CLI 1.6.2): flag check, callback and a second
+/// flag check, then `bl IneligibilityFromResult` later in the window.
+fn arm64_consumer_fixture() -> Vec<u8> {
+    let mut data = vec![0u8; 0x90];
+    data[0x04..0x08].copy_from_slice(&0xB400_00E0_u32.to_le_bytes());
+    data[0x08..0x0C].copy_from_slice(&0x3940_2003_u32.to_le_bytes());
+    data[0x0C..0x10].copy_from_slice(&0x3700_00A3_u32.to_le_bytes());
+    // Callback: ldr x0,[x26]; blr x0; tbnz w0,#0,other; ldr x0,[sp]; bl callee.
+    data[0x10..0x14].copy_from_slice(&0xF940_0340_u32.to_le_bytes());
+    data[0x14..0x18].copy_from_slice(&0xD63F_0000_u32.to_le_bytes());
+    data[0x18..0x1C].copy_from_slice(&0x3700_0200_u32.to_le_bytes());
+    data[0x1C..0x20].copy_from_slice(&0xF940_8FE0_u32.to_le_bytes());
+    data[0x20..0x24].copy_from_slice(&0x9400_0018_u32.to_le_bytes());
+    data[0x24..0x28].copy_from_slice(&0xD65F_03C0_u32.to_le_bytes());
+    data[0x30..0x34].copy_from_slice(&0xD65F_03C0_u32.to_le_bytes());
+    data[0x80..0x84].copy_from_slice(&0xD65F_03C0_u32.to_le_bytes());
+    data
+}
+
+#[test]
+fn the_arm64_consumer_plan_gate_is_found_and_patched() {
+    let mut data = arm64_consumer_fixture();
+    let mut func = range(0, 0x40, Arch::Arm64);
+    func.name = "google3/third_party/jetski/cli/backend/\
+         backend.(*ServerBackend).checkConsumerPlanEligibility"
+        .to_owned();
+    match analyze_arm64(&data, &func, 0x80) {
+        Outcome::Stock(finding) => {
+            assert_eq!(finding.offset, 0x08);
+            assert_eq!(finding.bytes, 0x5280_0023_u32.to_le_bytes().to_vec());
+            assert_eq!(finding.label, "arm64-consumer-plan");
+            data[0x08..0x0C].copy_from_slice(&finding.bytes);
+        }
+        _ => panic!("expected a stock arm64 consumer-plan gate"),
+    }
+    assert!(matches!(
+        analyze_arm64(&data, &func, 0x80),
+        Outcome::Patched(0x08)
+    ));
+}
+
+#[test]
+fn the_arm64_consumer_gate_without_the_later_call_is_refused() {
+    let mut data = arm64_consumer_fixture();
+    data[0x20..0x24].copy_from_slice(&0xD65F_03C0_u32.to_le_bytes());
+    assert!(matches!(
+        analyze_arm64(&data, &range(0, 0x40, Arch::Arm64), 0x80),
+        Outcome::Missing
+    ));
+}
+
+/// x64 consumer-plan gate (CLI 1.6.2): the builder call follows the flag
+/// branch by a few instructions instead of the immediate `mov rax,reg; call`.
+fn x64_consumer_fixture() -> Vec<u8> {
+    let mut data = vec![0x90u8; 0x90];
+    data[0x00..0x03].copy_from_slice(&[0x48, 0x85, 0xC9]);
+    data[0x03..0x05].copy_from_slice(&[0x0F, 0x84]);
+    data[0x05..0x09].copy_from_slice(&0x47_i32.to_le_bytes());
+    data[0x09..0x0D].copy_from_slice(&[0x80, 0x79, 0x08, 0x00]);
+    data[0x0D..0x0F].copy_from_slice(&[0x0F, 0x85]);
+    data[0x0F..0x13].copy_from_slice(&0x3D_i32.to_le_bytes());
+    data[0x30] = 0xE8;
+    data[0x31..0x35].copy_from_slice(&0x4B_i32.to_le_bytes());
+    data[0x35] = 0xC3;
+    data[0x50] = 0xC3;
+    data[0x80] = 0xC3;
+    data
+}
+
+#[test]
+fn the_x64_consumer_plan_gate_is_found_and_patched() {
+    let mut data = x64_consumer_fixture();
+    let mut func = range(0, 0x60, Arch::X64);
+    func.name = "google3/third_party/jetski/cli/backend/\
+         backend.(*ServerBackend).checkConsumerPlanEligibility"
+        .to_owned();
+    match analyze_x64(&data, &func, 0x80) {
+        Outcome::Stock(finding) => {
+            assert_eq!(finding.offset, 0x09);
+            assert_eq!(finding.bytes, vec![0x90; 4]);
+            assert_eq!(finding.label, "x86_64-consumer-plan");
+            data[0x09..0x0D].copy_from_slice(&finding.bytes);
+        }
+        _ => panic!("expected a stock x64 consumer-plan gate"),
+    }
+    assert!(matches!(
+        analyze_x64(&data, &func, 0x80),
+        Outcome::Patched(0x09)
+    ));
+}
+
 #[test]
 #[ignore = "official fixture; run scripts/verify-upstream-artifacts.py"]
 fn official_cli_fixture_carries_a_semantic_region_gate() {

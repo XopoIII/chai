@@ -32,8 +32,10 @@ pub(crate) fn env_block(config: &Config, shell: Shell) -> String {
         ("CLOUD_CODE_URL", cloud),
         ("HTTPS_PROXY", url.as_str()),
         ("HTTP_PROXY", url.as_str()),
+        ("ALL_PROXY", url.as_str()),
         ("https_proxy", url.as_str()),
         ("http_proxy", url.as_str()),
+        ("all_proxy", url.as_str()),
         ("NO_PROXY", "localhost,127.0.0.1,::1"),
         ("no_proxy", "localhost,127.0.0.1,::1"),
     ];
@@ -190,9 +192,12 @@ mod tests {
         let block = env_block(&Config::default(), Shell::Posix);
         assert!(block.contains("nc -z -w 1 127.0.0.1 8899"));
         assert!(block.contains("  export HTTPS_PROXY="));
+        assert!(block.contains("  export ALL_PROXY=\"http://127.0.0.1:8899\""));
+        assert!(block.contains("  export all_proxy=\"http://127.0.0.1:8899\""));
         let fish = env_block(&Config::default(), Shell::Fish);
         assert!(fish.contains("nc -z -w 1 127.0.0.1 8899"));
         assert!(fish.contains("    set -gx HTTPS_PROXY \""));
+        assert!(fish.contains("    set -gx ALL_PROXY \""));
     }
 
     #[test]

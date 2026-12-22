@@ -2,17 +2,23 @@
 //!
 //! The fixed CLI signatures pin stack and register layouts, so they stop
 //! matching when a new `agy` build reallocates the frame. This analyzer uses
-//! the Go symbol table to find `backend.(*ServerBackend).handleAuthResult.func1`
-//! and `backend.IneligibilityFromResult`, then verifies the gate by its
-//! control flow: the nil check and the `hasValidAuth` check must jump to the
-//! same eligible branch and the failure call must target the ineligibility
-//! builder. Registers and stack offsets are free to change.
+//! the Go symbol table to find the CLI auth gates and
+//! `backend.IneligibilityFromResult`, then verifies each gate by its control
+//! flow: the nil check and the `hasValidAuth` check must jump to the same
+//! eligible branch and the failure path must call the ineligibility builder.
+//! Registers and stack offsets are free to change.
 //!
 //! - x64: `test reg,reg; je eligible; cmp byte [reg+8],0; jne eligible;
-//!   mov rax,reg; call IneligibilityFromResult`. The `cmp` is replaced with
-//!   NOPs, so the flags from `test reg,reg` (non-zero) keep `jne` taken.
+//!   ...; call IneligibilityFromResult`. The `cmp` is replaced with NOPs, so
+//!   the flags from `test reg,reg` (non-zero) keep `jne` taken.
 //! - arm64: `cbz xB,eligible; ldrb wF,[xB,#8]; tbnz wF,#0,eligible;
-//!   mov x0,xB; bl IneligibilityFromResult`. `ldrb` becomes `mov wF,#1`.
+//!   ...; bl IneligibilityFromResult`. `ldrb` becomes `mov wF,#1`.
+//!
+//! The login handler calls the ineligibility builder right after checking the
+//! flag. `checkConsumerPlanEligibility` added in CLI 1.6.2 runs a callback and
+//! a second flag check between the flag test and that call, so the call may sit
+//! inside a bounded instruction window instead of the immediately next
+//! instruction.
 
 use crate::gopclntab::{Arch, FuncRange};
 
@@ -44,12 +50,23 @@ enum Outcome {
     Ambiguous,
 }
 
-const HANDLE_AUTH: &[&str] = &["backend.(*ServerBackend).handleAuthResult.func1"];
 const INELIGIBLE: &[&str] = &["backend.IneligibilityFromResult"];
 
-/// Analyzes every container slice that carries the CLI auth handler.
+/// Go functions that carry a flag-checked eligibility gate.
+const GATE_FUNCTIONS: &[&str] = &[
+    "backend.(*ServerBackend).handleAuthResult.func1",
+    "backend.(*ServerBackend).checkConsumerPlanEligibility",
+];
+
+/// Farthest the ineligibility call may sit after the flag branch.
+///
+/// The login gate calls it immediately (or after `mov rax,reg`); the consumer
+/// plan gate runs a callback and one more check first.
+const CALL_WINDOW: usize = 64;
+
+/// Analyzes every container slice that carries a CLI auth gate.
 pub(crate) fn analyze(data: &[u8]) -> Analysis {
-    let handlers = crate::gopclntab::find_functions(data, HANDLE_AUTH);
+    let handlers = crate::gopclntab::find_functions(data, GATE_FUNCTIONS);
     let callees = crate::gopclntab::find_functions(data, INELIGIBLE);
     let mut analysis = Analysis::default();
     if handlers.is_empty() {
@@ -73,7 +90,6 @@ pub(crate) fn analyze(data: &[u8]) -> Analysis {
         else {
             continue;
         };
-        let mut hits = Vec::new();
         for func in &group {
             let outcome = match arch {
                 Arch::X64 => analyze_x64(data, func, callee.start),
@@ -86,20 +102,23 @@ pub(crate) fn analyze(data: &[u8]) -> Analysis {
                     return analysis;
                 }
                 Outcome::Missing => {}
-                hit => hits.push(hit),
+                Outcome::Stock(finding) => analysis.stock.push(finding),
+                Outcome::Patched(offset) => analysis.patched.push(offset),
             }
-        }
-        if hits.len() > 1 {
-            analysis.blocked = true;
-            return analysis;
-        }
-        match hits.pop() {
-            Some(Outcome::Stock(finding)) => analysis.stock.push(finding),
-            Some(Outcome::Patched(offset)) => analysis.patched.push(offset),
-            _ => {}
         }
     }
     analysis
+}
+
+fn gate_label(func: &FuncRange, arch: Arch) -> &'static str {
+    let consumer = func.name.ends_with("checkConsumerPlanEligibility");
+    match (arch, consumer) {
+        (Arch::X64, false) => "x86_64-region",
+        (Arch::X64, true) => "x86_64-consumer-plan",
+        (Arch::Arm64, false) => "arm64-region",
+        (Arch::Arm64, true) => "arm64-consumer-plan",
+        (Arch::Unknown, _) => "region",
+    }
 }
 
 fn u32_at(data: &[u8], offset: usize) -> Option<u32> {
@@ -221,12 +240,12 @@ fn analyze_x64(data: &[u8], func: &FuncRange, callee: usize) -> Outcome {
             let jne_pos = flag_pos + cmp_len;
             if let Some((_, other)) = x64_jne(data, jne_pos)
                 && other == eligible
-                && x64_calls_callee(data, jne_pos + 6, 12, callee)
+                && x64_calls_callee(data, jne_pos + 6, CALL_WINDOW, callee)
             {
                 hits.push(Outcome::Stock(Finding {
                     offset: flag_pos,
                     bytes: vec![0x90; cmp_len],
-                    label: "x86_64-region",
+                    label: gate_label(func, Arch::X64),
                 }));
             }
             pos += 1;
@@ -246,7 +265,7 @@ fn analyze_x64(data: &[u8], func: &FuncRange, callee: usize) -> Outcome {
             let jne_pos = flag_pos + nop_len;
             if let Some((_, other)) = x64_jne(data, jne_pos)
                 && other == eligible
-                && x64_calls_callee(data, jne_pos + 6, 12, callee)
+                && x64_calls_callee(data, jne_pos + 6, CALL_WINDOW, callee)
             {
                 hits.push(Outcome::Patched(flag_pos));
             }
@@ -305,18 +324,21 @@ fn arm64_bl_to(data: &[u8], pos: usize, callee: usize) -> bool {
     add_signed(pos, imm * 4) == Some(callee)
 }
 
-/// Accepts `bl callee`, optionally preceded by `mov x0,xB`.
-fn arm64_calls_callee(data: &[u8], pos: usize, base_reg: u8, callee: usize) -> bool {
-    if arm64_bl_to(data, pos, callee) {
-        return true;
+/// Accepts a `bl callee` within the bounded window after the flag branch.
+///
+/// The login gate calls the builder right after the check; the consumer plan
+/// gate runs a callback and one more flag test first. Both still resolve to
+/// the same ineligibility builder inside the window.
+fn arm64_calls_callee(data: &[u8], pos: usize, callee: usize) -> bool {
+    let end = pos.saturating_add(CALL_WINDOW).min(data.len());
+    let mut at = pos;
+    while at.saturating_add(4) <= end {
+        if arm64_bl_to(data, at, callee) {
+            return true;
+        }
+        at = at.saturating_add(4);
     }
-    let Some(word) = u32_at(data, pos) else {
-        return false;
-    };
-    if word != (0xAA00_03E0 | (u32::from(base_reg) << 16)) {
-        return false;
-    }
-    arm64_bl_to(data, pos + 4, callee)
+    false
 }
 
 fn analyze_arm64(data: &[u8], func: &FuncRange, callee: usize) -> Outcome {
@@ -347,20 +369,20 @@ fn analyze_arm64(data: &[u8], func: &FuncRange, callee: usize) -> Outcome {
             if cbz_reg == base_reg
                 && tbnz_reg == flag_reg
                 && tbnz_target == eligible
-                && arm64_calls_callee(data, pos + 8, base_reg, callee)
+                && arm64_calls_callee(data, pos + 8, callee)
             {
                 let patched = 0x5280_0020 | u32::from(flag_reg);
                 hits.push(Outcome::Stock(Finding {
                     offset: pos,
                     bytes: patched.to_le_bytes().to_vec(),
-                    label: "arm64-region",
+                    label: gate_label(func, Arch::Arm64),
                 }));
             }
             pos += 4;
             continue;
         }
         if let Some(flag_reg) = arm64_mov_flag_one(word) {
-            let Some((eligible, cbz_reg)) =
+            let Some((eligible, _cbz_reg)) =
                 u32_at(data, pos - 4).and_then(|prev| arm64_cbz(prev, pos - 4))
             else {
                 pos += 4;
@@ -374,7 +396,7 @@ fn analyze_arm64(data: &[u8], func: &FuncRange, callee: usize) -> Outcome {
             };
             if tbnz_reg == flag_reg
                 && tbnz_target == eligible
-                && arm64_calls_callee(data, pos + 8, cbz_reg, callee)
+                && arm64_calls_callee(data, pos + 8, callee)
             {
                 hits.push(Outcome::Patched(pos));
             }
