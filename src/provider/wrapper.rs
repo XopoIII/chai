@@ -177,7 +177,7 @@ fn has_continuation(line: &str) -> bool {
 
 /// Extracts the absolute target of a Homebrew command wrapper.
 #[cfg(any(target_os = "macos", test))]
-fn macos_wrapper_target(text: &str) -> Option<String> {
+pub(super) fn macos_wrapper_target(text: &str) -> Option<String> {
     if text.contains('\r') {
         return None;
     }
@@ -208,7 +208,7 @@ fn macos_wrapper_target(text: &str) -> Option<String> {
 
 /// Extracts the absolute target of a Linux static shell launcher.
 #[cfg(any(all(unix, not(target_os = "macos")), test))]
-fn linux_wrapper_target(text: &str) -> Option<String> {
+pub(super) fn linux_wrapper_target(text: &str) -> Option<String> {
     if text.contains('\r') {
         return None;
     }
