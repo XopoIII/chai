@@ -429,17 +429,21 @@ fn classify(outcome: &Outcome) -> Option<Failure> {
     {
         return Some(Failure::Plans);
     }
-    if text.contains("not eligible") || text.contains("eligibility check failed") {
-        return Some(Failure::Unpatched);
-    }
     // The region answer is a 400 with FAILED_PRECONDITION, so it has to be
-    // checked before the generic exit-code branch.
+    // checked before the generic exit-code branch. Newer clients also wrap it
+    // as "Your location is not eligible ... Detected location: RU", which must
+    // beat the generic eligibility wording below.
     if text.contains("location is not supported")
+        || text.contains("location is not eligible")
+        || text.contains("detected location")
         || text.contains("not available in your location")
         || text.contains("failed_precondition")
         || text.contains("user location")
     {
         return Some(Failure::Region);
+    }
+    if text.contains("not eligible") || text.contains("eligibility check failed") {
+        return Some(Failure::Unpatched);
     }
     if text.contains("resource_exhausted")
         || text.contains("429")

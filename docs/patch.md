@@ -34,7 +34,7 @@ of Antigravity or of chai does not leave a stock binary behind for long.
 
 | Target | Where it lives | Method |
 | --- | --- | --- |
-| `agy` / `agy.exe` | every installation on `PATH`, `~/.antigravity/bin`, `Programs\*\bin`, IDE extension folders; Homebrew and shell wrappers are resolved to the binary they exec | the known login and consumer-plan branch signatures, the semantic `gopclntab` login and consumer-plan gate analyzers, the adaptive free-tier branch decoder, and on 2.40+/1.6+ the `authclient.unifiedLoginEnabled` entry forced to return false |
+| `agy` / `agy.exe` | every installation on `PATH`, `~/.antigravity/bin`, `Programs\*\bin`, IDE extension folders; Homebrew and shell wrappers are resolved to the binary they exec | the known login and consumer-plan branch signatures, the semantic `gopclntab` login and consumer-plan gate analyzers, the adaptive free-tier branch decoder, and on 2.40+/1.6+ the `authclient.unifiedLoginEnabled` entry forced to return false and every inlined `env.IsOnOrDefault("AGY_UNIFIED_LOGIN", true)` site flipped to false |
 | `language_server` / `language_server.exe` and the extension backend `~/.gemini/bin/agy` (`--hub`) | `Programs\*\resources\bin`, `~/.antigravity-server/bin/<version>/`, `~/.antigravity-server-insiders/bin/<version>/`, VS Code-family extension folders, Remote-SSH server pins, inside the macOS bundle, `/opt` and `~/Applications` on Linux, `~/.gemini/bin/agy`; a wrapper's `.bin` sibling is preferred | every `ineligible` literal renamed to `inexigible`; on 2.40+ also `license_required` / `licenseRequired`; on 2.40+/1.6+ the `authclient.unifiedLoginEnabled` entry forced to return false |
 | IDE `main.js` / `app.asar` | `resources/app/out/.../main.js`, `app.asar` with IDE entries, extension `extension.js` | the expression after `resetIsTierGCPTos()` is replaced with `true` and space padding, keeping the file and archive length |
 
@@ -68,9 +68,15 @@ The adaptive free-tier decoder then covers the branch inside `checkFreeTierEligi
 `AGY_UNIFIED_LOGIN` literal and the `os.Getenv` → `strings.TrimSpace` → `strings.ToLower`
 call chain, and forces the entry to return false so the built-in sign-in uses the classic
 path. A build without that symbol is an older client and is left on its existing gates; a
-symbol with an unexpected shape is refused instead of guessed. A build that rearranges
-those instructions still patches; an ambiguous or partially patched shape is reported and
-left untouched. The symbol-table reader handles Go 1.26+ binaries whose pcHeader leaves
+symbol with an unexpected shape is refused instead of guessed. On CLI 1.6+ builds the CLI
+also inlines `cli/env/env.IsOnOrDefault("AGY_UNIFIED_LOGIN", true)` at each call site, so
+the analyzer verifies the symbol, the 17-byte literal and every call, then flips all sites
+together (`mov ecx,1` to `mov ecx,0` on x64; the `defaultVal` load to `mov x2,xzr` on
+arm64, or the call itself to `mov w0,#0` when the compiler hoisted and shares `x2=1` with
+an adjacent flag store). A mixed or unrecognized site refuses the CLI patch instead of
+writing a partial state. A build that rearranges those instructions still patches; an
+ambiguous or partially patched shape is reported and left untouched. The symbol-table
+reader handles Go 1.26+ binaries whose pcHeader leaves
 `textStart` zero and keeps it in `runtime.firstmoduledata`, Go 1.28 builds whose record
 lives in `.go.module` (`__go_module` on macOS) with ELF relative relocations, and PE builds
 where the table is folded into `.rdata` instead of its own section. After a Windows patch

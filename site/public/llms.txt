@@ -15,7 +15,7 @@
 > it fails: relay, uplink, DNS, service, client or account. `chai doctor` reports the same
 > findings without changing anything.
 
-Version: 0.42.0. Last verified: 2026-12-22.
+Version: 0.43.0. Last verified: 2026-12-23.
 
 Key facts:
 
@@ -43,6 +43,9 @@ What it can and cannot fix:
 - `400 User location is not supported for the API use` is a network refusal: the request
   leaves from a country the API does not serve. A verified relay in a supported country is
   the fix.
+- `Your location is not eligible for this service at this time. Detected location: RU` is
+  the same network refusal arriving inside the TLS tunnel; `chai check` reports `region`
+  and the service sets the relay aside.
 - `Your current account is not eligible`, `#3501`, `SUBSCRIPTION_REQUIRED`, a verification
   requirement and a quota are account-side decisions. chai names the class and does not
   change the account's country, the licence or the quota.

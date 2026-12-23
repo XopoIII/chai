@@ -31,6 +31,16 @@ fn an_eligibility_answer_points_at_the_build() {
 }
 
 #[test]
+fn a_location_not_eligible_answer_is_a_region_failure() {
+    let text = "PERMISSION_DENIED (code 403): Your location is not eligible for this \
+                service at this time. Detected location: RU.";
+    assert_eq!(
+        classify(&outcome(Some(1), text, false)),
+        Some(Failure::Region)
+    );
+}
+
+#[test]
 fn account_and_plan_refusals_are_not_unpatched_or_http() {
     let license = "Error: You do not have a valid license of this product (#3501)";
     assert_eq!(

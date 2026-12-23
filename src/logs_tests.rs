@@ -144,6 +144,13 @@ fn refusal_lines_keep_their_layer() {
         verdict_in("Eligibility check failed: your current account is not eligible\n"),
         Some(Verdict::Unpatched)
     );
+    assert_eq!(
+        verdict_in(
+            "E1212 plans.go:1] PERMISSION_DENIED (code 403): Your location is not eligible \
+             for this service at this time. Detected location: RU.\n"
+        ),
+        Some(Verdict::LocationBlock)
+    );
 }
 
 #[test]

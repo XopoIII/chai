@@ -71,6 +71,7 @@ mod tunnel;
 mod tunroute;
 mod ui;
 mod unified;
+mod unified_cli;
 mod users;
 mod vendor;
 mod warp;

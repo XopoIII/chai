@@ -5,6 +5,31 @@ All notable changes to chai are recorded here. The format follows
 [semantic versioning](https://semver.org/). The Russian mirror is
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.43.0 - 2026-12-23
+
+### Added
+
+- `chai patch` now disables every inlined `cli/env/env.IsOnOrDefault("AGY_UNIFIED_LOGIN", true)`
+  call site in Antigravity CLI 1.6+, in addition to `authclient.unifiedLoginEnabled`. On x64
+  it flips `mov ecx,1` to `mov ecx,0`; on arm64 it flips the default load to `mov x2,xzr`,
+  or the call itself to `mov w0,#0` when the compiler hoisted and shares `x2=1` with an
+  adjacent flag store. Mixed or unrecognized sites refuse the CLI patch instead of writing
+  a partial state.
+
+### Changed
+
+- `agy` wrapper resolution accepts Homebrew cask and static shell wrappers with leading
+  `VAR=value` assignments, quoted absolute paths with spaces and comment lines. It still
+  rejects shell operators, control flow, line continuations, unterminated quotes and
+  non-absolute targets, and resolves the real executable behind a symlink.
+
+### Fixed
+
+- `chai check` and `chai doctor` log analysis classify
+  `Your location is not eligible for this service at this time. Detected location: RU` as a
+  regional refusal instead of a missing patch, so the service sets the relay aside and can
+  switch to Smart DNS.
+
 ## 0.42.0 - 2026-12-22
 
 ### Changed

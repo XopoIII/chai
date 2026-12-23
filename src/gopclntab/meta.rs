@@ -273,6 +273,24 @@ fn scan_section(
     None
 }
 
+/// Virtual addresses of the executable section or sections.
+pub(crate) fn executable_ranges(data: &[u8]) -> Vec<(usize, usize)> {
+    let mut ranges = Vec::new();
+    for (base, slice) in slices(data) {
+        for section in parse_sections(slice, base) {
+            if !matches!(section.name.as_str(), ".text" | "__text") {
+                continue;
+            }
+            let start = section.file_offset;
+            let end = start.saturating_add(section.size).min(data.len());
+            if start < end {
+                ranges.push((start, end));
+            }
+        }
+    }
+    ranges
+}
+
 /// Virtual address of a file offset inside a mapped section.
 pub(crate) fn offset_to_va(data: &[u8], offset: usize) -> Option<u64> {
     for (base, slice) in slices(data) {

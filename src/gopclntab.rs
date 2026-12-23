@@ -9,7 +9,7 @@
 //! inside that function instead of the whole 200 MB file.
 
 mod meta;
-pub(crate) use meta::{offset_to_va, va_to_offset};
+pub(crate) use meta::{executable_ranges, offset_to_va, va_to_offset};
 
 /// CPU architecture of a binary slice.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -9,6 +9,7 @@
 | Сообщение | Слой | Первый шаг |
 | --- | --- | --- |
 | `400 User location is not supported for the API use` | сеть / аккаунт | релей выходит из страны, которую API не обслуживает: [читать](blog/user-location-not-supported.md); если несколько релеев из поддерживаемых стран дают тот же `400`, проверьте страну аккаунта |
+| `Your location is not eligible for this service`, `Detected location: RU` | сеть / аккаунт | отказ пришёл внутри TLS-туннеля от страны выхода релея; `chai check` сообщает `region`, а служба откладывает релей |
 | `Your current account is not eligible` | аккаунт | решение принимает страна аккаунта: [читать](blog/account-not-eligible.md) |
 | `#3501`, `You do not have a valid license`, `SUBSCRIPTION_REQUIRED` | аккаунт / лицензия | проверьте подписку или доступ аккаунта: [читать](blog/antigravity-3501.md) |
 | `eligible paid billing account in a supported region`, `disallowed by organization policy` | аккаунт / проект | у проекта Google Cloud в этой сессии нет активного биллинга или его политика запрещает модель; смените аккаунт или проект либо измените политику проекта в Google Cloud |

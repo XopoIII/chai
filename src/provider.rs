@@ -3,6 +3,13 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+#[cfg(any(unix, test))]
+mod wrapper;
+#[cfg(all(unix, not(target_os = "macos")))]
+use wrapper::linux_wrapper_target;
+#[cfg(target_os = "macos")]
+use wrapper::macos_wrapper_target;
+
 /// A detected Antigravity CLI installation.
 #[derive(Debug)]
 pub(crate) struct Agy {
@@ -276,92 +283,6 @@ fn resolve_wrapper(path: &Path) -> Option<PathBuf> {
     }
 }
 
-/// Extracts the absolute target of a Homebrew two-line command wrapper.
-#[cfg(any(target_os = "macos", test))]
-fn macos_wrapper_target(text: &str) -> Option<String> {
-    let lines: Vec<&str> = text.lines().collect();
-    if lines.len() != 2 || !matches!(lines[0], "#!/bin/bash" | "#!/bin/sh") {
-        return None;
-    }
-    exec_target(lines[1])
-}
-
-/// Extracts the absolute target of a Linux static shell launcher.
-#[cfg(any(all(unix, not(target_os = "macos")), test))]
-fn linux_wrapper_target(text: &str) -> Option<String> {
-    let mut lines = text.lines();
-    let shebang = lines.next()?;
-    let mut parts = shebang.strip_prefix("#!")?.split_whitespace();
-    let interpreter = parts.next()?;
-    let program = Path::new(interpreter).file_name()?.to_str()?;
-    if !matches!(program, "sh" | "bash") {
-        return None;
-    }
-    if parts.next().is_some_and(|arg| !matches!(arg, "-e" | "-eu")) {
-        return None;
-    }
-    let mut target = None;
-    for line in lines {
-        let stripped = line.trim();
-        if stripped.is_empty() || stripped.starts_with('#') {
-            continue;
-        }
-        if is_shell_assignment(stripped) {
-            continue;
-        }
-        if target.is_some() {
-            return None;
-        }
-        target = Some(exec_target(stripped)?);
-    }
-    target
-}
-
-/// True when one shell line only assigns environment variables.
-#[cfg(any(all(unix, not(target_os = "macos")), test))]
-fn is_shell_assignment(line: &str) -> bool {
-    let mut words = line.split_whitespace();
-    let Some(first) = words.next() else {
-        return false;
-    };
-    if first == "export" {
-        let rest: Vec<&str> = words.collect();
-        return !rest.is_empty() && rest.iter().all(|word| valid_assignment(word));
-    }
-    valid_assignment(first) && words.next().is_none()
-}
-
-/// True for `NAME=value` with a shell identifier and no whitespace.
-#[cfg(any(all(unix, not(target_os = "macos")), test))]
-fn valid_assignment(word: &str) -> bool {
-    let Some((name, _value)) = word.split_once('=') else {
-        return false;
-    };
-    let mut chars = name.chars();
-    chars
-        .next()
-        .is_some_and(|ch| ch.is_ascii_alphabetic() || ch == '_')
-        && chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
-}
-
-/// Parses `exec <absolute path> "$@"`, the only command a wrapper may run.
-#[cfg(any(unix, test))]
-fn exec_target(line: &str) -> Option<String> {
-    let tokens: Vec<&str> = line.split_whitespace().collect();
-    if tokens.len() != 3 || tokens[0] != "exec" || tokens[2] != "\"$@\"" {
-        return None;
-    }
-    let target = tokens[1];
-    if !target.starts_with('/')
-        || target
-            .chars()
-            .any(|ch| matches!(ch, '$' | '`' | '\\' | '\r' | '\n'))
-    {
-        return None;
-    }
-    Some(target.to_owned())
-}
-
 #[cfg(all(unix, not(target_os = "macos")))]
 fn is_elf(path: &Path) -> bool {
     use std::io::Read as _;
@@ -395,60 +316,4 @@ fn version_of(path: &Path) -> String {
         }
     }
     version
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn reads_a_homebrew_command_wrapper() {
-        let text = "#!/bin/bash\nexec /opt/homebrew/Caskroom/antigravity-cli/1.6.1-abc/antigravity \"$@\"\n";
-        assert_eq!(
-            macos_wrapper_target(text).as_deref(),
-            Some("/opt/homebrew/Caskroom/antigravity-cli/1.6.1-abc/antigravity")
-        );
-    }
-
-    #[test]
-    fn rejects_unsafe_or_unusual_homebrew_wrappers() {
-        assert_eq!(
-            macos_wrapper_target("#!/bin/bash\nexec /a/b \"$@\" extra\n"),
-            None
-        );
-        assert_eq!(
-            macos_wrapper_target("#!/bin/bash\necho hi\nexec /a/b \"$@\"\n"),
-            None
-        );
-        assert_eq!(
-            macos_wrapper_target("#!/bin/bash\nexec /a/$HOME/b \"$@\"\n"),
-            None
-        );
-        assert_eq!(
-            macos_wrapper_target("#!/bin/bash\nexec relative/path \"$@\"\n"),
-            None
-        );
-        assert_eq!(macos_wrapper_target("#!/bin/zsh\nexec /a/b \"$@\"\n"), None);
-    }
-
-    #[test]
-    fn reads_a_linux_shell_wrapper_past_environment_lines() {
-        let text = "#!/bin/sh\n# generated\nexport PATH=/usr/local/bin:$PATH\nFOO=bar\nexec /opt/antigravity/agy \"$@\"\n";
-        assert_eq!(
-            linux_wrapper_target(text).as_deref(),
-            Some("/opt/antigravity/agy")
-        );
-    }
-
-    #[test]
-    fn rejects_a_linux_wrapper_with_extra_commands() {
-        assert_eq!(
-            linux_wrapper_target("#!/bin/sh\nexec /a/b \"$@\"\necho done\n"),
-            None
-        );
-        assert_eq!(
-            linux_wrapper_target("#!/usr/bin/env python\nexec /a/b \"$@\"\n"),
-            None
-        );
-    }
 }

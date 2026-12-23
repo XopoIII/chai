@@ -434,6 +434,9 @@ fn classify_line(low: &str) -> Option<Verdict> {
     if no_subscription_line(low) {
         return Some(Verdict::NoSubscription);
     }
+    if low.contains("location is not eligible") || low.contains("detected location") {
+        return Some(Verdict::LocationBlock);
+    }
     if low.contains("failure_kind=license_required")
         || low.contains("failure_kind=licenxe_required")
         || (low.contains("plans.go") && low.contains("not eligible"))

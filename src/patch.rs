@@ -95,6 +95,7 @@ struct GateSet {
     stock: Vec<Gate>,
     patched: bool,
     blocked: bool,
+    error: Option<String>,
 }
 
 /// Collects every gate the fixed signatures and the adaptive analyzer know.
@@ -130,16 +131,28 @@ fn collect_gates(data: &[u8]) -> GateSet {
             arch: finding.arch,
         });
     }
+    let cli_env = crate::unified_cli::analyze(data);
+    let cli_error = cli_env.as_ref().err().cloned();
+    let cli_patched = cli_env
+        .as_ref()
+        .is_ok_and(|analysis| !analysis.patched.is_empty());
+    if let Ok(analysis) = &cli_env {
+        for site in &analysis.stock {
+            stock.push(adaptive_gate(site.offset, &site.bytes, site.label));
+        }
+    }
     stock.sort_by_key(|gate| gate.offset());
     stock.dedup_by_key(|gate| gate.offset());
     let patched = fixed_patched
         || unified_patched
+        || cli_patched
         || (!analysis.blocked && !analysis.patched.is_empty())
         || (!semantic.blocked && !semantic.patched.is_empty());
     GateSet {
         stock,
         patched,
-        blocked: analysis.blocked || semantic.blocked,
+        blocked: analysis.blocked || semantic.blocked || cli_env.is_err(),
+        error: cli_error,
     }
 }
 
@@ -306,24 +319,41 @@ fn classify_state(data: &[u8]) -> State {
         &unified,
         Ok(finding) if finding.state == crate::unified::State::Patched
     );
+    let cli_env = crate::unified_cli::analyze(data);
+    if cli_env.is_err() {
+        return State::Unsupported;
+    }
+    let cli_stock = cli_env
+        .as_ref()
+        .is_ok_and(|analysis| !analysis.stock.is_empty());
+    let cli_patched = cli_env
+        .as_ref()
+        .is_ok_and(|analysis| !analysis.patched.is_empty());
     let semantic = region::analyze(data);
     let semantic_stock = !semantic.blocked && !semantic.stock.is_empty();
     let semantic_patched = !semantic.blocked && !semantic.patched.is_empty();
-    if !fixed_stock.is_empty() || semantic_stock || unified_stock {
+    if !fixed_stock.is_empty() || semantic_stock || unified_stock || cli_stock {
         let analysis = freetier::analyze(data);
         let adaptive_patched = !analysis.blocked && !analysis.patched.is_empty();
         return classify_flags(
             true,
-            fixed_patched || semantic_patched || unified_patched || adaptive_patched,
+            fixed_patched || semantic_patched || unified_patched || cli_patched || adaptive_patched,
         );
     }
     let analysis = freetier::analyze(data);
     if analysis.blocked {
-        return classify_flags(false, fixed_patched || semantic_patched || unified_patched);
+        return classify_flags(
+            false,
+            fixed_patched || semantic_patched || unified_patched || cli_patched,
+        );
     }
     classify_flags(
         !analysis.stock.is_empty(),
-        fixed_patched || semantic_patched || unified_patched || !analysis.patched.is_empty(),
+        fixed_patched
+            || semantic_patched
+            || unified_patched
+            || cli_patched
+            || !analysis.patched.is_empty(),
     )
 }
 
@@ -359,6 +389,14 @@ pub(crate) fn apply_at(agy: &crate::provider::Agy) -> Result<Applied, String> {
         ));
     }
     let set = collect_gates(&data);
+    if let Some(error) = set.error {
+        return Err(format!(
+            "unrecognized CLI AGY_UNIFIED_LOGIN gate in agy v{} at {}: {error}; left untouched so the \
+             binary is not corrupted",
+            agy.version,
+            agy.path.display()
+        ));
+    }
     let was_partial = set.patched;
     let blocked = set.blocked;
     let gates = set.stock;

@@ -123,6 +123,8 @@ fn official_cli_fixture_patches_cleanly() {
     );
     let unified_before =
         crate::unified::detect(&data).expect("official CLI unified gate is recognized");
+    let cli_env_before =
+        crate::unified_cli::analyze(&data).expect("official CLI env gate is recognized");
     let patched = apply_gates(&data, &set.stock).expect("apply official gates");
     assert_eq!(classify_state(&patched), State::Patched);
     let unified_after =
@@ -133,6 +135,12 @@ fn official_cli_fixture_patches_cleanly() {
     ));
     if unified_before.state == crate::unified::State::Stock {
         assert_eq!(unified_after.state, crate::unified::State::Patched);
+    }
+    let cli_env_after =
+        crate::unified_cli::analyze(&patched).expect("patched CLI env gate is recognized");
+    assert_eq!(cli_env_after.stock, Vec::new());
+    if !cli_env_before.stock.is_empty() {
+        assert_eq!(cli_env_after.patched.len(), cli_env_before.stock.len());
     }
 }
 
