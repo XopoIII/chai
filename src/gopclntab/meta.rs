@@ -223,13 +223,16 @@ fn module_relocations(data: &[u8], sections: &[Section], section: &Section) -> B
     map
 }
 
-/// Reads one pointer slot, falling back to its ELF relative relocation.
+/// Reads one pointer slot, preferring its ELF relative relocation.
+///
+/// ELF x64 leaves the pointer slots zero on disk, while ELF arm64 can keep a
+/// relative offset in the slot itself and the absolute address only in
+/// `.rela.dyn`. The relocation is authoritative whenever one is recorded.
 fn slot_pointer(data: &[u8], relocs: &BTreeMap<u64, u64>, offset: usize, slot_va: u64) -> u64 {
-    let raw = read_u64(data, offset).unwrap_or(0);
-    if raw != 0 {
-        return raw;
+    if let Some(&relocated) = relocs.get(&slot_va) {
+        return relocated;
     }
-    relocs.get(&slot_va).copied().unwrap_or(0)
+    read_u64(data, offset).unwrap_or(0)
 }
 
 fn scan_section(

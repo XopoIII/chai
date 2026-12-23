@@ -159,7 +159,7 @@ The VPS configuration and rotation helper are in
 [Running your own relay server](relay-server.md).
 
 `chai check --json` also names the failure class: `region`, `quota`, `auth`, `timeout`,
-`unpatched` or `http`. A support bundle built from it separates a wrong relay from a wrong
+`tls`, `unpatched` or `http`. A support bundle built from it separates a wrong relay from a wrong
 local build without reading the raw answer. If the same `400` returns through relays in
 supported countries, or the account's own region is known to be unsupported, the remaining
 limit is on the account side: see [the country note](blog/user-location-not-supported.md).

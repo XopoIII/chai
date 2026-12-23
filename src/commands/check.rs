@@ -219,6 +219,12 @@ fn report(
         if failure == Failure::Account || failure == Failure::Verification {
             style.hint("this layer belongs to the account, not to the relay or the patch");
         }
+        if failure == Failure::Tls {
+            style.hint(
+                "TLS stays end to end: check the system date and time, a corporate \
+                 intercepting proxy, or the OS certificate store",
+            );
+        }
     } else if models > 0 {
         style.ok("models", &format!("{models} available"));
         style.ok("live", "the proxied path works end to end");
@@ -288,6 +294,7 @@ fn count_models(output: &str) -> usize {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Failure {
     Timeout,
+    Tls,
     Unpatched,
     Region,
     Quota,
@@ -304,6 +311,7 @@ impl Failure {
     fn class(self) -> &'static str {
         match self {
             Failure::Timeout => "timeout",
+            Failure::Tls => "tls",
             Failure::Unpatched => "unpatched",
             Failure::Region => "region",
             Failure::Quota => "quota",
@@ -320,6 +328,9 @@ impl Failure {
     fn message(self, code: i32) -> String {
         match self {
             Failure::Timeout => "agy did not answer within 90 seconds".to_owned(),
+            Failure::Tls => "the client rejected a TLS certificate; check the system clock, an \
+                 intercepting proxy or the certificate store — chai does not terminate TLS"
+                .to_owned(),
             Failure::Unpatched => {
                 "the client eligibility check failed; the agy build is not patched".to_owned()
             }
@@ -397,12 +408,23 @@ fn classify(outcome: &Outcome) -> Option<Failure> {
     if outcome.timed_out {
         return Some(Failure::Timeout);
     }
+    if text.contains("request timed out waiting for a response")
+        || text.contains("timed out waiting for a response from the server")
+    {
+        return Some(Failure::Timeout);
+    }
+    if text.contains("tls certificate error")
+        || text.contains("tls: failed to verify certificate")
+        || text.contains("x509: certificate")
+    {
+        return Some(Failure::Tls);
+    }
     // A message-size 400 also carries FAILED_PRECONDITION, so it must be
     // checked before the region branch claims that word.
     if parse_message_size(&text).is_some() {
         return Some(Failure::TooLarge);
     }
-    if text.contains("not_found (code 404)") {
+    if text.contains("not_found (code 404)") || text.contains("requested model was not found") {
         return Some(Failure::NotFound);
     }
     if text.contains("402 payment required")
@@ -413,6 +435,8 @@ fn classify(outcome: &Outcome) -> Option<Failure> {
         || text.contains("subscription_required")
         || text.contains("eligible paid billing account")
         || text.contains("disallowed by organization policy")
+        || text.contains("requested model is not available for this account")
+        || text.contains("model_not_available_for_account")
     {
         return Some(Failure::Account);
     }

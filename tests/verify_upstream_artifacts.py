@@ -92,7 +92,7 @@ def verify_asar(path, pin):
     )
 
 
-def run_fixture_tests(environment):
+def run_fixture_tests(environment, selection="official_", expected=EXPECTED_TESTS):
     command = [
         "cargo",
         "test",
@@ -101,7 +101,7 @@ def run_fixture_tests(environment):
         "chai",
         "--",
         "--ignored",
-        "official_",
+        selection,
         "--nocapture",
     ]
     result = subprocess.run(
@@ -118,8 +118,8 @@ def run_fixture_tests(environment):
     print(result.stdout, end="", flush=True)
     if result.returncode:
         raise subprocess.CalledProcessError(result.returncode, command)
-    if f"test result: ok. {EXPECTED_TESTS} passed;" not in result.stdout:
-        raise RuntimeError(f"Expected {EXPECTED_TESTS} official fixture tests to run")
+    if f"test result: ok. {expected} passed;" not in result.stdout:
+        raise RuntimeError(f"Expected {expected} official fixture tests to run ({selection})")
 
 
 def check_version(label, pins, directory):
@@ -164,6 +164,32 @@ def check_version(label, pins, directory):
             flush=True,
         )
         run_fixture_tests(environment)
+        check_cli_arm64(label, pins, directory)
+
+
+def check_cli_arm64(label, pins, directory):
+    cli = pins["cli"].get("linux_arm64")
+    if not cli:
+        return
+    archive = fixture(
+        directory,
+        f"cli-{cli['version']}-linux-arm64.tar.gz",
+        cli,
+        "sha512",
+    )
+    with tempfile.TemporaryDirectory(prefix=f"chai-upstream-{label}-arm64-") as temporary:
+        cli_binary = Path(temporary) / "agy"
+        extract_member(archive, cli_binary, "agy", "antigravity")
+        environment = dict(
+            os.environ,
+            CHAI_REQUIRE_FIXTURES="1",
+            CHAI_AGY_FIXTURE=str(cli_binary),
+        )
+        print(
+            f"Official {label} arm64: CLI {cli['version']}",
+            flush=True,
+        )
+        run_fixture_tests(environment, selection="official_cli_fixture", expected=2)
 
 
 def main():

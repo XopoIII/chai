@@ -13,10 +13,13 @@
 | `Your current account is not eligible` | аккаунт | решение принимает страна аккаунта: [читать](blog/account-not-eligible.md) |
 | `#3501`, `You do not have a valid license`, `SUBSCRIPTION_REQUIRED` | аккаунт / лицензия | проверьте подписку или доступ аккаунта: [читать](blog/antigravity-3501.md) |
 | `eligible paid billing account in a supported region`, `disallowed by organization policy` | аккаунт / проект | у проекта Google Cloud в этой сессии нет активного биллинга или его политика запрещает модель; смените аккаунт или проект либо измените политику проекта в Google Cloud |
+| `The requested model is not available for this account`, `MODEL_NOT_AVAILABLE_FOR_ACCOUNT` | аккаунт / план | план аккаунта или рабочего пространства не включает эту модель; выберите другую модель или смените план, а `chai check` сообщает `account` |
+| `The request timed out waiting for a response from the server` | сеть / временно | повторите запрос; CLI считает этот таймаут повторяемым, а `chai check` сообщает `timeout` |
+| `Unable to establish a secure connection due to a TLS certificate error` | сеть / локальное доверие | клиент отклонил сертификат; проверьте системные часы, корпоративный перехватывающий прокси и хранилище сертификатов ОС; `chai check` сообщает `tls`, а chai никогда не терминирует TLS |
 | `Verification Required`, `not eligible for Gemini Code Assist` | аккаунт | подтвердите аккаунт Google или используйте другой |
 | `Quota exceeded`, `Rate limit exceeded`, `Quota limit reached`, `Out of AI credits`, `Upgrade to keep going` | квота | дождитесь сброса лимита, выберите другую модель или откройте `/upgrade` для плана аккаунта; релей или патч не меняют план аккаунта |
 | `The message size (N bytes) exceeds L MB limit` | лимиты / запрос | начните новый чат или сократите переписку; путь работает, а `chai check` сообщает `message-size` |
-| `NOT_FOUND (code 404)`, `Requested entity was not found` | сервер / временно | повторите или выберите другую модель; промах шарда, кэша или модели — не сбой релея (`not-found`) |
+| `NOT_FOUND (code 404)`, `Requested entity was not found`, `The requested model was not found` | сервер / временно | повторите или выберите другую модель; промах шарда, кэша или модели — не сбой релея (`not-found`) |
 | `LoadCodeAssist response has no paid tier`, `plans of the unified session: 0 listed` | аккаунт / план | у аккаунта нет плана или оплаченного тарифа для этой поверхности; используйте нужный аккаунт или смените план |
 | `Agent execution terminated due to error` | клиент | найдите шаг, который упал: [читать](blog/agent-execution-terminated.md) |
 | `No models available` | смешанный | три причины, один симптом: [читать](blog/no-models-available.md) |

@@ -104,11 +104,24 @@ fn execute(command: &str) -> Result<String, String> {
     execute_for(command, COMMAND_TIMEOUT)
 }
 
+fn shell_command(command: &str) -> Command {
+    #[cfg(windows)]
+    {
+        let mut shell = Command::new("cmd");
+        shell.args(["/D", "/C"]).arg(command);
+        shell
+    }
+    #[cfg(not(windows))]
+    {
+        let mut shell = Command::new("sh");
+        shell.arg("-c").arg(command);
+        shell
+    }
+}
+
 fn execute_for(command: &str, timeout: Duration) -> Result<String, String> {
-    let mut shell = Command::new("sh");
+    let mut shell = shell_command(command);
     shell
-        .arg("-c")
-        .arg(command)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -192,17 +205,30 @@ fn terminate(child: &mut std::process::Child) {
 mod tests {
     use super::*;
 
+    #[cfg(windows)]
+    const SUCCESS_COMMAND: &str = "echo   rotated";
+    #[cfg(not(windows))]
+    const SUCCESS_COMMAND: &str = "printf '  rotated\\n'";
+    #[cfg(windows)]
+    const FAIL_COMMAND: &str = "echo first line 1>&2 & exit 3";
+    #[cfg(not(windows))]
+    const FAIL_COMMAND: &str = "echo 'first line' >&2; exit 3";
+    #[cfg(windows)]
+    const SLEEP_COMMAND: &str = "ping -n 30 127.0.0.1 >nul";
+    #[cfg(not(windows))]
+    const SLEEP_COMMAND: &str = "sleep 30";
+
     #[test]
     fn a_command_returns_trimmed_output_on_success() {
         assert_eq!(
-            execute_for("printf '  rotated\\n'", Duration::from_secs(2)).as_deref(),
+            execute_for(SUCCESS_COMMAND, Duration::from_secs(2)).as_deref(),
             Ok("rotated")
         );
     }
 
     #[test]
     fn a_failing_command_reports_its_first_error_line() {
-        let error = execute_for("echo 'first line' >&2; exit 3", Duration::from_secs(2))
+        let error = execute_for(FAIL_COMMAND, Duration::from_secs(2))
             .err()
             .unwrap_or_default();
         assert!(error.contains("first line"));
@@ -210,7 +236,7 @@ mod tests {
 
     #[test]
     fn a_silent_timeout_is_an_error() {
-        let error = execute_for("sleep 30", Duration::from_millis(150)).err();
+        let error = execute_for(SLEEP_COMMAND, Duration::from_millis(150)).err();
         assert_eq!(error.as_deref(), Some("command timed out"));
     }
 

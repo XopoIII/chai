@@ -87,6 +87,42 @@ fn paid_billing_and_org_policy_are_account_failures() {
 }
 
 #[test]
+fn cli_1_6_3_model_timeout_and_tls_messages_are_classified() {
+    let model = "The requested model is not available for this account. \
+                 Please select a different model.";
+    assert_eq!(
+        classify(&outcome(Some(1), model, false)),
+        Some(Failure::Account)
+    );
+    assert_eq!(
+        classify(&outcome(
+            Some(1),
+            "reason=MODEL_NOT_AVAILABLE_FOR_ACCOUNT",
+            false
+        )),
+        Some(Failure::Account)
+    );
+    let workspace = "WORKSPACE_MODEL_NOT_AVAILABLE_FOR_ACCOUNT";
+    assert_eq!(
+        classify(&outcome(Some(1), workspace, false)),
+        Some(Failure::Account)
+    );
+    let timeout = "The request timed out waiting for a response from the server. Please try again.";
+    assert_eq!(
+        classify(&outcome(Some(1), timeout, false)),
+        Some(Failure::Timeout)
+    );
+    let tls = "Unable to establish a secure connection due to a TLS certificate error. \
+               Check your network proxy or system certificate settings.";
+    assert_eq!(classify(&outcome(Some(1), tls, false)), Some(Failure::Tls));
+    let missing = "The requested model was not found, or your project does not have access to it.";
+    assert_eq!(
+        classify(&outcome(Some(1), missing, false)),
+        Some(Failure::NotFound)
+    );
+}
+
+#[test]
 fn a_429_is_a_quota_failure() {
     let text = "RESOURCE_EXHAUSTED: quota exceeded";
     assert_eq!(
@@ -181,6 +217,7 @@ fn a_missing_plan_or_paid_tier_is_a_plans_failure() {
 fn every_class_has_a_stable_name() {
     let classes: Vec<&str> = [
         Failure::Timeout,
+        Failure::Tls,
         Failure::Unpatched,
         Failure::Region,
         Failure::Quota,
@@ -199,6 +236,7 @@ fn every_class_has_a_stable_name() {
         classes,
         vec![
             "timeout",
+            "tls",
             "unpatched",
             "region",
             "quota",

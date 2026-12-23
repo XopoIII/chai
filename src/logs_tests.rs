@@ -154,6 +154,34 @@ fn refusal_lines_keep_their_layer() {
 }
 
 #[test]
+fn cli_1_6_3_model_and_tls_lines_are_classified() {
+    assert_eq!(
+        verdict_in(
+            "The requested model is not available for this account. \
+             Please select a different model.\n"
+        ),
+        Some(Verdict::AccountLicense)
+    );
+    assert_eq!(
+        verdict_in("reason=WORKSPACE_MODEL_NOT_AVAILABLE_FOR_ACCOUNT\n"),
+        Some(Verdict::AccountLicense)
+    );
+    assert_eq!(
+        verdict_in(
+            "Unable to establish a secure connection due to a TLS certificate error. \
+             Check your network proxy or system certificate settings.\n"
+        ),
+        Some(Verdict::TlsError)
+    );
+    assert_eq!(
+        verdict_in(
+            "tls: failed to verify certificate: x509: certificate signed by unknown authority\n"
+        ),
+        Some(Verdict::TlsError)
+    );
+}
+
+#[test]
 fn a_missing_plan_or_paid_tier_is_an_account_layer() {
     assert_eq!(
         verdict_in("LoadCodeAssist response has no paid tier\n"),

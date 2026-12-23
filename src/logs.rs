@@ -26,6 +26,7 @@ const TAIL_BYTES: u64 = 256 * 1024;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Verdict {
     LocationBlock,
+    TlsError,
     PlansRefusal,
     NoSubscription,
     Token402,
@@ -38,6 +39,7 @@ impl Verdict {
     pub(crate) fn class(self) -> &'static str {
         match self {
             Self::LocationBlock => "location-block",
+            Self::TlsError => "tls-error",
             Self::PlansRefusal => "plans-refusal",
             Self::NoSubscription => "no-subscription",
             Self::Token402 => "token-402",
@@ -52,6 +54,7 @@ impl Verdict {
             Self::LocationBlock => {
                 "Google answered `location is not supported`; the exit address is refused"
             }
+            Self::TlsError => "TLS certificate rejected; check clock, proxy or trust store",
             Self::PlansRefusal => {
                 "the unified sign-in plans gate refused the account \
                  (`license_required` / `not eligible`)"
@@ -65,9 +68,8 @@ impl Verdict {
                  not a DNS, failure"
             }
             Self::AccountLicense => {
-                "the account, billing or organization policy is refused (`#3501` / \
-                 SUBSCRIPTION_REQUIRED / paid billing / org policy); this is not a network \
-                 or patch layer"
+                "account, billing, org policy or model availability refused \
+                 (`#3501` / SUBSCRIPTION_REQUIRED / paid billing / org policy)"
             }
             Self::Verification => {
                 "Google asks for account verification; no local patch or relay changes that"
@@ -431,6 +433,12 @@ fn no_subscription_line(low: &str) -> bool {
 }
 
 fn classify_line(low: &str) -> Option<Verdict> {
+    if low.contains("tls certificate error")
+        || low.contains("tls: failed to verify certificate")
+        || low.contains("x509: certificate")
+    {
+        return Some(Verdict::TlsError);
+    }
     if no_subscription_line(low) {
         return Some(Verdict::NoSubscription);
     }
@@ -457,6 +465,8 @@ fn classify_line(low: &str) -> Option<Verdict> {
         || low.contains("subscription_required")
         || low.contains("eligible paid billing account")
         || low.contains("disallowed by organization policy")
+        || low.contains("requested model is not available for this account")
+        || low.contains("model_not_available_for_account")
     {
         return Some(Verdict::AccountLicense);
     }

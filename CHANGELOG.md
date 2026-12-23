@@ -5,6 +5,35 @@ All notable changes to chai are recorded here. The format follows
 [semantic versioning](https://semver.org/). The Russian mirror is
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.44.0 - 2026-12-23
+
+### Added
+
+- `chai check` and `chai doctor` log analysis classify the Antigravity CLI 1.6.3 messages:
+  `The requested model is not available for this account` and the
+  `MODEL_NOT_AVAILABLE_FOR_ACCOUNT` reasons report `account`, the CLI's server timeout
+  reports `timeout`, `The requested model was not found` reports `not-found`, and a TLS
+  certificate failure reports the new `tls` class instead of generic `http`.
+
+### Changed
+
+- `tests/upstream-versions.json` tracks Antigravity App 2.43.0 and Antigravity CLI 1.6.3 as
+  current, with App 2.42.0 and CLI 1.6.2 as previous; `linux_arm64` is included for the CLI.
+  The official fixture runner now downloads the arm64 Linux archive as well and runs the CLI
+  patch and semantic-gate tests against it. The App 2.43.0 language server and `app.asar`
+  fixtures pass the existing patches.
+
+### Fixed
+
+- `relay_rotate =` now runs through `cmd /C` on Windows instead of requiring an installed
+  `sh`, while Unix keeps `sh -c`. The rotation tests use a command native to each platform.
+- The Go symbol-table reader resolves `runtime.firstmoduledata` in ELF arm64 Go 1.28 builds:
+  the moduledata slots can hold a relative offset in the file while `.rela.dyn` carries the
+  absolute address, and the relocation now wins. Previously the reader fell back to the
+  `.text` section start and shifted every function, so `chai patch apply` refused the Linux
+  arm64 CLI with `authclient.unifiedLoginEnabled entry prologue does not match` and found no
+  semantic region gates. CLI 1.6.2 and 1.6.3 arm64 now patch cleanly.
+
 ## 0.43.0 - 2026-12-23
 
 ### Added

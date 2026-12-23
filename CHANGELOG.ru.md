@@ -5,6 +5,36 @@
 [семантическое версионирование](https://semver.org/). Английский оригинал:
 [CHANGELOG.md](CHANGELOG.md).
 
+## 0.44.0 - 2026-12-23
+
+### Добавлено
+
+- `chai check` и анализ логов в `chai doctor` классифицируют сообщения Antigravity CLI 1.6.3:
+  `The requested model is not available for this account` и причины
+  `MODEL_NOT_AVAILABLE_FOR_ACCOUNT` относятся к `account`, серверный таймаут CLI — к
+  `timeout`, `The requested model was not found` — к `not-found`, а ошибка сертификата TLS —
+  к новому классу `tls` вместо общего `http`.
+
+### Изменено
+
+- `tests/upstream-versions.json` отслеживает Antigravity App 2.43.0 и Antigravity CLI 1.6.3
+  как текущие версии, а App 2.42.0 и CLI 1.6.2 — как предыдущие; для CLI добавлен
+  `linux_arm64`. Запуск официальных фикстур теперь скачивает и arm64-архив Linux и
+  прогоняет против него тесты патча CLI и семантического гейта. Фикстуры language server
+  и `app.asar` для App 2.43.0 проходят существующие патчи.
+
+### Исправлено
+
+- `relay_rotate =` теперь на Windows запускается через `cmd /C` и не требует
+  установленного `sh`, а Unix по-прежнему использует `sh -c`. Тесты ротации используют
+  команду, родную для каждой платформы.
+- Читатель таблицы символов Go находит `runtime.firstmoduledata` в ELF arm64 сборках Go
+  1.28: слоты moduledata могут хранить в файле относительное смещение, тогда как `.rela.dyn`
+  содержит абсолютный адрес, и теперь побеждает релокация. Раньше читатель откатывался к
+  началу секции `.text` и сдвигал все функции, поэтому `chai patch apply` отказывал
+  Linux arm64 CLI с `authclient.unifiedLoginEnabled entry prologue does not match` и не
+  находил семантические гейты. Теперь CLI 1.6.2 и 1.6.3 arm64 патчатся корректно.
+
 ## 0.43.0 - 2026-12-23
 
 ### Добавлено

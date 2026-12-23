@@ -79,7 +79,10 @@ ambiguous or partially patched shape is reported and left untouched. The symbol-
 reader handles Go 1.26+ binaries whose pcHeader leaves
 `textStart` zero and keeps it in `runtime.firstmoduledata`, Go 1.28 builds whose record
 lives in `.go.module` (`__go_module` on macOS) with ELF relative relocations, and PE builds
-where the table is folded into `.rdata` instead of its own section. After a Windows patch
+where the table is folded into `.rdata` instead of its own section. On ELF arm64 the
+moduledata slots can keep a relative offset in the file while `.rela.dyn` holds the absolute
+address; the relocation is authoritative there, so the reader reaches the real `textStart`
+and finds the same CLI gates on arm64 as on x64. After a Windows patch
 the PE checksum is recalculated, the stale Authenticode directory and `FORCE_INTEGRITY`
 flag are cleared, and a trailing certificate table is dropped.
 
