@@ -60,6 +60,7 @@ fn describe(settings: &Settings) -> Option<Check> {
 }
 
 /// True when a `ProxyEnable` registry value means enabled.
+#[cfg(any(windows, test))]
 fn is_enabled(data: &str) -> bool {
     let value = data.trim();
     value == "1" || value.eq_ignore_ascii_case("0x1")
