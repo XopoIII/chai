@@ -366,6 +366,10 @@ chai doctor --fix   # перезапускает остановленную сл
 - На Windows это правила NRPT: `Get-DnsClientNrptRule` показывает их, а колонка
   `Comment` называет инструмент, который их записал. chai пишет только правила с
   пометкой `chai`.
+- На Windows `chai doctor` также сообщает `system proxy`, когда в WinINET активен
+  `AutoConfigURL` PAC (например, `nova.pac` от Nova) или включён `ProxyServer`. Браузеры
+  идут по этому пути мимо scoped DNS-правил chai; chai сообщает об этом и никогда не
+  меняет настройки WinINET.
 
 ## Gemini просит капчу
 

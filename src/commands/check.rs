@@ -337,9 +337,7 @@ impl Failure {
             Failure::Region => {
                 "the server rejected the region; this relay cannot be used".to_owned()
             }
-            Failure::Quota => {
-                "the account quota is exhausted; this is not a region failure".to_owned()
-            }
+            Failure::Quota => "quota or AI credits exhausted; not a region failure".to_owned(),
             Failure::TooLarge => {
                 "the request exceeded the server's message size limit; this is not a relay or \
                  region failure"
@@ -356,9 +354,9 @@ impl Failure {
                     .to_owned()
             }
             Failure::Account => {
-                "the account, billing or organization policy refused the model (#3501 / \
-                 SUBSCRIPTION_REQUIRED / 402 / paid billing / org policy); this is not a \
-                 network failure"
+                "the account, billing, prepaid balance or organization policy refused the \
+                 model (#3501 / SUBSCRIPTION_REQUIRED / 402 / paid billing / org policy); \
+                 this is not a network failure"
                     .to_owned()
             }
             Failure::Verification => {
@@ -437,6 +435,7 @@ fn classify(outcome: &Outcome) -> Option<Failure> {
         || text.contains("disallowed by organization policy")
         || text.contains("requested model is not available for this account")
         || text.contains("model_not_available_for_account")
+        || text.contains("prepaid")
     {
         return Some(Failure::Account);
     }
@@ -473,6 +472,9 @@ fn classify(outcome: &Outcome) -> Option<Failure> {
         || text.contains("429")
         || text.contains("quota")
         || text.contains("out of ai credits")
+        || text.contains("ai credits balance")
+        || text.contains("you've reached your")
+        || text.contains("upgrade to a google ai plan")
     {
         return Some(Failure::Quota);
     }

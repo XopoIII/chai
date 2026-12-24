@@ -35,6 +35,9 @@ pub(crate) fn checks(config: &Config) -> Vec<Check> {
     if let Some(check) = registry_proxy_check(config) {
         checks.push(check);
     }
+    if let Some(check) = crate::system_proxy::check() {
+        checks.push(check);
+    }
     checks.extend(tun_checks());
     checks.extend(resolver_checks());
     checks

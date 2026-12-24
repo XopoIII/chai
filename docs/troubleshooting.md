@@ -351,6 +351,10 @@ that.
   journal, so `chai revert` restores it. DNS rules are removed outright.
 - On Windows the rules are NRPT rules: `Get-DnsClientNrptRule` lists them and the `Comment`
   column names the tool that wrote each one. chai writes only rules marked `chai`.
+- On Windows `chai doctor` also reports `system proxy` when WinINET has an active
+  `AutoConfigURL` PAC (for example Nova's `nova.pac`) or an enabled `ProxyServer`. Browsers
+  follow that path instead of chai's scoped DNS rules; chai reports it and never edits
+  WinINET settings.
 
 ## Gemini asks for a captcha
 

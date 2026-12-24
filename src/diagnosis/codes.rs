@@ -83,6 +83,12 @@ fn exact(name: &str) -> Option<(&'static str, Zone, &'static str)> {
             Zone::Environment,
             "`chai doctor --fix` removes stale persistent proxy variables on Windows",
         ),
+        "system proxy" => (
+            "system_proxy",
+            Zone::Environment,
+            "a system PAC or proxy takes browsers off chai's DNS path; clear it if you did not \
+             choose that path, or keep it deliberately - chai never edits WinINET",
+        ),
         "dns policy" => (
             "gpo_dns",
             Zone::Environment,

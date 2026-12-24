@@ -62,6 +62,7 @@ mod shellenv;
 mod signals;
 mod smartdns;
 mod snapshot;
+mod system_proxy;
 #[cfg(windows)]
 mod task;
 mod term;

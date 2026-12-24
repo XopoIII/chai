@@ -43,7 +43,7 @@ documented as ordered.
 | Field | Meaning |
 | --- | --- |
 | `checks[].name` | the row label; relay rows carry the address |
-| `checks[].code` | stable identifier, for branching: `relay_probe`, `relay_region_refused`, `service`, `proxy`, `dns_rules`, `tun_route`, `fake_ip_tun`, `smart_dns`, `bundle_signature`, `config_perms`, `hosts_encoding`, `foreign_proxy`, `client_build`, `client_patch`, `model_access`, ... |
+| `checks[].code` | stable identifier, for branching: `relay_probe`, `relay_region_refused`, `service`, `proxy`, `dns_rules`, `tun_route`, `fake_ip_tun`, `smart_dns`, `bundle_signature`, `config_perms`, `hosts_encoding`, `foreign_proxy`, `system_proxy`, `client_build`, `client_patch`, `model_access`, ... |
 | `checks[].zone` | who can fix it: `network`, `environment`, `service`, `client`, `account`, `setup` or `unknown` |
 | `checks[].severity` | `ok`, `warning`, or `critical` for a dead proxy, a stopped service and a TUN that owns DNS |
 | `checks[].ok` | false when the row needs attention; the exit code is 1 if any is false |
@@ -79,12 +79,12 @@ machine, and a broken report is refused with a sentence instead of being half-re
 
 `class` is the field to branch on: `region` means the relay is wrong and was set
 aside, `unpatched` means the local build still has the eligibility gate, and
-`quota` means the relay is fine. `message-size` is a server 400 for an oversized
-conversation, `not-found` is a transient Google `NOT_FOUND (code 404)` shard or
-model miss, `plans` covers the plans/no-paid-tier gate, `account` covers the licence,
-billing, organization-policy and model-availability refusals, `tls` means the client
-rejected a certificate (check the clock, proxy and OS trust store), and `verification`
-belongs to the account layer.
+`quota` means the relay is fine and the account hit a quota, credit or plan limit.
+`message-size` is a server 400 for an oversized conversation, `not-found` is a transient
+Google `NOT_FOUND (code 404)` shard or model miss, `plans` covers the plans/no-paid-tier
+gate, `account` covers the licence, billing, prepaid-balance, organization-policy and
+model-availability refusals, `tls` means the client rejected a certificate (check the
+clock, proxy and OS trust store), and `verification` belongs to the account layer.
 
 ## `chai probe --json`
 

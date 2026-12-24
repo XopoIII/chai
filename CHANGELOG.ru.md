@@ -5,6 +5,27 @@
 [семантическое версионирование](https://semver.org/). Английский оригинал:
 [CHANGELOG.md](CHANGELOG.md).
 
+## 0.45.0 - 2026-12-24
+
+### Добавлено
+
+- `chai doctor` сообщает об активном системном PAC Windows (`AutoConfigURL`, например
+  локальном `nova.pac` от Nova) или включённом системном прокси строкой `system proxy`
+  (`code: system_proxy`). Проверка только читает настройки и никогда не меняет WinINET.
+- `chai check` относит сообщения Antigravity CLI 1.6.4 о квотах, кредитах и лимитах плана
+  (`Your AI credits balance is too low to continue`, `You've reached your quota limit`,
+  `You've reached your <plan> <limit>`, `Upgrade to a Google AI plan for higher usage limits`,
+  `Quota limit reached`) к `quota`, а сообщения о балансе предоплаты организации — к
+  `account`. Анализ логов в `chai doctor` называет строки про баланс предоплаты отказом
+  уровня аккаунта.
+
+### Изменено
+
+- `tests/upstream-versions.json` отслеживает Antigravity App 2.43.1 и CLI 1.6.4 как текущие
+  версии, а App 2.43.0 и CLI 1.6.3 — как предыдущие; IDE 2.10.0 и расширение 1.14.0 остаются
+  текущими. Официальные фикстуры App и CLI проходят существующие тесты language server,
+  ASAR, патча и семантического гейта на x64 и arm64.
+
 ## 0.44.0 - 2026-12-23
 
 ### Добавлено

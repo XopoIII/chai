@@ -123,6 +123,34 @@ fn cli_1_6_3_model_timeout_and_tls_messages_are_classified() {
 }
 
 #[test]
+fn cli_1_6_4_quota_credit_and_prepaid_messages_are_classified() {
+    for quota in [
+        "Your AI credits balance is too low to continue.",
+        "You've reached your quota limit. Resets in 3 hours.",
+        "You've reached your Google AI Pro daily limit. Resets in 3 hours.",
+        "Upgrade to a Google AI plan for higher usage limits.",
+        "Quota limit reached",
+    ] {
+        assert_eq!(
+            classify(&outcome(Some(1), quota, false)),
+            Some(Failure::Quota),
+            "{quota}"
+        );
+    }
+    for account in [
+        "Your organization's prepaid balance is insufficient. Contact your administrator \
+         to add funds.",
+        "Organization prepaid wallet is empty",
+    ] {
+        assert_eq!(
+            classify(&outcome(Some(1), account, false)),
+            Some(Failure::Account),
+            "{account}"
+        );
+    }
+}
+
+#[test]
 fn a_429_is_a_quota_failure() {
     let text = "RESOURCE_EXHAUSTED: quota exceeded";
     assert_eq!(

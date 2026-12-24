@@ -182,6 +182,21 @@ fn cli_1_6_3_model_and_tls_lines_are_classified() {
 }
 
 #[test]
+fn cli_1_6_4_prepaid_balance_is_account_layer() {
+    assert_eq!(
+        verdict_in(
+            "Your organization's prepaid balance is insufficient. Contact your administrator \
+             to add funds.\n"
+        ),
+        Some(Verdict::AccountLicense)
+    );
+    assert_eq!(
+        verdict_in("Organization prepaid wallet is empty\n"),
+        Some(Verdict::AccountLicense)
+    );
+}
+
+#[test]
 fn a_missing_plan_or_paid_tier_is_an_account_layer() {
     assert_eq!(
         verdict_in("LoadCodeAssist response has no paid tier\n"),

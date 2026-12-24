@@ -5,6 +5,27 @@ All notable changes to chai are recorded here. The format follows
 [semantic versioning](https://semver.org/). The Russian mirror is
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.45.0 - 2026-12-24
+
+### Added
+
+- `chai doctor` reports an active Windows system PAC (`AutoConfigURL`, such as Nova's local
+  `nova.pac`) or an enabled system proxy as `system proxy` (`code: system_proxy`). The check
+  is read-only and never edits WinINET settings.
+- `chai check` classifies the Antigravity CLI 1.6.4 quota, credit and plan-limit messages
+  (`Your AI credits balance is too low to continue`, `You've reached your quota limit`,
+  `You've reached your <plan> <limit>`, `Upgrade to a Google AI plan for higher usage limits`,
+  `Quota limit reached`) as `quota`, and the organization prepaid-balance messages as
+  `account`. `chai doctor` log analysis names the prepaid-balance lines as an account-layer
+  refusal.
+
+### Changed
+
+- `tests/upstream-versions.json` tracks Antigravity App 2.43.1 and CLI 1.6.4 as current
+  with App 2.43.0 and CLI 1.6.3 as previous; IDE 2.10.0 and extension 1.14.0 stay current.
+  The official App and CLI fixtures pass the existing language-server, ASAR, x64 and arm64
+  patch and semantic-gate tests.
+
 ## 0.44.0 - 2026-12-23
 
 ### Added

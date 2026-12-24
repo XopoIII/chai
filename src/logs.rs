@@ -68,7 +68,7 @@ impl Verdict {
                  not a DNS, failure"
             }
             Self::AccountLicense => {
-                "account, billing, org policy or model availability refused \
+                "account, billing, prepaid, org policy or model availability refused \
                  (`#3501` / SUBSCRIPTION_REQUIRED / paid billing / org policy)"
             }
             Self::Verification => {
@@ -467,6 +467,7 @@ fn classify_line(low: &str) -> Option<Verdict> {
         || low.contains("disallowed by organization policy")
         || low.contains("requested model is not available for this account")
         || low.contains("model_not_available_for_account")
+        || low.contains("prepaid")
     {
         return Some(Verdict::AccountLicense);
     }
