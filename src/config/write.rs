@@ -137,6 +137,7 @@ pub(crate) fn set_wsl_token(path: &std::path::Path, token: &str) -> Result<(), S
 
 /// Writes a file atomically, creating its directory.
 fn write_text(path: &std::path::Path, text: &str) -> std::io::Result<()> {
+    crate::atomic::ensure_replaceable(path).map_err(std::io::Error::other)?;
     if let Some(parent) = path.parent() {
         crate::config::private_dir(parent)?;
     }

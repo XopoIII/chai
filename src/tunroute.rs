@@ -200,7 +200,8 @@ pub(crate) fn maintain(style: &Style, config: &Config, relay_addresses: &[String
 #[cfg(windows)]
 fn maintain_windows(style: &Style, config: &Config, relay_addresses: &[String]) {
     let saved = load_routes();
-    let active = config.tun_bypass && crate::tun::detect().is_some();
+    let active = config.tun_bypass
+        && (crate::tun::detect().is_some() || crate::tun::split_route().is_some());
     if !active {
         if !saved.is_empty() {
             remove_all(style, &saved);

@@ -298,7 +298,9 @@ that.
   candidate has not connected after about 600 ms the next one is dialled in parallel, so a
   stalled relay no longer holds the request for the full timeout; a healthy first relay
   still opens a single connection.
-- `chai doctor` adds a `tun` row when a virtual default route is active. A TUN client can
+- `chai doctor` adds a `tun` row when a virtual default route is active or a VPN adapter
+  holds a low-prefix split route (`0.0.0.0/1` to `0.0.0.0/5`, the shape `sing-box` and
+  `sing-tun` auto-route take). A TUN client can
   block loopback UDP/53 with a WFP filter (Happ/xray): the `local dns` row then says so
   instead of blaming the service. Allow chai, `agy`, Antigravity and the language server in
   the client's split-tunnel or per-app direct list, or free loopback UDP/53 for them.

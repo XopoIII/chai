@@ -48,15 +48,25 @@ pub(crate) fn checks(config: &Config) -> Vec<Check> {
 /// A full tunnel is a supported setup: the relay is simply reached through it.
 /// Naming the adapter makes a later 502 or refused relay easier to place.
 fn tun_checks() -> Vec<Check> {
-    let Some(label) = crate::tun::describe() else {
+    if let Some(label) = crate::tun::describe() {
+        return vec![Check {
+            name: "tun".to_owned(),
+            ok: true,
+            detail: format!(
+                "default route via {label}; relay traffic crosses the tunnel - \
+                 if exits are refused, keep chai's relay outside it"
+            ),
+        }];
+    }
+    let Some(label) = crate::tun::split_route() else {
         return Vec::new();
     };
     vec![Check {
         name: "tun".to_owned(),
         ok: true,
         detail: format!(
-            "default route via {label}; relay traffic crosses the tunnel - \
-             if exits are refused, keep chai's relay outside it"
+            "split route via {label}; relay traffic can still cross the tunnel - \
+             if exits are refused, keep chai's relay outside it or set tun_bypass = yes"
         ),
     }]
 }

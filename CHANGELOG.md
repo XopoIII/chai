@@ -5,6 +5,33 @@ All notable changes to chai are recorded here. The format follows
 [semantic versioning](https://semver.org/). The Russian mirror is
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.46.0 - 2026-12-25
+
+### Added
+
+- `chai doctor`'s `tun` row now also names a Windows split tunnel that owns a low-prefix
+  IPv4 route (`0.0.0.0/1` to `0.0.0.0/5`, `128.0.0.0/1` to `/3`) through a VPN adapter while
+  the default route stays on the physical adapter, the shape `sing-box` and `sing-tun`
+  auto-route take. `tun_bypass = yes` now activates on that shape as well and pins the
+  active relay, Smart DNS and DoH bootstrap `/32` routes through the physical gateway.
+- `antigravity logs` now scans `acp-server-*.log` beside `cli-*.log` under
+  `.gemini/antigravity*`, and the Orca `agy` log folders
+  (`~/.gemini/Orca/antigravity-agy-chat/antigravity-acp/log`,
+  `~/.gemini/Orca/antigravity-chat/antigravity-acp/log` and
+  `~/.gemini/Orca/agy-sessions/*/log`).
+
+### Changed
+
+- `antigravity logs` checks every fresh candidate log, newest first, instead of only the
+  newest file, so a short-lived `agy usage` or discovery run cannot hide a refusal still in
+  play in a parallel `acp-server` session log. The row names the log that carries it.
+
+### Fixed
+
+- Atomic backup, metadata and config writes refuse a destination that exists and is not a
+  regular file (a directory, FIFO, socket or device) with a clear
+  `write target ... is not a regular file` message instead of a raw rename error.
+
 ## 0.45.0 - 2026-12-24
 
 ### Added

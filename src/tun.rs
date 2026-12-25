@@ -4,6 +4,14 @@
 //! through whatever interface owns the default route. A TUN client can also
 //! intercept DNS on loopback or rewrite TLS destinations by SNI, so naming
 //! the active tunnel turns a silent timeout into an actionable diagnosis.
+//!
+//! A split tunnel never owns `0.0.0.0/0`: `sing-tun` and `sing-box`
+//! auto-route can take `0.0.0.0/5` or `128.0.0.0/1` and more specific routes
+//! while the default stays on the physical adapter. The split-route probe
+//! names that adapter too, so the relay path is not mistaken for a direct one.
+
+#[cfg(any(windows, test))]
+use std::net::Ipv4Addr;
 
 /// Returns a short label for the virtual interface owning the default route.
 ///
@@ -112,6 +120,68 @@ fn parse_windows_adapter(text: &str) -> Option<String> {
     }
 }
 
+/// Returns a label for a virtual adapter owning a low-prefix split route.
+///
+/// Only Windows currently probes for split routes; other platforms report a
+/// full-tunnel default route or nothing.
+pub(crate) fn split_route() -> Option<String> {
+    split_route_impl()
+}
+
+#[cfg(windows)]
+fn split_route_impl() -> Option<String> {
+    let script = "$vpnRx='Wintun|WireGuard|Amnezia|Happ|OpenVPN|TAP-Windows|Tailscale|ZeroTier|\
+        Proton|NordLynx|Mullvad|Surfshark|ExpressVPN|Windscribe|WARP|tun2proxy|sing-box|sing-tun|\\bVPN\\b'; \
+        $vpn=@(Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object {$_.Status -eq 'Up' -and \
+        ($_.InterfaceType -in 23,131 -or \"$($_.Name) $($_.InterfaceDescription)\" -match $vpnRx)}); \
+        foreach($a in $vpn){ $r=Get-NetRoute -InterfaceIndex $a.ifIndex -AddressFamily IPv4 \
+        -PolicyStore ActiveStore -ErrorAction SilentlyContinue | Where-Object \
+        {$_.DestinationPrefix -ne '224.0.0.0/4' -and ([int]($_.DestinationPrefix -split '/')[1]) -ge 1 \
+        -and ([int]($_.DestinationPrefix -split '/')[1]) -le 5} | Sort-Object RouteMetric,InterfaceMetric \
+        | Select-Object -First 1; if($r){Write-Output ($a.Name + '|' + $a.InterfaceDescription + '|' \
+        + $r.DestinationPrefix); break} }";
+    crate::resolver::powershell(script)
+        .ok()
+        .and_then(|text| parse_windows_split(&text))
+}
+
+#[cfg(not(windows))]
+fn split_route_impl() -> Option<String> {
+    None
+}
+
+/// True for a low-prefix IPv4 route that can replace the default route in a
+/// split tunnel: prefix lengths 1 to 5, excluding the multicast block.
+#[cfg(any(windows, test))]
+fn is_split_prefix(address: Ipv4Addr, bits: u8) -> bool {
+    (1..=5).contains(&bits) && !(address == Ipv4Addr::new(224, 0, 0, 0) && bits == 4)
+}
+
+/// Reads `Name|Description|DestinationPrefix` from the split-route probe.
+#[cfg(any(windows, test))]
+fn parse_windows_split(text: &str) -> Option<String> {
+    let line = text
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty() && line.matches('|').count() >= 2)?;
+    let mut parts = line.splitn(3, '|');
+    let name = parts.next()?.trim();
+    let description = parts.next()?.trim();
+    let prefix = parts.next()?.trim();
+    let (address, bits) = prefix.split_once('/')?;
+    let address = address.trim().parse::<Ipv4Addr>().ok()?;
+    let bits = bits.trim().parse::<u8>().ok()?;
+    if !is_split_prefix(address, bits) {
+        return None;
+    }
+    let adapter = match (name.is_empty(), description.is_empty()) {
+        (true, _) => return None,
+        (false, true) => name.to_owned(),
+        (false, false) => format!("{name} ({description})"),
+    };
+    Some(format!("{adapter} via {prefix}"))
+}
+
 /// Formats the detected tunnel for user-facing diagnostics.
 pub(crate) fn describe() -> Option<String> {
     detect().map(|label| label.trim().to_owned())
@@ -147,5 +217,21 @@ mod tests {
             Some("Happ (Happ TUN Driver)")
         );
         assert_eq!(parse_windows_adapter("").as_deref(), None);
+    }
+
+    #[test]
+    fn a_low_prefix_route_through_a_virtual_adapter_is_a_split_tunnel() {
+        assert!(is_split_prefix(Ipv4Addr::UNSPECIFIED, 1));
+        assert!(is_split_prefix(Ipv4Addr::UNSPECIFIED, 5));
+        assert!(is_split_prefix(Ipv4Addr::new(128, 0, 0, 0), 1));
+        assert!(is_split_prefix(Ipv4Addr::new(128, 0, 0, 0), 3));
+        assert!(!is_split_prefix(Ipv4Addr::UNSPECIFIED, 0));
+        assert!(!is_split_prefix(Ipv4Addr::UNSPECIFIED, 6));
+        assert!(!is_split_prefix(Ipv4Addr::new(224, 0, 0, 0), 4));
+        assert_eq!(
+            parse_windows_split("sing_tun|sing-tun|0.0.0.0/5\r\n").as_deref(),
+            Some("sing_tun (sing-tun) via 0.0.0.0/5")
+        );
+        assert_eq!(parse_windows_split("sing_tun|sing-tun|0.0.0.0/0"), None);
     }
 }

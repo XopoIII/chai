@@ -51,6 +51,55 @@ fn a_fresh_region_refusal_in_an_ide_log_is_classified_again() {
     assert_eq!(verdict_in(text), Some(Verdict::LocationBlock));
 }
 
+fn set_modified(path: &Path, time: SystemTime) {
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .open(path)
+        .expect("open log");
+    let _ = file.set_times(std::fs::FileTimes::new().set_modified(time));
+}
+
+#[test]
+fn acp_server_and_orca_logs_are_found() {
+    let home = temp_home("orca");
+    let acp = home.join(".gemini/antigravity-cli/log/acp-server-20261225_100000-42.log");
+    let orca = home.join(".gemini/Orca/antigravity-agy-chat/antigravity-acp/log/acp-server-1.log");
+    let session = home.join(".gemini/Orca/agy-sessions/chat-1/log/cli-20261225.log");
+    write(&acp, "ok\n");
+    write(&orca, "ok\n");
+    write(&session, "ok\n");
+    let paths = candidates_for(&home, None, "linux");
+    assert!(paths.contains(&acp), "{paths:?}");
+    assert!(paths.contains(&orca), "{paths:?}");
+    assert!(paths.contains(&session), "{paths:?}");
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn a_newer_tool_log_does_not_hide_a_fresh_acp_refusal() {
+    let home = temp_home("parallel");
+    let acp = home.join(".gemini/antigravity-cli/log/acp-server-20261225_100000-42.log");
+    let usage = home.join(".gemini/antigravity-cli/log/cli-20261225_110000.log");
+    write(
+        &acp,
+        "E1225 10:00:00 plans.go:1] failure_kind=license_required\n",
+    );
+    write(&usage, "I1225 11:00:00 healthy usage run\n");
+    set_modified(
+        &acp,
+        SystemTime::now() - std::time::Duration::from_secs(120),
+    );
+    set_modified(
+        &usage,
+        SystemTime::now() - std::time::Duration::from_secs(10),
+    );
+    let report = scan(&[usage.clone(), acp.clone()]);
+    assert_eq!(report.newest.as_ref().map(|file| &file.path), Some(&usage));
+    assert_eq!(report.newest_verdict, Some(Verdict::PlansRefusal));
+    assert_eq!(report.evidence.as_ref().map(|file| &file.path), Some(&acp));
+    let _ = std::fs::remove_dir_all(&home);
+}
+
 #[test]
 fn the_newest_file_wins_and_old_evidence_is_ignored() {
     let home = temp_home("newest");

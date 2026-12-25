@@ -20,7 +20,7 @@ its questions a single time: the background service, update checks, and one live
 that proves the path. `chai check` repeats that verdict whenever you want it:
 
 ```text
-  chai 0.45.0
+  chai 0.46.0
   ✓ models  34 available
   ✓ live    the proxied path works end to end
   · relay   45.91.138.24
@@ -309,7 +309,9 @@ relay address, not the VPN exit.
 - Split tunnel: keep the chai relay out of the tunnel. The addresses come from
   `chai relay list` and `chai web --dry-run`; a Smart DNS address can change over time, so
   re-check after a switch.
-- `chai doctor` adds a `tun` row when a TUN/VPN owns the default route. A TUN client can
+- `chai doctor` adds a `tun` row when a TUN/VPN owns the default route, or when a VPN
+  adapter holds a low-prefix split route (`0.0.0.0/1` to `0.0.0.0/5`, the shape `sing-box`
+  and `sing-tun` auto-route take). A TUN client can
   also block loopback UDP/53 (Happ/xray WFP filters) or sniff TLS SNI and move the relay
   through the VPN exit; the `local dns` row then names the tunnel. Allow chai, `agy` and
   Antigravity in the client's split-tunnel or per-app direct list, and do not add

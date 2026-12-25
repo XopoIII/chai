@@ -168,11 +168,31 @@ pub(crate) fn install(temporary: &Path, target: &Path) -> Result<(), String> {
     }
 }
 
+/// Refuses a destination that exists and is not a regular file.
+///
+/// A directory, FIFO, socket or device at the destination path cannot be
+/// atomically replaced by a file, and the raw rename error hides the cause.
+/// Symlinks are followed, so a link to a regular file is accepted while a
+/// link to a directory is refused with the same clear sentence.
+pub(crate) fn ensure_replaceable(destination: &Path) -> Result<(), String> {
+    match std::fs::metadata(destination) {
+        Ok(metadata) if metadata.is_file() => Ok(()),
+        Ok(_) => Err(format!(
+            "write target {} is not a regular file (directory or special file); \
+             refusing to replace it",
+            destination.display()
+        )),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(format!("cannot inspect {}: {error}", destination.display())),
+    }
+}
+
 /// Writes `data` to `destination` through a unique temporary and rename.
 ///
 /// A backup or metadata file must never be left half-written: an interrupted
 /// write would look like a valid record until a restore tried to read it.
 pub(crate) fn write_atomic(destination: &Path, data: &[u8]) -> Result<(), String> {
+    ensure_replaceable(destination)?;
     let temporary = temp_path(destination, "write");
     let written = (|| -> Result<(), String> {
         let mut file = create_private(&temporary)
@@ -305,6 +325,20 @@ mod tests {
         assert_eq!(std::fs::read(&destination).expect("read"), b"first");
         write_atomic(&destination, b"second").expect("atomic replace");
         assert_eq!(std::fs::read(&destination).expect("read"), b"second");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn atomic_write_refuses_a_directory_target() {
+        let root = dir("not-regular");
+        let destination = root.join("destination");
+        std::fs::create_dir(&destination).expect("dir target");
+        let error = write_atomic(&destination, b"data").expect_err("directory target");
+        assert!(
+            error.contains("is not a regular file"),
+            "unexpected error: {error}"
+        );
+        assert!(destination.is_dir());
         let _ = std::fs::remove_dir_all(&root);
     }
 
