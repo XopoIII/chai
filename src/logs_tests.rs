@@ -284,6 +284,23 @@ fn a_go_token_log_without_status_digits_is_token_402() {
 }
 
 #[test]
+fn a_verification_log_carries_its_error_id() {
+    let home = temp_home("verify-id");
+    let path = home.join("Library/Logs/Antigravity/language_server.log");
+    write(
+        &path,
+        "Eligibility check failed: verification_required\nError ID: c4b9e988-f583-4fd7-bb00-3e1c85bb1a67-1\n",
+    );
+    let report = scan(&[path]);
+    assert_eq!(report.newest_verdict, Some(Verdict::Verification));
+    assert_eq!(
+        report.error_id.as_deref(),
+        Some("c4b9e988-f583-4fd7-bb00-3e1c85bb1a67-1")
+    );
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
 fn same_file_spelled_twice_is_listed_once() {
     let home = temp_home("dedupe");
     let path = home.join("Library/Logs/Antigravity/language_server.log");

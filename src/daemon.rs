@@ -18,6 +18,7 @@ use crate::ui::Style;
 use crate::watch::{Reason, Watch};
 use crate::web as browser;
 
+pub(crate) mod delivery;
 mod refusal;
 mod repatch;
 mod rotate;
@@ -87,6 +88,7 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
             break;
         }
         ensure_alive(style, &mut proxy, &mut resolver);
+        delivery::report(style, resolver.as_ref());
         refresh_upstream(style, resolver.as_ref(), ticks);
         let mut switch = switch_due(proxy.as_ref(), &mut failures, &mut switched);
         if switch && rotation.on_failures(style, &config, proxy.as_ref()) {

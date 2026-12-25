@@ -20,7 +20,7 @@ its questions a single time: the background service, update checks, and one live
 that proves the path. `chai check` repeats that verdict whenever you want it:
 
 ```text
-  chai 0.46.0
+  chai 0.47.0
   ✓ models  34 available
   ✓ live    the proxied path works end to end
   · relay   45.91.138.24
@@ -313,7 +313,10 @@ relay address, not the VPN exit.
   adapter holds a low-prefix split route (`0.0.0.0/1` to `0.0.0.0/5`, the shape `sing-box`
   and `sing-tun` auto-route take). A TUN client can
   also block loopback UDP/53 (Happ/xray WFP filters) or sniff TLS SNI and move the relay
-  through the VPN exit; the `local dns` row then names the tunnel. Allow chai, `agy` and
+  through the VPN exit; the `local dns` row then names the tunnel, and when the service is
+  running without an answer to its own UDP control query the row is `dns delivery`
+  (`code: dns_udp_delivery`). The relay also probes its own listener after every bind and
+  logs when replies stop and return. Allow chai, `agy` and
   Antigravity in the client's split-tunnel or per-app direct list, and do not add
   `*.googleapis.com` to a `directSites` list: those names must reach the relay.
 - On Windows `tun_bypass = yes` keeps the active relay and Smart DNS endpoints outside the

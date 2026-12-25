@@ -5,6 +5,30 @@ All notable changes to chai are recorded here. The format follows
 [semantic versioning](https://semver.org/). The Russian mirror is
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.47.0 - 2026-12-26
+
+### Added
+
+- The DNS relay now probes its own loopback UDP listener after every successful bind
+  using a reserved `.invalid` name answered locally. The exact reply, including the query
+  ID, must arrive from a fresh socket; three misses in a row report a delivery failure
+  instead of a bind error, and the first correct reply reports recovery. Each bind owns
+  its monitor, so a late probe cannot overwrite a newer relay.
+- `chai doctor` reports `dns delivery` (`code: dns_udp_delivery`) when the service is
+  running but `127.0.0.1:53` does not answer the local UDP control query, naming the
+  active tunnel when there is one. A control answer without an A record for the anchor
+  points at the routing rules instead.
+- `chai check --json` includes `error_id` from a verification refusal, the text output
+  prints it as `error id`, and `chai doctor`'s `antigravity logs` row appends it when the
+  verification refusal is in a recent log.
+
+### Changed
+
+- The verification refusal message and the log verdict now tell the user to complete the
+  Google verification in the browser with the same account and retry. A reply to the
+  local DNS control query does not prove delivery for every application; the row stays
+  honest about what it measured.
+
 ## 0.46.0 - 2026-12-25
 
 ### Added

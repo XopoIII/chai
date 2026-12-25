@@ -3,6 +3,7 @@
 //! Only names in the allowlist are answered locally; everything else is
 //! forwarded to the resolver that was active before the command started.
 
+pub(crate) mod delivery;
 mod forward;
 mod wire;
 
@@ -44,6 +45,7 @@ pub(crate) struct DnsRelay {
     alive: Arc<AtomicBool>,
     rules: Arc<RwLock<Rules>>,
     upstream: Arc<RwLock<Option<SocketAddr>>>,
+    delivery: std::sync::mpsc::Receiver<delivery::DeliveryEvent>,
 }
 
 impl DnsRelay {
@@ -55,6 +57,14 @@ impl DnsRelay {
     /// Returns false when the relay loop stopped unexpectedly.
     pub(crate) fn alive(&self) -> bool {
         self.alive.load(Ordering::Relaxed)
+    }
+
+    /// Returns the next loopback UDP delivery change, if any.
+    ///
+    /// Events belong to this bind only: a relay that was replaced cannot
+    /// deliver stale state to the new one.
+    pub(crate) fn try_delivery_event(&self) -> Option<delivery::DeliveryEvent> {
+        self.delivery.try_recv().ok()
     }
 
     /// Replaces the routing table without dropping the listening socket.
@@ -163,6 +173,7 @@ pub(crate) fn start(port: u16, rules: Rules, upstream: Option<SocketAddr>) -> io
     let alive = Arc::new(AtomicBool::new(true));
     let rules = Arc::new(RwLock::new(rules));
     let upstream = Arc::new(RwLock::new(upstream));
+    let delivery = delivery::spawn_monitor(port, Arc::clone(&running));
     let stop = Arc::clone(&running);
     let living = Arc::clone(&alive);
     let table = Arc::clone(&rules);
@@ -205,6 +216,7 @@ pub(crate) fn start(port: u16, rules: Rules, upstream: Option<SocketAddr>) -> io
         alive,
         rules,
         upstream,
+        delivery,
     })
 }
 
@@ -253,6 +265,9 @@ fn deliver(socket: &UdpSocket, cache: &mut Cache, reply: Reply) {
 
 fn respond(rules: &Rules, packet: &[u8]) -> Option<Vec<u8>> {
     let question = parse_question(packet)?;
+    if question.name == delivery::PROBE_NAME {
+        return build_empty(packet, &question);
+    }
     if let Some(addresses) = lookup(rules, &question.name) {
         if addresses.is_empty() {
             // Fail-closed entry: NODATA for every type, never forwarded upstream.

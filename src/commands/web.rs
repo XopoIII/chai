@@ -398,6 +398,7 @@ fn apply(
         if signals::stopped() {
             break;
         }
+        crate::daemon::delivery::report(style, Some(&relay));
         sleep(POLL);
     }
 

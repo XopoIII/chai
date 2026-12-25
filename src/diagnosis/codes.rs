@@ -42,6 +42,12 @@ fn exact(name: &str) -> Option<(&'static str, Zone, &'static str)> {
             "run `chai web` again; if a VPN/TUN is on, allow chai in its split-tunnel/per-app \
              list or free loopback UDP/53",
         ),
+        "dns delivery" => (
+            "dns_udp_delivery",
+            Zone::Environment,
+            "allow chai, agy and Antigravity in the VPN/WFP split-tunnel or per-app direct \
+             list, or free loopback UDP/53",
+        ),
         "dns path" => (
             "dns_path",
             Zone::Environment,

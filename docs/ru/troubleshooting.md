@@ -312,9 +312,12 @@ chai doctor --fix   # перезапускает остановленную сл
   VPN-адаптер держит раздельный маршрут с малым префиксом (`0.0.0.0/1`–`0.0.0.0/5`, как в
   auto-route у `sing-box` и `sing-tun`).
   TUN-клиент может блокировать loopback UDP/53 WFP-фильтром (Happ/xray): тогда строка
-  `local dns` говорит об этом, а не винит службу. Добавьте chai, `agy`, Antigravity и
-  language server в split-tunnel или per-app direct list клиента либо откройте им loopback
-  UDP/53.
+  `local dns` говорит об этом, а не винит службу, а когда служба запущена, но не получает
+  ответа на собственный контрольный запрос, строка называется `dns delivery`
+  (`code: dns_udp_delivery`). Релей также проверяет свой UDP-слушатель после каждого
+  bind и пишет в лог, когда ответы пропали и когда вернулись. Добавьте chai, `agy`,
+  Antigravity и language server в split-tunnel или per-app direct list клиента либо
+  откройте им loopback UDP/53.
 - При TUN со SNI-сниффингом (`xray` `destOverride`) адрес релея из Smart DNS всё равно
   может уйти через выход VPN и получить `400` или `403 Detected location`. Не добавляйте
   `*.googleapis.com` (`daily-cloudcode-pa`, `aicode`, `generativelanguage`) в `directSites`:

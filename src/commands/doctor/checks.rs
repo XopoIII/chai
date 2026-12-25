@@ -74,6 +74,61 @@ fn web_anchor(config: &Config) -> String {
         .to_owned()
 }
 
+/// A label for the active tunnel, default route or Windows split route.
+fn tunnel_label() -> Option<String> {
+    crate::tun::describe().or_else(crate::tun::split_route)
+}
+
+/// Names the layer when the local DNS relay did not return the anchor answer.
+fn local_dns_unanswered(
+    anchor: &str,
+    control_ok: bool,
+    service_active: bool,
+    tunnel: Option<&str>,
+    owner: Option<&str>,
+) -> Check {
+    if !control_ok {
+        if service_active {
+            let via = tunnel.map_or_else(String::new, |tun| format!(" while TUN {tun} is active"));
+            return Check {
+                name: "dns delivery".to_owned(),
+                ok: false,
+                detail: format!(
+                    "the service is running{via}, but 127.0.0.1:53 did not answer the local \
+                     UDP control query after a bind; a VPN/WFP filter may drop loopback \
+                     UDP/53 - add chai, agy and Antigravity to its split-tunnel/per-app \
+                     direct list"
+                ),
+            };
+        }
+        let detail = if let Some(tun) = tunnel {
+            format!(
+                "rules exist but 127.0.0.1:53 does not answer while TUN {tun} is active; \
+                 a VPN/WFP filter may block UDP/53 on loopback - add chai, agy and Antigravity \
+                 to its split-tunnel/per-app direct list"
+            )
+        } else if let Some(owner) = owner {
+            format!("rules exist but 127.0.0.1:53 does not answer; the port belongs to {owner}")
+        } else {
+            "rules exist but 127.0.0.1:53 does not answer; `chai service start` or `chai revert`"
+                .to_owned()
+        };
+        return Check {
+            name: "local dns".to_owned(),
+            ok: false,
+            detail,
+        };
+    }
+    Check {
+        name: "local dns".to_owned(),
+        ok: false,
+        detail: format!(
+            "the relay answers the local control query, but returned no A record for \
+             {anchor}; check the routing rules with `chai web`"
+        ),
+    }
+}
+
 pub(super) fn local_dns_check(config: &Config) -> Option<Check> {
     if crate::web::applied_count() == 0 {
         return None;
@@ -81,25 +136,16 @@ pub(super) fn local_dns_check(config: &Config) -> Option<Check> {
     let anchor = web_anchor(config);
     let addresses = crate::dns::query(53, &anchor);
     if addresses.as_ref().is_none_or(Vec::is_empty) {
-        let detail = if let Some(tun) = crate::tun::describe() {
-            format!(
-                "rules exist but 127.0.0.1:53 does not answer while TUN {tun} is active; \
-                 a VPN/WFP filter may block UDP/53 on loopback - add chai, agy and Antigravity \
-                 to its split-tunnel/per-app direct list"
-            )
-        } else {
-            match crate::environment::port_owner(53) {
-                Some(owner) => format!(
-                    "rules exist but 127.0.0.1:53 does not answer; the port belongs to {owner}"
-                ),
-                None => "rules exist but 127.0.0.1:53 does not answer; `chai service start` or `chai revert`".to_owned(),
-            }
-        };
-        return Some(Check {
-            name: "local dns".to_owned(),
-            ok: false,
-            detail,
-        });
+        let control = crate::dns::delivery::probe(53, std::time::Duration::from_secs(2));
+        let tunnel = tunnel_label();
+        let owner = crate::environment::port_owner(53);
+        return Some(local_dns_unanswered(
+            &anchor,
+            control.is_ok(),
+            crate::service::is_active(),
+            tunnel.as_deref(),
+            owner.as_deref(),
+        ));
     }
     if let Some(v6) = crate::dns::query_aaaa(53, &anchor)
         && !v6.is_empty()
@@ -287,4 +333,43 @@ pub(super) fn oauth_check(config: &Config) -> Option<Check> {
             failures.join("; ")
         ),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bound_socket_that_drops_udp_is_named_as_delivery() {
+        let check = local_dns_unanswered(
+            "gemini.google.com",
+            false,
+            true,
+            Some("Happ (Happ TUN Driver)"),
+            None,
+        );
+        assert_eq!(check.name, "dns delivery");
+        assert!(!check.ok);
+        assert!(check.detail.contains("Happ"));
+        assert!(check.detail.contains("loopback UDP/53"));
+        let rows = crate::diagnosis::rows(std::slice::from_ref(&check));
+        assert_eq!(rows[0].code, "dns_udp_delivery");
+    }
+
+    #[test]
+    fn a_silent_foreground_relay_still_points_at_the_tunnel() {
+        let check = local_dns_unanswered("gemini.google.com", false, false, Some("Happ"), None);
+        assert_eq!(check.name, "local dns");
+        assert!(check.detail.contains("Happ"));
+        let rows = crate::diagnosis::rows(std::slice::from_ref(&check));
+        assert_eq!(rows[0].code, "dns_rules");
+    }
+
+    #[test]
+    fn a_control_answer_without_the_anchor_names_the_rules() {
+        let check = local_dns_unanswered("gemini.google.com", true, true, None, None);
+        assert_eq!(check.name, "local dns");
+        assert!(check.detail.contains("no A record"));
+        assert!(check.detail.contains("chai web"));
+    }
 }

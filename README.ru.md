@@ -18,7 +18,7 @@ curl -fsSL https://github.com/XopoIII/chai/releases/latest/download/install.sh |
 доказывает путь. `chai check` повторяет этот вердикт в любой момент:
 
 ```text
-  chai 0.46.0
+  chai 0.47.0
   ✓ models  34 available
   ✓ live    the proxied path works end to end
   · relay   45.91.138.24
@@ -306,7 +306,10 @@ chai и VPN уживаются: chai маршрутизирует только �
   VPN-адаптер держит раздельный маршрут с малым префиксом (`0.0.0.0/1`–`0.0.0.0/5`, как в
   auto-route у `sing-box` и `sing-tun`). TUN-клиент
   может блокировать loopback UDP/53 (WFP-фильтры Happ/xray) или сниффить TLS SNI и уводить
-  relay через выход VPN; тогда строка `local dns` называет туннель. Добавь chai, `agy` и
+  relay через выход VPN; тогда строка `local dns` называет туннель, а если служба не
+  получает ответа на собственный UDP-запрос, строка называется `dns delivery`
+  (`code: dns_udp_delivery`). Релей сам проверяет свой слушатель после каждого bind и
+  пишет в лог, когда ответы пропали и вернулись. Добавь chai, `agy` и
   Antigravity в split-tunnel или per-app direct list клиента и не добавляй
   `*.googleapis.com` в `directSites`: эти имена должны попадать в relay.
 - В Windows `tun_bypass = yes` держит активные relay и Smart DNS-адреса вне туннеля

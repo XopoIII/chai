@@ -72,7 +72,8 @@ impl Verdict {
                  (`#3501` / SUBSCRIPTION_REQUIRED / paid billing / org policy)"
             }
             Self::Verification => {
-                "Google asks for account verification; no local patch or relay changes that"
+                "Google asks for account verification; complete it in the browser with the \
+                 same account and retry - no local patch or relay changes that"
             }
             Self::Unpatched => {
                 "the client eligibility gate refused; the local build may still carry the gate"
@@ -96,6 +97,7 @@ pub(crate) struct Report {
     newest_verdict: Option<Verdict>,
     /// The fresh log that carries `newest_verdict`, when one did.
     evidence: Option<Candidate>,
+    error_id: Option<String>,
     pub(crate) stale: bool,
     pub(crate) count: usize,
 }
@@ -124,17 +126,23 @@ pub(crate) fn doctor_check() -> Check {
         };
     }
     match (&report.newest_verdict, &report.evidence) {
-        (Some(verdict), Some(evidence)) => Check {
-            name: "antigravity logs".to_owned(),
-            ok: false,
-            detail: format!(
-                "recent log ({} old): {} - {} - {}",
-                crate::ui::age(evidence.age_secs),
-                verdict.class(),
-                verdict.explains(),
-                evidence.path.display()
-            ),
-        },
+        (Some(verdict), Some(evidence)) => {
+            let error = report
+                .error_id
+                .as_deref()
+                .map_or_else(String::new, |id| format!(" - error id {id}"));
+            Check {
+                name: "antigravity logs".to_owned(),
+                ok: false,
+                detail: format!(
+                    "recent log ({} old): {} - {} - {}{error}",
+                    crate::ui::age(evidence.age_secs),
+                    verdict.class(),
+                    verdict.explains(),
+                    evidence.path.display()
+                ),
+            }
+        }
         _ => Check {
             name: "antigravity logs".to_owned(),
             ok: true,
@@ -194,14 +202,16 @@ fn scan_at(paths: &[PathBuf], now: u64) -> Report {
     // newest first, so the short run cannot hide a refusal still in play.
     let mut evidence = None;
     let mut newest_verdict = None;
+    let mut error_id = None;
     if !stale {
         for file in &candidates {
             if file.age_secs > STALE_SECS {
                 break;
             }
-            if let Some(verdict) = verdict_in_file(&file.path) {
+            if let Some((verdict, id)) = evidence_in_file(&file.path) {
                 evidence = Some(file.clone());
                 newest_verdict = Some(verdict);
+                error_id = id;
                 break;
             }
         }
@@ -210,6 +220,7 @@ fn scan_at(paths: &[PathBuf], now: u64) -> Report {
         newest,
         newest_verdict,
         evidence,
+        error_id,
         stale,
         count,
     }
@@ -255,10 +266,15 @@ fn add_local_homes(homes: &mut Vec<PathBuf>) {
     let _ = homes;
 }
 
-/// Reads the tail of a log and returns the newest refusal verdict.
-fn verdict_in_file(path: &Path) -> Option<Verdict> {
+/// Reads the tail of a log and returns the newest refusal verdict with the
+/// verification error id when that refusal is a verification request.
+fn evidence_in_file(path: &Path) -> Option<(Verdict, Option<String>)> {
     let text = read_tail(path)?;
-    verdict_in(&text)
+    let verdict = verdict_in(&text)?;
+    let error_id = (verdict == Verdict::Verification)
+        .then(|| crate::checks::error_id_in(&text))
+        .flatten();
+    Some((verdict, error_id))
 }
 
 fn read_tail(path: &Path) -> Option<String> {

@@ -242,6 +242,29 @@ fn a_missing_plan_or_paid_tier_is_a_plans_failure() {
 }
 
 #[test]
+fn verification_failure_names_the_browser_step_and_keeps_the_error_id() {
+    let text = "⚠ Verification Required\nError ID: c4b9e988-f583-4fd7-bb00-3e1c85bb1a67-1";
+    let failed = outcome(Some(1), text, false);
+    assert_eq!(classify(&failed), Some(Failure::Verification));
+    assert_eq!(
+        verification_error_id(&failed).as_deref(),
+        Some("c4b9e988-f583-4fd7-bb00-3e1c85bb1a67-1")
+    );
+    let detail = failure_detail(Failure::Verification, &failed);
+    assert!(detail.contains("browser"), "{detail}");
+    assert!(
+        detail.contains("no local patch or relay changes"),
+        "{detail}"
+    );
+    assert_eq!(
+        verification_error_id(&outcome(Some(1), "no id here", false)),
+        None
+    );
+    let malformed = outcome(Some(1), "Error ID: not one token", false);
+    assert_eq!(verification_error_id(&malformed), None);
+}
+
+#[test]
 fn every_class_has_a_stable_name() {
     let classes: Vec<&str> = [
         Failure::Timeout,
