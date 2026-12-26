@@ -59,7 +59,7 @@ DoH-сервером игнорирует системный резолвер в
    | Gemini | `gemini.google.com` | Gemini, AI Studio, NotebookLM/Notebook (`notebook.google.com`), Jules, DeepMind, Flow (`flow.google.com`, `labs.google`, webchannel AI Studio), Flow Music (`flowmusic.app`, `flowmusic.google`, `producer.ai`), `generativelanguage`, `aiplatform`, `assistant-aiplatform` |
    | Antigravity | `daily-cloudcode-pa.googleapis.com` | `daily-cloudcode-pa`, `aicode` (чтобы `agy` работал и без переменных прокси), `one.google.com` (страница `/upgrade`) |
    | Accounts | `accounts.google.com` | вход Google и ротация cookie для всех поверхностей Google |
-   | ChatGPT | `chatgpt.com` | `chatgpt.com`, `chat.openai.com`, `auth.openai.com`, `api.openai.com`, статика и файловые хосты |
+   | ChatGPT | `chatgpt.com` | `chatgpt.com`, `chat.openai.com`, `auth.openai.com`, `api.openai.com`, `releases.openai.com` (установщик и пакеты Codex CLI), статика и файловые хосты |
    | Claude | `claude.ai` | `claude.ai`, `claude.com`, `anthropic.com`, `api.anthropic.com`, `console.anthropic.com` |
    | Copilot | `api.githubcopilot.com` | сам chat-эндпоинт, обмен токена на `api.github.com`, `api.individual.githubcopilot.com` и старый прокси-хост |
    | Grok | `grok.com` | `grok.com`, `cdn.grok.com`, `assets.grok.com`, `accounts.x.ai`, `api.x.ai`, `grok.x.ai`, `console.x.ai`, `docs.x.ai` |

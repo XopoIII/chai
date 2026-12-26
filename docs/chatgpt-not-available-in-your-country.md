@@ -36,8 +36,18 @@ chatgpt --dry-run` lists every name the group routes before anything is written.
   the API leave from the same country.
 - `chai exec <cmd>` starts an OpenAI-backed CLI on the same path, with the proxy set for
   that command only.
+- Routes the Codex CLI installer and package host `releases.openai.com` with the ChatGPT
+  group, so `chai exec codex update` keeps its download on the verified relay path.
 - Leaves TLS end to end: the client completes the handshake with the real hostname, and no
   certificate is installed.
+
+## Codex CLI
+
+The Codex CLI has no client-side country gate: after the network refusal there is nothing
+to patch in its binary, and region eligibility is decided by OpenAI on the server. Use
+`chai exec codex` for requests and `chai exec codex update` for updates; both inherit the
+ChatGPT route. With `--strict` on [telemetry](telemetry.md), Statsig feature gates are
+off, which can hide gated features; it does not change account eligibility.
 
 ## What it cannot do
 

@@ -78,6 +78,10 @@ pub(crate) fn start_proxy(
     match Proxy::start(pins) {
         Ok(started) => {
             started.set_fail_closed(config.fail_closed);
+            let planned = crate::planner::rules::active_pins();
+            if !planned.is_empty() {
+                started.set_plan_pins(planned);
+            }
             if !quiet {
                 style.ok("proxy", &started.url());
                 if args.verbose {
@@ -118,6 +122,10 @@ pub(crate) fn apply_environment(child: &mut Process, config: &Config, proxy: Opt
     {
         child.env("CLOUD_CODE_URL", url);
     }
+    // Antigravity reads its own switch, and the standard OTel switch covers
+    // an exporter that ignores it. Both stay scoped to chai's child process.
+    child.env("ANTIGRAVITY_DISABLE_TELEMETRY", "1");
+    child.env("OTEL_SDK_DISABLED", "true");
 }
 
 /// The reason a probe failed, as the CLI shows it.

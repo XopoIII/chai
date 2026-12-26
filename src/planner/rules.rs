@@ -36,6 +36,55 @@ pub(super) fn save(dir: &Path, rules: &BTreeMap<String, Vec<Ipv4Addr>>) -> Resul
     crate::atomic::write_atomic(&path(dir), text.as_bytes())
 }
 
+/// The routing table the loopback proxy should pin for a session or probe.
+///
+/// A session proxy started by `chai exec`/`chai run` has no service loop to
+/// feed it plan pins, so it reads the last verified browser rules itself. The
+/// installed service keeps them in the system data root; an unprivileged
+/// caller falls back to the user root when the system file is unavailable.
+pub(crate) fn active_rules() -> Option<BTreeMap<String, Vec<Ipv4Addr>>> {
+    let installed = crate::service::status().installed;
+    let dirs = if installed {
+        [
+            Some(crate::config::system_data_dir()),
+            Some(crate::config::data_dir()),
+        ]
+    } else {
+        [Some(crate::config::data_dir()), None]
+    };
+    dirs.into_iter()
+        .flatten()
+        .find_map(|dir| load(&path(&dir)).filter(|rules| !rules.is_empty()))
+}
+
+/// The active verified rules as proxy pins, with blocked entries kept empty.
+pub(crate) fn active_pins() -> crate::proxy::Pins {
+    active_rules().map_or_else(crate::proxy::Pins::new, |rules| to_pins(&rules))
+}
+
+/// True when the active verified rules route `host` through a relay.
+pub(crate) fn active_routes_host(host: &str) -> bool {
+    active_rules().is_some_and(|rules| {
+        let host = host.to_ascii_lowercase();
+        rules
+            .get(&host)
+            .is_some_and(|addresses| !addresses.is_empty())
+    })
+}
+
+/// Converts verified rules into a proxy pin table, preserving blocked entries.
+pub(crate) fn to_pins(rules: &BTreeMap<String, Vec<Ipv4Addr>>) -> crate::proxy::Pins {
+    rules
+        .iter()
+        .map(|(host, addresses)| {
+            (
+                host.clone(),
+                addresses.iter().map(ToString::to_string).collect(),
+            )
+        })
+        .collect()
+}
+
 /// Reads saved rules; `None` when there is no usable file.
 pub(super) fn load(file: &Path) -> Option<BTreeMap<String, Vec<Ipv4Addr>>> {
     let text = std::fs::read_to_string(file).ok()?;

@@ -12,6 +12,7 @@ pub(crate) enum Command {
     Probe,
     Revert,
     Patch,
+    Telemetry,
     Web,
     Proxy,
     Relay,
@@ -39,6 +40,8 @@ pub(crate) struct Args {
     /// `chai probe <url>`: the address to check.
     pub(crate) probe_url: Option<String>,
     pub(crate) patch_action: Option<String>,
+    pub(crate) telemetry_action: Option<String>,
+    pub(crate) strict: bool,
     pub(crate) service_action: Option<String>,
     pub(crate) relay_action: Option<String>,
     /// `chai relay add|remove <ip>`: the address the action applies to.
@@ -164,6 +167,10 @@ fn parse_from(raw: &[String]) -> Result<Args, String> {
                 args.command = Command::Service;
                 args.service_action = take_action(raw, &mut index);
             }
+            "telemetry" if at_command => {
+                args.command = Command::Telemetry;
+                args.telemetry_action = take_action(raw, &mut index);
+            }
             "web" if at_command => args.command = Command::Web,
             "--dry-run" => args.dry_run = true,
             "--persist" => args.persist = true,
@@ -203,6 +210,7 @@ fn parse_from(raw: &[String]) -> Result<Args, String> {
             "proxy" if at_command => args.command = Command::Proxy,
             "version" | "--version" | "-V" if at_command => args.command = Command::Version,
             "help" | "--help" | "-h" if at_command => args.command = Command::Help,
+            "--strict" => args.strict = true,
             "--no-proxy" => args.no_proxy = true,
             "--no-patch" => args.no_patch = true,
             "--macos-disable-library-validation" => args.disable_library_validation = true,
@@ -294,6 +302,8 @@ Usage:
                            --group writes one surface (gemini, chatgpt, claude, ...)
   chai revert              restore files recorded in the journal
   chai patch [action]      inspect, back up or restore the agy binary
+  chai telemetry [action]  status, off or restore telemetry switches for Codex CLI
+                           and agy; --strict also disables Statsig feature gates
   chai relay               open the relay manager: view, add, edit, delete, check
   chai relay [action]      list, manage, update, scan, check, add, remove or clear
                            add/remove write the effective config and restart the service;
@@ -410,5 +420,19 @@ mod tests {
         assert_eq!(args.command, Command::Patch);
         assert_eq!(args.patch_action.as_deref(), Some("apply"));
         assert!(args.disable_library_validation);
+    }
+
+    #[test]
+    fn telemetry_actions_and_strict_are_parsed() {
+        let args = parse_from(&words(&["telemetry", "off", "--strict"])).expect("parse");
+        assert_eq!(args.command, Command::Telemetry);
+        assert_eq!(args.telemetry_action.as_deref(), Some("off"));
+        assert!(args.strict);
+        assert!(!args.no_proxy);
+
+        let args = parse_from(&words(&["telemetry"])).expect("parse");
+        assert_eq!(args.command, Command::Telemetry);
+        assert_eq!(args.telemetry_action, None);
+        assert!(!args.strict);
     }
 }

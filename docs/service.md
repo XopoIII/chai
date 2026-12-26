@@ -113,6 +113,7 @@ block to every shell it finds: `~/.zshenv` (zsh), `~/.config/fish/config.fish` (
 
 ```sh
 # >>> chai >>>
+export ANTIGRAVITY_DISABLE_TELEMETRY="1"
 export HTTPS_PROXY="http://127.0.0.1:8899"
 ...
 # <<< chai <<<
@@ -120,6 +121,8 @@ export HTTPS_PROXY="http://127.0.0.1:8899"
 
 The block is idempotent: reinstalling replaces it instead of adding a second copy. The
 `chai uninstall` path removes exactly the block and leaves the rest of the file untouched.
+The `ANTIGRAVITY_DISABLE_TELEMETRY` export is what keeps `agy` telemetry off in a new
+terminal; see [telemetry](telemetry.md) for the Codex side.
 
 ## Browser access
 

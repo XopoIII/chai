@@ -5,6 +5,40 @@ All notable changes to chai are recorded here. The format follows
 [semantic versioning](https://semver.org/). The Russian mirror is
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.48.0 - 2026-12-26
+
+### Added
+
+- `chai telemetry [status|off|restore]` manages the client telemetry switches for the
+  tools chai routes and patches. `off` edits the Codex CLI config (`~/.codex/config.toml`
+  or `$CODEX_HOME/config.toml`) to set `analytics.enabled = false`,
+  `otel.exporter = "none"`, `otel.trace_exporter = "none"`,
+  `otel.metrics_exporter = "none"` and `feedback.enabled = false`. The original file is
+  backed up with the hash of what chai wrote; `restore` puts it back byte for byte, and
+  `chai uninstall` restores it too. Inline tables, duplicate sections and external edits
+  are refused instead of overwritten. `--strict` also sets
+  `features.statsig_gates = false` to stop Statsig requests, with the tradeoff that gated
+  features may disappear.
+- The managed shell block exports `ANTIGRAVITY_DISABLE_TELEMETRY=1`, and children started
+  by chai (`chai run`, `chai check`, `chai exec`) also receive `OTEL_SDK_DISABLED=true`.
+- `releases.openai.com` is part of the ChatGPT browser group and is pinned in the loopback
+  proxy. Session proxies now load the last verified browser rules, and `chai probe` uses
+  those rules to report a routed host as `relay`, so `codex update` downloads stay on the
+  verified relay path.
+- Documentation: `docs/telemetry.md` (with the Russian mirror) explains the switches,
+  backup, restore and the limits.
+
+### Changed
+
+- `chai status`, `README.md`, `README.ru.md`, the docs index and `site/public/llms.txt`
+  describe the telemetry command and the Codex release host.
+
+### Notes
+
+- Codex CLI has no client-side country check; OpenAI still decides region eligibility on
+  the server. Let the service rebuild its plan after upgrading so `releases.openai.com`
+  enters the saved browser rules.
+
 ## 0.47.0 - 2026-12-26
 
 ### Added

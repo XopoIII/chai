@@ -32,12 +32,14 @@ English · Русский
   доступ из браузера, WSL2, обновления, полное удаление.
 - [`patch.md`](patch.md) — проверка аккаунта в `agy`, language server Antigravity и IDE:
   что патчится, как находится и как откатить.
+- [`telemetry.md`](telemetry.md) — выключение телеметрии Codex CLI и Antigravity через
+  `chai telemetry`, что бэкапится и что остаётся вне доступа.
 - [`browser-web.md`](browser-web.md) — `chai web`: группы доменов, DNS-релей,
   правила резолвера, ограничения браузеров.
 - [`homebrew.md`](homebrew.md) — установка и обновление через Homebrew, tap,
   нотаризация.
 - [`tooling.md`](tooling.md) — линты, форматирование и пороги для Rust и Go.
 - [`json.md`](json.md) — формы JSON у `status`, `doctor`, `check` и `support --report`.
-- [`releases/0.47.0.md`](releases/0.47.0.md) - что изменилось в текущем релизе.
+- [`releases/0.48.0.md`](releases/0.48.0.md) - что изменилось в текущем релизе.
 
 Английские версии лежат на уровень выше, в [`docs/`](../README.md).

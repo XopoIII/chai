@@ -55,3 +55,12 @@ pub(super) fn restore_gates(style: &Style) {
         }
     }
 }
+
+/// Restores the Codex configuration chai changed for telemetry off.
+pub(super) fn restore_telemetry(style: &Style, home: &std::path::Path) {
+    match crate::telemetry::restore_for_home(home) {
+        Ok(message) if message.contains("restored") => style.ok("telemetry", &message),
+        Ok(_) => {}
+        Err(error) => style.warn("telemetry", &error),
+    }
+}

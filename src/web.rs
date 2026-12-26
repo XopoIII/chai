@@ -103,6 +103,10 @@ const CHATGPT: &[&str] = &[
     "chatgpt.com",
     "chat.openai.com",
     "openai.com",
+    // The Codex CLI installer and its packages live on this subdomain. The
+    // proxy only pins the hosts the plan knows, so an apex match alone leaves
+    // `codex update` on the direct path.
+    "releases.openai.com",
     "auth.openai.com",
     "auth0.openai.com",
     "api.openai.com",
@@ -292,6 +296,16 @@ pub(crate) use crate::resolver::{
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chatgpt_routes_the_codex_release_host() {
+        let group = GROUPS
+            .iter()
+            .find(|group| group.name == "ChatGPT")
+            .expect("ChatGPT group");
+        assert!(group.domains.contains(&"releases.openai.com"));
+        assert!(group.domains.contains(&"chatgpt.com"));
+    }
 
     #[test]
     fn copilot_routes_the_chat_endpoint_itself() {

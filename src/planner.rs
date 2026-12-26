@@ -15,7 +15,7 @@ use crate::plan::{self, Plan};
 use crate::ui::{self, Style};
 use crate::web as browser;
 
-mod rules;
+pub(crate) mod rules;
 
 /// Retry period while the DNS relay is not running yet.
 const RETRY_TICKS: u32 = 30;

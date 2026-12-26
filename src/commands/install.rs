@@ -17,7 +17,7 @@ pub(crate) mod relay;
 mod restore;
 #[cfg(test)]
 mod tests;
-use restore::{restore_agy, restore_gates, restore_servers};
+use restore::{restore_agy, restore_gates, restore_servers, restore_telemetry};
 
 /// Installs the service, its configuration and the shell environment.
 pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
@@ -306,6 +306,7 @@ pub(crate) fn uninstall(style: &Style, args: &Args) -> ExitCode {
     restore_agy(style);
     restore_servers(style);
     restore_gates(style);
+    restore_telemetry(style, &home);
     #[cfg(not(windows))]
     let shell_removed = match crate::shellenv::remove(&home) {
         Ok(true) => {

@@ -65,6 +65,7 @@ mod snapshot;
 mod system_proxy;
 #[cfg(windows)]
 mod task;
+mod telemetry;
 mod term;
 mod theme;
 mod tun;
@@ -139,6 +140,9 @@ fn run() -> ExitCode {
         cli::Command::Patch => commands::patch::run(&style, args.patch_action.as_deref(), args.yes),
         cli::Command::Web => commands::web::run(&style, &args),
         cli::Command::Proxy => commands::proxy::run(&style, &args),
+        cli::Command::Telemetry => {
+            commands::telemetry::run(&style, args.telemetry_action.as_deref(), args.strict)
+        }
         cli::Command::Relay => relaylist::run(&style, args.relay_action.as_deref(), &args),
     }
 }

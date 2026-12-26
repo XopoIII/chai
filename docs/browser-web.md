@@ -56,7 +56,7 @@ ignore when it does not use its own secure DNS.
    | Gemini | `gemini.google.com` | Gemini, AI Studio, NotebookLM/Notebook (`notebook.google.com`), Jules, DeepMind, Flow (`flow.google.com`, `labs.google`, the AI Studio webchannel), Flow Music (`flowmusic.app`, `flowmusic.google`, `producer.ai`), `generativelanguage`, `aiplatform`, `assistant-aiplatform` |
    | Antigravity | `daily-cloudcode-pa.googleapis.com` | `daily-cloudcode-pa`, `aicode` (so `agy` also works without proxy variables), `one.google.com` (the `/upgrade` page) |
    | Accounts | `accounts.google.com` | Google sign-in and cookie rotation for every Google surface |
-   | ChatGPT | `chatgpt.com` | `chatgpt.com`, `chat.openai.com`, `auth.openai.com`, `api.openai.com`, static and file hosts |
+   | ChatGPT | `chatgpt.com` | `chatgpt.com`, `chat.openai.com`, `auth.openai.com`, `api.openai.com`, `releases.openai.com` (Codex CLI installer and packages), static and file hosts |
    | Claude | `claude.ai` | `claude.ai`, `claude.com`, `anthropic.com`, `api.anthropic.com`, `console.anthropic.com` |
    | Copilot | `api.githubcopilot.com` | the chat endpoint itself, the token exchange on `api.github.com`, `api.individual.githubcopilot.com` and the legacy proxy host |
    | Grok | `grok.com` | `grok.com`, `cdn.grok.com`, `assets.grok.com`, `accounts.x.ai`, `api.x.ai`, `grok.x.ai`, `console.x.ai`, `docs.x.ai` |

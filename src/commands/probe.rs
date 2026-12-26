@@ -182,6 +182,7 @@ fn pinned(host: &str, config: &Config) -> bool {
         .hosts
         .iter()
         .any(|name| name.eq_ignore_ascii_case(host))
+        || crate::planner::rules::active_routes_host(host)
 }
 
 fn route_of(host: &str, config: &Config, path: &LocalPath) -> Route {

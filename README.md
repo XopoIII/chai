@@ -20,7 +20,7 @@ its questions a single time: the background service, update checks, and one live
 that proves the path. `chai check` repeats that verdict whenever you want it:
 
 ```text
-  chai 0.47.0
+  chai 0.48.0
   ✓ models  34 available
   ✓ live    the proxied path works end to end
   · relay   45.91.138.24
@@ -44,14 +44,17 @@ without proof.
 - `chai install` adds a background service that starts at boot and keeps working after the
   terminal is closed:
   - loopback proxy on `127.0.0.1:8899` for `agy` and any other CLI;
-  - scoped DNS rules for Gemini, AI Studio, Flow, Antigravity, ChatGPT, Claude, Copilot
-    and Grok, as `/etc/resolver` on macOS, NRPT on Windows and split DNS through
-    systemd-resolved on Linux;
+  - scoped DNS rules for Gemini, AI Studio, Flow, Antigravity, ChatGPT (including
+    `releases.openai.com` for Codex CLI downloads), Claude, Copilot and Grok, as
+    `/etc/resolver` on macOS, NRPT on Windows and split DNS through systemd-resolved on
+    Linux;
   - a managed block in `~/.zshenv` so `agy` and other tools use the proxy automatically;
   - one measurement of the network after the password: protocols, routing plan and the
     domains that stay direct, so the first install already says what works.
 - `chai uninstall` removes the service, the DNS rules, the shell block, the binary, the
   configuration and the logs.
+- `chai telemetry off` disables Codex CLI analytics, OTLP and feedback (backup kept,
+  `restore` reverts it) and chai exports `ANTIGRAVITY_DISABLE_TELEMETRY=1` for `agy`.
 - Verified on macOS and on Windows 11 with WSL2 (service, NRPT, firewall, WSL blocks).
 
 TLS is never terminated. The client performs its own handshake with the real hostname; chai
@@ -179,6 +182,7 @@ cargo build --release --locked
 | `chai revert` | restore files recorded in the journal |
 | `chai support [--report]` | write `chai-support.txt` for a bug report (no secrets); `--report` writes the same facts as JSON |
 | `chai patch status\|apply\|restore` | account-gate patch for `agy`, the Antigravity language server and the IDE gate, with backup and revert |
+| `chai telemetry [status\|off\|restore]` | inspect, disable or restore telemetry for Codex CLI and `agy`; `off --strict` also disables Statsig gates |
 | `chai wsl install\|remove` | repeat or revert the WSL2 proxy block and firewall rule |
 
 ### Terminal output

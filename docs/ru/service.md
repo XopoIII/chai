@@ -120,6 +120,7 @@ Antigravity CLI (резервная копия сохраняется, бина�
 
 ```sh
 # >>> chai >>>
+export ANTIGRAVITY_DISABLE_TELEMETRY="1"
 export HTTPS_PROXY="http://127.0.0.1:8899"
 ...
 # <<< chai <<<
@@ -127,6 +128,8 @@ export HTTPS_PROXY="http://127.0.0.1:8899"
 
 Блок идемпотентен: переустановка заменяет его, а не добавляет второй.
 `chai uninstall` удаляет ровно этот блок и не трогает остальное в файле.
+Экспорт `ANTIGRAVITY_DISABLE_TELEMETRY` выключает телеметрию `agy` в новом терминале;
+сторона Codex описана в [телеметрии](telemetry.md).
 
 ## Доступ из браузера
 

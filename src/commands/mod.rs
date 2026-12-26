@@ -16,6 +16,7 @@ pub(crate) mod session;
 pub(crate) mod status;
 pub(crate) mod steps;
 pub(crate) mod support;
+pub(crate) mod telemetry;
 pub(crate) mod update;
 pub(crate) mod web;
 pub(crate) mod wsl;

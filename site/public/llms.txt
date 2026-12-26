@@ -15,7 +15,7 @@
 > it fails: relay, uplink, DNS, service, client or account. `chai doctor` reports the same
 > findings without changing anything.
 
-Version: 0.47.0. Last verified: 2026-12-26.
+Version: 0.48.0. Last verified: 2026-12-26.
 
 Key facts:
 
@@ -25,8 +25,8 @@ Key facts:
   because the name `chai` is taken; the command it installs is `chai`).
 - Platforms: macOS, Linux with systemd-resolved, Windows 11 with WSL2.
 - Commands: `chai` (menu), `chai install`, `chai status`, `chai check`, `chai probe <url>`,
-  `chai doctor`, `chai run`, `chai exec`, `chai web`, `chai patch`, `chai update`,
-  `chai uninstall`.
+  `chai doctor`, `chai run`, `chai exec`, `chai web`, `chai patch`, `chai telemetry`,
+  `chai update`, `chai uninstall`.
 - The proxy listens on `127.0.0.1:8899` by default (`proxy_port` in the config).
 - Configuration is a text file: `~/.config/chai/config.conf`; the installed service reads
   `/usr/local/etc/chai/config.conf` (macOS) or `/etc/chai/config.conf` (Linux).
@@ -83,6 +83,8 @@ Docs:
   what happens after a region rejection.
 - [Patch](https://xopoiii.github.io/chai/patch/): the account-gate patch, its backup and how
   to revert it.
+- [Telemetry](https://xopoiii.github.io/chai/telemetry/): turning off Codex CLI and
+  Antigravity telemetry, backups and limits.
 - [Troubleshooting](https://xopoiii.github.io/chai/troubleshooting/): busy ports, broken
   pages, empty model lists, logs and bug reports.
 - [JSON output](https://xopoiii.github.io/chai/json/): `chai status --json`, `chai doctor

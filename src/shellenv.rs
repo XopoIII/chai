@@ -30,6 +30,9 @@ pub(crate) fn env_block(config: &Config, shell: Shell) -> String {
         .unwrap_or("https://daily-cloudcode-pa.googleapis.com");
     let lines = [
         ("CLOUD_CODE_URL", cloud),
+        // Antigravity's CLI and extension backend honour this variable; keep
+        // every shell started under chai off the telemetry path.
+        ("ANTIGRAVITY_DISABLE_TELEMETRY", "1"),
         ("HTTPS_PROXY", url.as_str()),
         ("HTTP_PROXY", url.as_str()),
         ("ALL_PROXY", url.as_str()),
@@ -194,6 +197,7 @@ mod tests {
         assert!(block.contains("  export HTTPS_PROXY="));
         assert!(block.contains("  export ALL_PROXY=\"http://127.0.0.1:8899\""));
         assert!(block.contains("  export all_proxy=\"http://127.0.0.1:8899\""));
+        assert!(block.contains("  export ANTIGRAVITY_DISABLE_TELEMETRY=\"1\""));
         let fish = env_block(&Config::default(), Shell::Fish);
         assert!(fish.contains("nc -z -w 1 127.0.0.1 8899"));
         assert!(fish.contains("    set -gx HTTPS_PROXY \""));
