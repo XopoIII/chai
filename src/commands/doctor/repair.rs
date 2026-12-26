@@ -237,15 +237,7 @@ pub(super) fn repair(style: &Style, config: &Config) {
     }
 
     fixed |= repair_patches(style);
-    let (kind, label, detail) = crate::commands::steps::telemetry_row();
-    match kind {
-        'o' => {
-            style.ok(&label, &detail);
-            fixed = true;
-        }
-        'i' => style.info(&label, &detail),
-        _ => style.warn(&label, &detail),
-    }
+    fixed |= crate::commands::steps::report_telemetry(style);
 
     if !fixed {
         style.info("repair", "nothing to repair");

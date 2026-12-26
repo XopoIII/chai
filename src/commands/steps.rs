@@ -252,6 +252,25 @@ pub(crate) fn repair_rows(
     rows
 }
 
+/// Reports the default telemetry row, returning true when a change was written.
+pub(crate) fn report_telemetry(style: &Style) -> bool {
+    let (kind, label, detail) = telemetry_row();
+    match kind {
+        'o' => {
+            style.ok(&label, &detail);
+            true
+        }
+        'i' => {
+            style.info(&label, &detail);
+            false
+        }
+        _ => {
+            style.warn(&label, &detail);
+            false
+        }
+    }
+}
+
 /// Applies the default telemetry opt-out for Codex CLI; the shell block and
 /// child environment carry the exports for Antigravity and other CLIs.
 pub(crate) fn telemetry_row() -> (char, String, String) {
