@@ -137,15 +137,15 @@ fn cli_1_6_4_quota_credit_and_prepaid_messages_are_classified() {
             "{quota}"
         );
     }
-    for account in [
+    for message in [
         "Your organization's prepaid balance is insufficient. Contact your administrator \
          to add funds.",
         "Organization prepaid wallet is empty",
     ] {
         assert_eq!(
-            classify(&outcome(Some(1), account, false)),
+            classify(&outcome(Some(1), message, false)),
             Some(Failure::Account),
-            "{account}"
+            "{message}"
         );
     }
 }
