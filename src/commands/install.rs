@@ -280,7 +280,6 @@ pub(crate) fn uninstall(style: &Style, args: &Args) -> ExitCode {
         );
     }
     style.banner("full removal");
-    #[cfg(not(windows))]
     let home = user_home();
     let mut failures = 0;
 
