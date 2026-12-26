@@ -2,24 +2,49 @@
 
 English · [Russian](ru/telemetry.md)
 
-chai sends no telemetry of its own. This command turns off the client-side telemetry of
-the tools chai already routes and patches, without replacing their binaries:
+chai sends no telemetry of its own and turns off the client-side telemetry of the tools
+it routes and patches **by default**. No extra command is needed after an install or
+update; the switches can be inspected and changed explicitly:
 
 ```sh
 chai telemetry              # show the current state
-chai telemetry off          # disable Codex analytics, OTLP metrics and feedback
+chai telemetry off          # re-apply the default Codex switches
 chai telemetry off --strict # also disable Statsig feature gates
-chai telemetry restore      # put the original Codex config back
+chai telemetry restore      # put the original Codex config back and keep it on
 ```
+
+The default is applied by `chai install`, `chai update`, `chai patch apply`,
+`chai doctor --fix` and `chai exec`. `chai telemetry restore` records an explicit opt-out,
+so later installs and updates leave the restored config alone until `chai telemetry off`
+is run again. `chai uninstall` removes the opt-out marker and restores the original file.
 
 Region checks are not part of this page. The Codex CLI has no client-side country gate;
 OpenAI answers on the server. chai fixes the network layer only; see
 [ChatGPT is not available in your country](chatgpt-not-available-in-your-country.md).
 
+## Environment switches for every launched tool
+
+The managed shell block that `chai install` writes (`~/.zshenv`, `~/.bash_profile`,
+`~/.config/fish/config.fish`), the WSL proxy block and every child process started by
+chai (`chai run`, `chai check`, `chai exec`) export these variables by default:
+
+| Variable | Value | Covers |
+| --- | --- | --- |
+| `ANTIGRAVITY_DISABLE_TELEMETRY` | `1` | Antigravity CLI and extension backend |
+| `OTEL_SDK_DISABLED` | `true` | any OpenTelemetry SDK exporter |
+| `DO_NOT_TRACK` | `1` | tools following the `DO_NOT_TRACK` convention |
+| `DISABLE_TELEMETRY` | `1` | CLIs honouring the common switch |
+| `DISABLE_ERROR_REPORTING` | `1` | error-reporting clients that ignore the telemetry switch |
+
+In shell files the telemetry exports sit outside the proxy liveness check, so they stay
+set even while the proxy is down. Codex analytics and Statsig event logging are not
+environment variables; the config below owns them.
+
 ## Codex CLI
 
-`chai telemetry off` edits `~/.codex/config.toml` (`$CODEX_HOME/config.toml` when
-`CODEX_HOME` is set) and writes these switches:
+`chai install`, `chai update`, `chai patch apply`, `chai doctor --fix` and `chai exec`
+apply these switches to `~/.codex/config.toml` (`$CODEX_HOME/config.toml` when
+`CODEX_HOME` is set):
 
 | Setting | Value | What it stops |
 | --- | --- | --- |
@@ -38,20 +63,19 @@ off, gated features can disappear or stay at their local defaults.
 The first edit stores the original file under chai's data directory
 (`~/.local/share/chai/telemetry/codex-config.toml.bak` on macOS and Linux) and records a
 hash of what it wrote. `chai telemetry restore` puts the original back byte for byte,
-including removing a file chai created. If the file changed since chai edited it (or the
-backup is missing), both `off --strict` and `restore` refuse and keep the backup; they
-never overwrite unrelated edits. An inline table such as `analytics = { ... }` or a
-duplicate `[otel]` section is also refused instead of being rewritten. `chai uninstall`
-restores the original file together with the other files chai changed.
+including removing a file chai created, and writes an opt-out marker so later installs and
+updates keep telemetry on. If the file changed since chai edited it (or the backup is
+missing), both `off --strict` and `restore` refuse and keep the backup; they never
+overwrite unrelated edits. An inline table such as `analytics = { ... }` or a duplicate
+`[otel]` section is also refused instead of being rewritten.
 
 ## Antigravity CLI and language server
 
-The `agy` CLI and the Antigravity backend read `ANTIGRAVITY_DISABLE_TELEMETRY`. chai sets
-it to `1` in the managed shell block that `chai install` writes, and in every child
-process it starts (`chai run`, `chai check`, `chai exec`). Those children also receive
-`OTEL_SDK_DISABLED=true`. This covers the CLI and the extension backend when they inherit
-chai's environment; an IDE or desktop app started outside that environment must have its
-own telemetry preference turned off.
+The `agy` CLI and the Antigravity backend read `ANTIGRAVITY_DISABLE_TELEMETRY`; chai sets
+it to `1` in every shell block and child environment. The same environment carries the
+generic switches above into the children it starts. This covers the CLI and the extension
+backend when they inherit chai's environment; an IDE or desktop app started outside that
+environment must have its own telemetry preference turned off.
 
 ## What it does not block
 

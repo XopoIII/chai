@@ -12,6 +12,7 @@ use crate::ui::Style;
 pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     let config = Config::load();
     Config::write_default_if_missing();
+    let _ = crate::telemetry::ensure_default();
     let Some(program) = args.passthrough.first().cloned() else {
         style.err("exec", "no command given");
         style.hint("for example: chai exec claude");

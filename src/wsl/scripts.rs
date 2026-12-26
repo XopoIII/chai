@@ -71,6 +71,12 @@ if [ -z "$chai_host" ] || ! chai_up "$chai_host" "$chai_port"; then
     fi
   done
 fi
+# chai: telemetry stays off even when the proxy is down
+export DO_NOT_TRACK=1
+export DISABLE_TELEMETRY=1
+export DISABLE_ERROR_REPORTING=1
+export OTEL_SDK_DISABLED=true
+export ANTIGRAVITY_DISABLE_TELEMETRY=1
 if [ -n "$chai_host" ]; then
   if [ -n "$chai_token" ]; then
     chai_url="http://chai:$chai_token@$chai_host:$chai_port"
@@ -120,6 +126,12 @@ if test -z "$chai_host"; or not _chai_proxy_up "$chai_host" "$chai_port"
         end
     end
 end
+# chai: telemetry stays off even when the proxy is down
+set -gx DO_NOT_TRACK 1
+set -gx DISABLE_TELEMETRY 1
+set -gx DISABLE_ERROR_REPORTING 1
+set -gx OTEL_SDK_DISABLED true
+set -gx ANTIGRAVITY_DISABLE_TELEMETRY 1
 if test -n "$chai_host"
     if test -n "$chai_token"
         set -l chai_url "http://chai:$chai_token@$chai_host:$chai_port"

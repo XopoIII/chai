@@ -98,6 +98,12 @@ fn apply(style: &Style, confirm: bool) -> ExitCode {
     }
     failed |= !patch_servers(style);
     failed |= !patch_gate::apply(style, confirm);
+    let (kind, label, detail) = crate::commands::steps::telemetry_row();
+    match kind {
+        'o' => style.ok(&label, &detail),
+        'i' => style.info(&label, &detail),
+        _ => style.warn(&label, &detail),
+    }
     if failed {
         ExitCode::from(1)
     } else {

@@ -18,7 +18,7 @@ curl -fsSL https://github.com/XopoIII/chai/releases/latest/download/install.sh |
 доказывает путь. `chai check` повторяет этот вердикт в любой момент:
 
 ```text
-  chai 0.48.0
+  chai 0.49.0
   ✓ models  34 available
   ✓ live    the proxied path works end to end
   · relay   45.91.138.24
@@ -51,8 +51,12 @@ DNS, служба, клиент или аккаунт. Он не гадает и
   - одно измерение сети после пароля: протоколы, план маршрутизации и домены, которые
     останутся напрямую, — первый же install говорит, что работает.
 - `chai uninstall` удаляет службу, DNS-правила, блок в shell, бинарник, конфигурацию и логи.
-- `chai telemetry off` выключает аналитику, OTLP и feedback Codex CLI (с бэкапом и
-  `restore`), а chai экспортирует `ANTIGRAVITY_DISABLE_TELEMETRY=1` для `agy`.
+- Телеметрия выключена по умолчанию: `chai install`, `chai update`, `chai patch apply`,
+  `chai doctor --fix` и `chai exec` применяют к Codex CLI ключи аналитики, OTLP и
+  feedback с бэкапом (`chai telemetry restore` возвращает и записывает отказ), а
+  окружение shell, WSL и дочерних процессов экспортирует `DO_NOT_TRACK=1`,
+  `DISABLE_TELEMETRY=1`, `DISABLE_ERROR_REPORTING=1`, `OTEL_SDK_DISABLED=true` и
+  `ANTIGRAVITY_DISABLE_TELEMETRY=1`.
 - Проверено на macOS и на Windows 11 с WSL2 (служба, NRPT, firewall, блоки WSL).
 
 TLS никогда не терминируется. Клиент сам выполняет рукопожатие с настоящим именем хоста;
@@ -181,7 +185,7 @@ cargo build --release --locked
 | `chai revert` | восстановить файлы, записанные в журнале |
 | `chai support [--report]` | записать `chai-support.txt` для баг-репорта (без секретов); `--report` сохраняет те же факты в JSON |
 | `chai patch status\|apply\|restore` | патч проверки аккаунта для `agy`, language server Antigravity и гейта IDE, с бэкапом и откатом |
-| `chai telemetry [status\|off\|restore]` | посмотреть, выключить или восстановить телеметрию Codex CLI и `agy`; `off --strict` также выключает гейты Statsig |
+| `chai telemetry [status\|off\|restore]` | посмотреть, выключить или восстановить телеметрию Codex CLI и `agy` (выключена по умолчанию при установке и обновлении); `off --strict` также выключает гейты Statsig |
 | `chai wsl install\|remove` | повторить или откатить блок прокси и правило firewall в WSL2 |
 
 ### Вывод в терминале

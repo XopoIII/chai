@@ -113,6 +113,10 @@ block to every shell it finds: `~/.zshenv` (zsh), `~/.config/fish/config.fish` (
 
 ```sh
 # >>> chai >>>
+export DO_NOT_TRACK="1"
+export DISABLE_TELEMETRY="1"
+export DISABLE_ERROR_REPORTING="1"
+export OTEL_SDK_DISABLED="true"
 export ANTIGRAVITY_DISABLE_TELEMETRY="1"
 export HTTPS_PROXY="http://127.0.0.1:8899"
 ...
@@ -121,8 +125,9 @@ export HTTPS_PROXY="http://127.0.0.1:8899"
 
 The block is idempotent: reinstalling replaces it instead of adding a second copy. The
 `chai uninstall` path removes exactly the block and leaves the rest of the file untouched.
-The `ANTIGRAVITY_DISABLE_TELEMETRY` export is what keeps `agy` telemetry off in a new
-terminal; see [telemetry](telemetry.md) for the Codex side.
+The telemetry exports stay outside the proxy liveness check, so they are set even when
+the proxy is down; see [telemetry](telemetry.md) for the Codex-side config chai applies by
+default on install and update.
 
 ## Browser access
 

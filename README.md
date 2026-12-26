@@ -20,7 +20,7 @@ its questions a single time: the background service, update checks, and one live
 that proves the path. `chai check` repeats that verdict whenever you want it:
 
 ```text
-  chai 0.48.0
+  chai 0.49.0
   ✓ models  34 available
   ✓ live    the proxied path works end to end
   · relay   45.91.138.24
@@ -53,8 +53,12 @@ without proof.
     domains that stay direct, so the first install already says what works.
 - `chai uninstall` removes the service, the DNS rules, the shell block, the binary, the
   configuration and the logs.
-- `chai telemetry off` disables Codex CLI analytics, OTLP and feedback (backup kept,
-  `restore` reverts it) and chai exports `ANTIGRAVITY_DISABLE_TELEMETRY=1` for `agy`.
+- Telemetry is off by default: `chai install`, `chai update`, `chai patch apply`,
+  `chai doctor --fix` and `chai exec` apply the Codex CLI analytics/OTLP/feedback
+  switches with a backup (`chai telemetry restore` reverts and opts out), and the shell,
+  WSL and child environments export `DO_NOT_TRACK=1`, `DISABLE_TELEMETRY=1`,
+  `DISABLE_ERROR_REPORTING=1`, `OTEL_SDK_DISABLED=true` and
+  `ANTIGRAVITY_DISABLE_TELEMETRY=1`.
 - Verified on macOS and on Windows 11 with WSL2 (service, NRPT, firewall, WSL blocks).
 
 TLS is never terminated. The client performs its own handshake with the real hostname; chai
@@ -182,7 +186,7 @@ cargo build --release --locked
 | `chai revert` | restore files recorded in the journal |
 | `chai support [--report]` | write `chai-support.txt` for a bug report (no secrets); `--report` writes the same facts as JSON |
 | `chai patch status\|apply\|restore` | account-gate patch for `agy`, the Antigravity language server and the IDE gate, with backup and revert |
-| `chai telemetry [status\|off\|restore]` | inspect, disable or restore telemetry for Codex CLI and `agy`; `off --strict` also disables Statsig gates |
+| `chai telemetry [status\|off\|restore]` | inspect, disable or restore telemetry for Codex CLI and `agy` (off by default on install/update); `off --strict` also disables Statsig gates |
 | `chai wsl install\|remove` | repeat or revert the WSL2 proxy block and firewall rule |
 
 ### Terminal output

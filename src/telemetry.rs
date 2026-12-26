@@ -2,10 +2,12 @@
 //!
 //! Codex CLI enforces region on the server, so the only client-side switches
 //! worth owning are its analytics, feedback and OTLP exporters. They live in
-//! `config.toml`; chai records the original file before the first edit so
-//! `chai telemetry restore` puts it back byte for byte. Antigravity's CLI and
-//! backend read `ANTIGRAVITY_DISABLE_TELEMETRY`, which chai exports in its
-//! managed shell block and in every child process it starts.
+//! `config.toml` and are turned off by default on install/update; chai records
+//! the original file before the first edit so `chai telemetry restore` puts it
+//! back byte for byte. Antigravity's CLI and backend read
+//! `ANTIGRAVITY_DISABLE_TELEMETRY`, exported by default in chai's managed
+//! shell block, WSL block and every child process, together with the standard
+//! opt-out variables other CLIs honour.
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -15,6 +17,15 @@ use crate::sha256::Sha256;
 pub(crate) mod toml;
 
 use toml::Setting;
+
+/// Environment switches exported by default to every shell and child process.
+pub(crate) const ENV_VARS: &[(&str, &str)] = &[
+    ("DO_NOT_TRACK", "1"),
+    ("DISABLE_TELEMETRY", "1"),
+    ("DISABLE_ERROR_REPORTING", "1"),
+    ("OTEL_SDK_DISABLED", "true"),
+    ("ANTIGRAVITY_DISABLE_TELEMETRY", "1"),
+];
 
 const STANDARD: [Setting; 5] = [
     Setting {
@@ -87,6 +98,23 @@ fn record_path(data_dir: &Path) -> PathBuf {
 
 fn backup_path(data_dir: &Path) -> PathBuf {
     state_dir(data_dir).join("codex-config.toml.bak")
+}
+
+fn opt_out_path(data_dir: &Path) -> PathBuf {
+    state_dir(data_dir).join("user-opted-out")
+}
+
+/// True when the user explicitly restored telemetry and chai should not
+/// re-apply its default on the next install, update or repair.
+pub(crate) fn opted_out() -> bool {
+    opt_out_path(&crate::config::data_dir()).exists()
+}
+
+fn mark_opt_out(data_dir: &Path) -> Result<(), String> {
+    let marker = opt_out_path(data_dir);
+    ensure_parent(&marker)?;
+    crate::atomic::write_atomic(&marker, b"1\n")
+        .map_err(|error| format!("cannot write {}: {error}", marker.display()))
 }
 
 fn hash_bytes(data: &[u8]) -> String {
@@ -297,13 +325,37 @@ pub(crate) fn off_at(config: &Path, data_dir: &Path, strict: bool) -> Result<Str
 }
 
 /// Applies the switches when Codex CLI is present.
+///
+/// Explicit `chai telemetry off`: clears an earlier opt-out marker and applies
+/// the switches even if the user restored telemetry before.
 pub(crate) fn off(strict: bool) -> Result<String, String> {
     let config = codex_config_path();
     let home = codex_home();
     if !config.exists() && !home.exists() && crate::provider::which("codex").is_none() {
         return Ok("no Codex CLI installation found; nothing to change".to_owned());
     }
-    off_at(&config, &crate::config::data_dir(), strict)
+    let data_dir = crate::config::data_dir();
+    let marker = opt_out_path(&data_dir);
+    if marker.exists() {
+        let _ = std::fs::remove_file(&marker);
+    }
+    off_at(&config, &data_dir, strict)
+}
+
+/// Applies the default telemetry-off state unless the user opted back in.
+///
+/// Called by install, update, patch apply and doctor --fix. The marker is
+/// written only by `chai telemetry restore`; `chai uninstall` removes it.
+pub(crate) fn ensure_default() -> Result<String, String> {
+    if opted_out() {
+        return Ok("left enabled by `chai telemetry restore`; run `chai telemetry off` to disable it again".to_owned());
+    }
+    let config = codex_config_path();
+    let home = codex_home();
+    if !config.exists() && !home.exists() && crate::provider::which("codex").is_none() {
+        return Ok("no Codex CLI installation found; nothing to change".to_owned());
+    }
+    off_at(&config, &crate::config::data_dir(), false)
 }
 
 /// Restores the original Codex config for one config file.
@@ -350,9 +402,15 @@ pub(crate) fn restore_at(config: &Path, data_dir: &Path) -> Result<String, Strin
     ))
 }
 
-/// Restores the Codex config recorded for the current user.
+/// Restores the Codex config recorded for the current user and remembers the
+/// explicit opt-in so later installs and updates keep telemetry on.
 pub(crate) fn restore() -> Result<String, String> {
-    restore_at(&codex_config_path(), &crate::config::data_dir())
+    let data_dir = crate::config::data_dir();
+    let message = restore_at(&codex_config_path(), &data_dir)?;
+    if message.contains("restored") {
+        mark_opt_out(&data_dir)?;
+    }
+    Ok(message)
 }
 
 /// Restores the Codex config recorded for a specific user home during uninstall.
@@ -363,7 +421,10 @@ pub(crate) fn restore_for_home(home: &Path) -> Result<String, String> {
             || home.join(".codex").join("config.toml"),
             |value| PathBuf::from(value).join("config.toml"),
         );
-    restore_at(&config, &user_data_dir(home))
+    let data_dir = user_data_dir(home);
+    let message = restore_at(&config, &data_dir)?;
+    let _ = std::fs::remove_file(opt_out_path(&data_dir));
+    Ok(message)
 }
 
 #[cfg(not(windows))]

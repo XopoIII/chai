@@ -237,6 +237,7 @@ pub(crate) fn repair_rows(
     rows.push((kind, label, detail));
     let (kind, label, detail) = patch_ide_gate_row(style, args);
     rows.push((kind, label, detail));
+    rows.push(telemetry_row());
     #[cfg(windows)]
     match crate::environment::clean_registry_proxies(config) {
         Ok(0) => {}
@@ -249,6 +250,21 @@ pub(crate) fn repair_rows(
     }
     rows.extend(sync_lists_rows(style, config));
     rows
+}
+
+/// Applies the default telemetry opt-out for Codex CLI; the shell block and
+/// child environment carry the exports for Antigravity and other CLIs.
+pub(crate) fn telemetry_row() -> (char, String, String) {
+    match crate::telemetry::ensure_default() {
+        Ok(message) if message.starts_with("no Codex CLI") => {
+            ('i', "telemetry".to_owned(), message)
+        }
+        Ok(message) if message.starts_with("left enabled") => {
+            ('i', "telemetry".to_owned(), message)
+        }
+        Ok(message) => ('o', "telemetry".to_owned(), message),
+        Err(error) => ('!', "telemetry".to_owned(), error),
+    }
 }
 
 /// Refreshes the user-level relay and provider caches so `doctor` and

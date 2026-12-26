@@ -30,9 +30,6 @@ pub(crate) fn env_block(config: &Config, shell: Shell) -> String {
         .unwrap_or("https://daily-cloudcode-pa.googleapis.com");
     let lines = [
         ("CLOUD_CODE_URL", cloud),
-        // Antigravity's CLI and extension backend honour this variable; keep
-        // every shell started under chai off the telemetry path.
-        ("ANTIGRAVITY_DISABLE_TELEMETRY", "1"),
         ("HTTPS_PROXY", url.as_str()),
         ("HTTP_PROXY", url.as_str()),
         ("ALL_PROXY", url.as_str()),
@@ -43,8 +40,20 @@ pub(crate) fn env_block(config: &Config, shell: Shell) -> String {
         ("no_proxy", "localhost,127.0.0.1,::1"),
     ];
     let port = config.proxy_port;
-    let mut out =
-        format!("{BEGIN}\n# chai background proxy; `chai uninstall` removes this block\n");
+    let mut out = format!(
+        "{BEGIN}\n# chai background proxy and telemetry opt-out; `chai uninstall` removes this block\n"
+    );
+    // Telemetry stays off even while the proxy is down.
+    for (key, value) in crate::telemetry::ENV_VARS {
+        match shell {
+            Shell::Posix => {
+                let _ = writeln!(out, "export {key}=\"{value}\"");
+            }
+            Shell::Fish => {
+                let _ = writeln!(out, "set -gx {key} \"{value}\"");
+            }
+        }
+    }
     match shell {
         Shell::Posix => {
             if !config.fail_closed {
@@ -197,11 +206,28 @@ mod tests {
         assert!(block.contains("  export HTTPS_PROXY="));
         assert!(block.contains("  export ALL_PROXY=\"http://127.0.0.1:8899\""));
         assert!(block.contains("  export all_proxy=\"http://127.0.0.1:8899\""));
-        assert!(block.contains("  export ANTIGRAVITY_DISABLE_TELEMETRY=\"1\""));
+        assert!(block.contains("export DO_NOT_TRACK=\"1\""));
+        assert!(block.contains("export DISABLE_TELEMETRY=\"1\""));
+        assert!(block.contains("export DISABLE_ERROR_REPORTING=\"1\""));
+        assert!(block.contains("export OTEL_SDK_DISABLED=\"true\""));
+        for (key, value) in crate::telemetry::ENV_VARS {
+            assert!(block.contains(&format!("export {key}=\"{value}\"")));
+        }
+        let telemetry = block.find("export DO_NOT_TRACK").expect("telemetry line");
+        let guard = block.find("if ! command -v nc").expect("guard");
+        assert!(
+            telemetry < guard,
+            "telemetry exports must stay outside the proxy guard"
+        );
         let fish = env_block(&Config::default(), Shell::Fish);
         assert!(fish.contains("nc -z -w 1 127.0.0.1 8899"));
         assert!(fish.contains("    set -gx HTTPS_PROXY \""));
         assert!(fish.contains("    set -gx ALL_PROXY \""));
+        assert!(fish.contains("set -gx ANTIGRAVITY_DISABLE_TELEMETRY \"1\""));
+        assert!(
+            fish.find("set -gx DO_NOT_TRACK").expect("fish telemetry")
+                < fish.find("if not command -q nc").expect("fish guard")
+        );
     }
 
     #[test]

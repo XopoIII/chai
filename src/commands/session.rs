@@ -122,10 +122,11 @@ pub(crate) fn apply_environment(child: &mut Process, config: &Config, proxy: Opt
     {
         child.env("CLOUD_CODE_URL", url);
     }
-    // Antigravity reads its own switch, and the standard OTel switch covers
-    // an exporter that ignores it. Both stay scoped to chai's child process.
-    child.env("ANTIGRAVITY_DISABLE_TELEMETRY", "1");
-    child.env("OTEL_SDK_DISABLED", "true");
+    // Every child launched by chai inherits the opt-out switches for
+    // Antigravity and for CLIs that honour the standard variables.
+    for (key, value) in crate::telemetry::ENV_VARS {
+        child.env(key, value);
+    }
 }
 
 /// The reason a probe failed, as the CLI shows it.

@@ -371,6 +371,11 @@ mod tests {
         assert!(script.contains("https://example.test"));
         assert!(script.contains("export ALL_PROXY=\"$HTTPS_PROXY\""));
         assert!(script.contains("set -gx ALL_PROXY \"$HTTPS_PROXY\""));
+        assert!(script.contains("export DO_NOT_TRACK=1"));
+        assert!(script.contains("export OTEL_SDK_DISABLED=true"));
+        assert!(script.contains("export ANTIGRAVITY_DISABLE_TELEMETRY=1"));
+        assert!(script.contains("set -gx DO_NOT_TRACK 1"));
+        assert!(script.contains("set -gx OTEL_SDK_DISABLED true"));
         assert!(script.contains("wslinfo --networking-mode"));
         assert!(!script.contains("{{"));
     }

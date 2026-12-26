@@ -5,6 +5,28 @@ All notable changes to chai are recorded here. The format follows
 [semantic versioning](https://semver.org/). The Russian mirror is
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.49.0 - 2026-12-26
+
+### Added
+
+- Telemetry is off by default for every tool chai launches or patches. The managed
+  shell block, the WSL proxy block and every child process (`chai run`, `chai check`,
+  `chai exec`) export `DO_NOT_TRACK=1`, `DISABLE_TELEMETRY=1`,
+  `DISABLE_ERROR_REPORTING=1`, `OTEL_SDK_DISABLED=true` and
+  `ANTIGRAVITY_DISABLE_TELEMETRY=1`; in shell files these exports sit outside the proxy
+  liveness check.
+- `chai install`, `chai update`, `chai patch apply`, `chai doctor --fix` and
+  `chai exec` apply the Codex CLI telemetry switches automatically, with the same
+  backup, hash check and refusal of unsupported TOML shapes.
+- `chai telemetry restore` records an opt-out marker so later installs and updates keep
+  telemetry on until `chai telemetry off` is run again; `chai uninstall` removes the
+  marker and restores the original config. `chai telemetry status` shows the marker.
+
+### Changed
+
+- `docs/telemetry.md` and its Russian mirror describe the default-off behaviour and the
+  exported variables; `docs/service.md` and both READMEs show the shell-block exports.
+
 ## 0.48.0 - 2026-12-26
 
 ### Added

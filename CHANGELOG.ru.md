@@ -5,6 +5,29 @@
 [семантическое версионирование](https://semver.org/). Английский оригинал:
 [CHANGELOG.md](CHANGELOG.md).
 
+## 0.49.0 - 2026-12-26
+
+### Добавлено
+
+- Телеметрия выключена по умолчанию для всех инструментов, которые запускает или патчит
+  chai. Управляемый блок shell, WSL-блок прокси и каждый дочерний процесс (`chai run`,
+  `chai check`, `chai exec`) экспортируют `DO_NOT_TRACK=1`, `DISABLE_TELEMETRY=1`,
+  `DISABLE_ERROR_REPORTING=1`, `OTEL_SDK_DISABLED=true` и
+  `ANTIGRAVITY_DISABLE_TELEMETRY=1`; в файлах shell этот экспорт стоит вне проверки
+  доступности прокси.
+- `chai install`, `chai update`, `chai patch apply`, `chai doctor --fix` и `chai exec`
+  применяют ключи телеметрии Codex CLI автоматически, с тем же бэкапом, проверкой хэша и
+  отказом от неподдерживаемых форм TOML.
+- `chai telemetry restore` записывает маркер отказа, поэтому следующие установки и
+  обновления оставляют телеметрию включённой до нового `chai telemetry off`;
+  `chai uninstall` удаляет маркер и возвращает исходный конфиг. `chai telemetry status`
+  показывает маркер.
+
+### Изменено
+
+- `docs/telemetry.md` и русское зеркало описывают выключение по умолчанию и экспортируемые
+  переменные; `docs/service.md` и оба README показывают новый экспорт в блоке shell.
+
 ## 0.48.0 - 2026-12-26
 
 ### Добавлено

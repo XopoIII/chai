@@ -144,11 +144,14 @@ fn restore_for_home_reads_the_user_data_directory() {
     std::fs::create_dir_all(config.parent().expect("parent")).expect("dir");
     std::fs::write(&config, "x = 1\n").expect("config");
     off_at(&config, &data, false).expect("off");
+    mark_opt_out(&data).expect("marker");
+    assert!(opt_out_path(&data).exists());
     let message = restore_for_home(&root).expect("restore");
     assert!(message.contains("restored"), "{message}");
     assert_eq!(
         std::fs::read_to_string(&config).expect("restored"),
         "x = 1\n"
     );
+    assert!(!opt_out_path(&data).exists());
     let _ = std::fs::remove_dir_all(&root);
 }
