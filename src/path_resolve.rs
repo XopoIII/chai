@@ -123,6 +123,7 @@ mod tests {
         assert!(readonly_snap(Path::new(
             "/var/lib/snapd/snap/antigravity/current/resources/bin/language_server"
         )));
+        #[cfg(windows)]
         assert!(readonly_snap(Path::new(
             r"\\wsl.localhost\Ubuntu\snap\antigravity\current\resources\app.asar"
         )));
