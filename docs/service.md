@@ -193,6 +193,12 @@ Reinstalling rewrites the block in place, so after upgrading to a release that c
 run `chai wsl install` once; the daily auto-update replaces only the binary. `chai wsl
 remove` deletes the block and the firewall rule.
 
+Only running distributions are touched by default. Reading `\\wsl.localhost` or running a
+command through `wsl.exe -d` starts a stopped distribution, so `chai install`, `chai update`,
+`chai doctor`, `chai patch` and `chai wsl install|remove` name stopped distributions as
+skipped instead of waking them. `chai wsl install --all` or `CHAI_WSL_INCLUDE_STOPPED=1`
+includes them when you do want them configured, and starts them once.
+
 ## Replacing another bypass tool
 
 chai can run next to the tool you already use, then take over once that tool is gone.

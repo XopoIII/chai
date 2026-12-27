@@ -5,6 +5,30 @@ All notable changes to chai are recorded here. The format follows
 [semantic versioning](https://semver.org/). The Russian mirror is
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.50.0 - 2026-12-27
+
+### Added
+
+- WSL discovery and diagnostics no longer start stopped distributions. `chai wsl install
+  --all` or `CHAI_WSL_INCLUDE_STOPPED=1` includes them, with a clear warning that this
+  starts them; `chai install`, `chai update`, `chai doctor`, `chai patch` and `chai wsl`
+  touch only running distributions by default and name the skipped ones.
+- Linux Snap installs are discovered for the Antigravity app, language server and `agy`
+  (`/snap/antigravity/current`, `/var/lib/snapd/snap/antigravity/current`, `/snap/bin/agy`),
+  and `chai patch apply` refuses a read-only Snap mount with a clear message instead of a
+  raw write error. `chai patch` also discovers `~/.antigravity-hub-server/bin/<version>/`
+  language servers, `~/.gemini/bin/agy`, `~/.antigravity/antigravity/bin/agy` and
+  `~/.antigravity/bin/agy`, honours `AGY_CLI_BIN`, and resolves a `<launcher>.real` sibling.
+
+### Fixed
+
+- The adaptive free-tier decoder now handles builds where `checkFreeTierEligibility` uses a
+  forward-skip loop instead of a backward one: it takes the single loop's smallest exit and
+  analyzes only the bounded window after it for the selected-tier gate. Two such loops are
+  reported as ambiguous instead of guessed.
+- Documentation: `AGY_CLI_DISABLE_AUTO_UPDATE` must be visible to the IDE that starts `agy`,
+  and why chai does not patch Gemini Desktop or use host-resolver blackhole rules.
+
 ## 0.49.0 - 2026-12-26
 
 ### Added

@@ -34,8 +34,8 @@ of Antigravity or of chai does not leave a stock binary behind for long.
 
 | Target | Where it lives | Method |
 | --- | --- | --- |
-| `agy` / `agy.exe` | every installation on `PATH`, `~/.antigravity/bin`, `Programs\*\bin`, IDE extension folders; Homebrew and shell wrappers are resolved to the binary they exec | the known login and consumer-plan branch signatures, the semantic `gopclntab` login and consumer-plan gate analyzers, the adaptive free-tier branch decoder, and on 2.40+/1.6+ the `authclient.unifiedLoginEnabled` entry forced to return false and every inlined `env.IsOnOrDefault("AGY_UNIFIED_LOGIN", true)` site flipped to false |
-| `language_server` / `language_server.exe` and the extension backend `~/.gemini/bin/agy` (`--hub`) | `Programs\*\resources\bin`, `~/.antigravity-server/bin/<version>/`, `~/.antigravity-server-insiders/bin/<version>/`, VS Code-family extension folders, Remote-SSH server pins, inside the macOS bundle, `/opt` and `~/Applications` on Linux, `~/.gemini/bin/agy`; a wrapper's `.bin` sibling is preferred | every `ineligible` literal renamed to `inexigible`; on 2.40+ also `license_required` / `licenseRequired`; on 2.40+/1.6+ the `authclient.unifiedLoginEnabled` entry forced to return false |
+| `agy` / `agy.exe` | every installation on `PATH`, `AGY_CLI_BIN`, `~/.local/bin`, `~/.gemini/bin`, `~/.antigravity/antigravity/bin`, `~/.antigravity/bin`, `Programs\*\bin`, `/opt/homebrew/bin`, `/usr/local/bin`, `/usr/bin`, `/snap/bin`, IDE extension folders; Homebrew and shell wrappers and a `<name>.real` sibling are resolved to the native binary | the known login and consumer-plan branch signatures, the semantic `gopclntab` login and consumer-plan gate analyzers, the adaptive free-tier branch decoder, and on 2.40+/1.6+ the `authclient.unifiedLoginEnabled` entry forced to return false and every inlined `env.IsOnOrDefault("AGY_UNIFIED_LOGIN", true)` site flipped to false |
+| `language_server` / `language_server.exe` and the extension backend `~/.gemini/bin/agy` (`--hub`) | `Programs\*\resources\bin`, `~/.antigravity-server/bin/<version>/`, `~/.antigravity-server-insiders/bin/<version>/`, `~/.antigravity-hub-server/bin/<version>/`, VS Code-family extension folders, Remote-SSH server pins, inside the macOS bundle, `/opt`, `/snap/antigravity/current`, `/var/lib/snapd/snap/antigravity/current` and `~/Applications` on Linux, `~/.gemini/bin/agy`; a wrapper's `.bin` sibling is preferred | every `ineligible` literal renamed to `inexigible`; on 2.40+ also `license_required` / `licenseRequired`; on 2.40+/1.6+ the `authclient.unifiedLoginEnabled` entry forced to return false |
 | IDE `main.js` / `app.asar` | `resources/app/out/.../main.js`, `app.asar` with IDE entries, extension `extension.js` | the expression after `resetIsTierGCPTos()` is replaced with `true` and space padding, keeping the file and archive length |
 
 After the IDE gate is patched or restored, chai removes the VS Code bytecode caches
@@ -63,7 +63,10 @@ it directly; the consumer-plan gate runs a callback and one more check first). O
 flag comparison becomes NOPs so the earlier `test reg,reg` keeps the eligible jump taken; on
 arm64 the flag load becomes `mov wF,#1`. Registers and stack offsets are free to change.
 The adaptive free-tier decoder then covers the branch inside `checkFreeTierEligibility` and
-`ValidateAndOnboardAccount`. On 2.40+ and CLI 1.6+ the patch also locates
+`ValidateAndOnboardAccount`. When a build moves the check into a forward-skip loop inside
+`checkFreeTierEligibility`, the decoder locates the single loop, takes its smallest exit and
+analyzes only the bounded window after it for the selected-tier gate; two such loops are
+reported as ambiguous instead of guessed. On 2.40+ and CLI 1.6+ the patch also locates
 `authclient.unifiedLoginEnabled` through the Go symbol table, verifies the
 `AGY_UNIFIED_LOGIN` literal and the `os.Getenv` → `strings.TrimSpace` → `strings.ToLower`
 call chain, and forces the entry to return false so the built-in sign-in uses the classic
@@ -98,14 +101,18 @@ entry carries `integrity` metadata are refused instead of rewritten.
 
 - Windows: `%LOCALAPPDATA%\Programs\*\resources\bin\language_server.exe`.
 - The WSL side of a Windows install: `~/.antigravity-server/bin/<version>/language_server`
-  for every distribution and for the root and ordinary home directories, reached through
-  `\\wsl.localhost`.
+  for every running distribution and for the root and ordinary home directories, reached
+  through `\\wsl.localhost`. Stopped distributions are not read, because touching their UNC
+  path starts them.
 - macOS: `/Applications/Antigravity.app/Contents/Resources/bin/language_server` and the
   user's own `Applications` folder. A Homebrew cask `agy` symlink is resolved through its
   `.homebrew-command-wrappers` script to the real binary beside it.
-- Linux: `/opt/antigravity`, `/opt/Antigravity`, `/usr/share/antigravity`, the
+- Linux: `/opt/antigravity`, `/opt/Antigravity`, `/usr/share/antigravity`, the Snap mounts
+  `/snap/antigravity/current` and `/var/lib/snapd/snap/antigravity/current`, the
   `~/Applications` installs (including the `antigravity-app` launcher) and install roots
-  found through `PATH`.
+  found through `PATH`. Snap mounts are read-only: they are listed for `chai patch status`,
+  and `chai patch apply` refuses them with a clear message instead of a write error.
+- The Remote-SSH hub server: `~/.antigravity-hub-server/bin/<version>/language_server`.
 - A language-server wrapper is skipped when a sibling `.bin` binary exists; the `.bin`
   file is patched instead.
 - VS Code-family extension folders under `~/.vscode`, `~/.vscode-insiders`, `~/.cursor`,

@@ -168,6 +168,10 @@ fn install_roots() -> Vec<PathBuf> {
             "/opt/Antigravity IDE",
             "/usr/share/antigravity",
             "/usr/lib/antigravity",
+            "/snap/antigravity/current",
+            "/snap/antigravity/current/usr/share/antigravity",
+            "/var/lib/snapd/snap/antigravity/current",
+            "/var/lib/snapd/snap/antigravity/current/usr/share/antigravity",
         ] {
             let path = PathBuf::from(path);
             if path.is_dir() {

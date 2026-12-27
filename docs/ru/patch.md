@@ -35,8 +35,8 @@ chai patch restore    # вернуть оригиналы (--yes)
 
 | Цель | Где лежит | Метод |
 | --- | --- | --- |
-| `agy` / `agy.exe` | все установки в `PATH`, `~/.antigravity/bin`, `Programs\*\bin`, папки расширений IDE; Homebrew- и shell-обёртки разрешаются к бинарнику, который они запускают | известные сигнатуры входа и consumer-plan, семантические анализаторы входа и consumer-plan через `gopclntab`, адаптивный декодер ветки free-tier, а на 2.40+/1.6+ принудительный возврат `false` во входе `authclient.unifiedLoginEnabled` и перевод всех инлайн-вызовов `env.IsOnOrDefault("AGY_UNIFIED_LOGIN", true)` в `false` |
-| `language_server` / `language_server.exe` и бэкенд расширения `~/.gemini/bin/agy` (`--hub`) | `Programs\*\resources\bin`, `~/.antigravity-server/bin/<версия>/`, `~/.antigravity-server-insiders/bin/<версия>/`, папки расширений VS Code-семейства, установки Remote-SSH, внутри бандла macOS, `/opt` и `~/Applications` в Linux, `~/.gemini/bin/agy`; при наличии `.bin`-соседа у обёртки выбирается он | каждый литерал `ineligible` переименовывается в `inexigible`; на 2.40+ также `license_required` / `licenseRequired`; на 2.40+/1.6+ вход `authclient.unifiedLoginEnabled` принудительно возвращает `false` |
+| `agy` / `agy.exe` | все установки в `PATH`, `AGY_CLI_BIN`, `~/.local/bin`, `~/.gemini/bin`, `~/.antigravity/antigravity/bin`, `~/.antigravity/bin`, `Programs\*\bin`, `/opt/homebrew/bin`, `/usr/local/bin`, `/usr/bin`, `/snap/bin`, папки расширений IDE; Homebrew- и shell-обёртки и сосед `<name>.real` разрешаются к нативному бинарнику | известные сигнатуры входа и consumer-plan, семантические анализаторы входа и consumer-plan через `gopclntab`, адаптивный декодер ветки free-tier, а на 2.40+/1.6+ принудительный возврат `false` во входе `authclient.unifiedLoginEnabled` и перевод всех инлайн-вызовов `env.IsOnOrDefault("AGY_UNIFIED_LOGIN", true)` в `false` |
+| `language_server` / `language_server.exe` и бэкенд расширения `~/.gemini/bin/agy` (`--hub`) | `Programs\*\resources\bin`, `~/.antigravity-server/bin/<версия>/`, `~/.antigravity-server-insiders/bin/<версия>/`, `~/.antigravity-hub-server/bin/<версия>/`, папки расширений VS Code-семейства, установки Remote-SSH, внутри бандла macOS, `/opt`, `/snap/antigravity/current`, `/var/lib/snapd/snap/antigravity/current` и `~/Applications` в Linux, `~/.gemini/bin/agy`; при наличии `.bin`-соседа у обёртки выбирается он | каждый литерал `ineligible` переименовывается в `inexigible`; на 2.40+ также `license_required` / `licenseRequired`; на 2.40+/1.6+ вход `authclient.unifiedLoginEnabled` принудительно возвращает `false` |
 | IDE `main.js` / `app.asar` | `resources/app/out/.../main.js`, `app.asar` с IDE-записями, `extension.js` расширения | выражение после `resetIsTierGCPTos()` заменяется на `true` с добивкой пробелами, длина файла и архива сохраняется |
 
 После патча или отката гейта IDE chai удаляет байткод-кэши VS Code `CachedData` и
@@ -64,8 +64,12 @@ consumer-plan семантически через таблицу символо�
 сравнение флага заменяется NOP-ами, чтобы `test reg,reg` оставлял переход в успешную ветку
 взведённым; на arm64 загрузка флага заменяется на `mov wF,#1`. Регистры и смещения стека
 могут меняться. Адаптивный декодер free-tier затем закрывает ветку внутри
-`checkFreeTierEligibility` и `ValidateAndOnboardAccount`. На 2.40+ и CLI 1.6+ патч также
-находит `authclient.unifiedLoginEnabled` по таблице символов Go, проверяет литерал
+`checkFreeTierEligibility` и `ValidateAndOnboardAccount`. Когда сборка переносит проверку в
+цикл с переходом вперёд внутри `checkFreeTierEligibility`, декодер находит единственный
+такой цикл, берёт его наименьший выход и анализирует только ограниченное окно после него
+для гейта selected-tier; два таких цикла считаются неоднозначностью, а не угадываются.
+На 2.40+ и CLI 1.6+ патч также находит `authclient.unifiedLoginEnabled` по таблице символов
+Go, проверяет литерал
 `AGY_UNIFIED_LOGIN` и цепочку вызовов `os.Getenv` → `strings.TrimSpace` → `strings.ToLower`
 и заставляет вход вернуть `false`, чтобы встроенный вход шёл классическим путём.
 Сборка без этого символа — старый клиент, её существующие гейты не трогаются; символ с
@@ -100,13 +104,18 @@ consumer-plan семантически через таблицу символо�
 
 - Windows: `%LOCALAPPDATA%\Programs\*\resources\bin\language_server.exe`.
 - WSL-сторона установки Windows: `~/.antigravity-server/bin/<версия>/language_server` для
-  каждого дистрибутива и для root и обычных домашних каталогов, через
-  `\\wsl.localhost`.
+  каждого запущенного дистрибутива и для root и обычных домашних каталогов, через
+  `\\wsl.localhost`. Остановленные дистрибутивы не читаются, потому что обращение к их UNC
+  запускает их.
 - macOS: `/Applications/Antigravity.app/Contents/Resources/bin/language_server` и
   пользовательская папка `Applications`. Симлинк `agy` из Homebrew cask разрешается через
   скрипт `.homebrew-command-wrappers` к настоящему бинарнику рядом.
-- Linux: `/opt/antigravity`, `/opt/Antigravity`, `/usr/share/antigravity`, установки в
+- Linux: `/opt/antigravity`, `/opt/Antigravity`, `/usr/share/antigravity`, Snap-монтирования
+  `/snap/antigravity/current` и `/var/lib/snapd/snap/antigravity/current`, установки в
   `~/Applications` (включая лаунчер `antigravity-app`) и корни установки из `PATH`.
+  Snap-монтирования только для чтения: они показываются в `chai patch status`, а
+  `chai patch apply` отказывает им понятным сообщением вместо ошибки записи.
+- Хаб-сервер Remote-SSH: `~/.antigravity-hub-server/bin/<версия>/language_server`.
 - Обёртка language server пропускается, если рядом есть `.bin`; патчится именно `.bin`.
 - Папки расширений `~/.vscode`, `~/.vscode-insiders`, `~/.cursor`, `~/.windsurf`,
   `~/.vscodium` и каталоги Remote-SSH `~/.vscode-server`,

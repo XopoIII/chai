@@ -24,6 +24,38 @@ pub(crate) fn canonicalize(path: &Path) -> std::io::Result<PathBuf> {
     )
 }
 
+/// True for a file inside a Snap mount: `/snap/...`, `/var/lib/snapd/snap/...`
+/// or the same path reached through `\\wsl.localhost\<distro>\snap\...`.
+///
+/// Snap mounts are read-only, so discovery may list them for diagnostics while
+/// an in-place patch must fail with a clear message instead of a raw write
+/// error. A user directory that merely contains `snap` is not matched.
+pub(crate) fn readonly_snap(path: &Path) -> bool {
+    let names: Vec<&str> = path
+        .components()
+        .filter_map(|component| match component {
+            std::path::Component::Normal(name) => name.to_str(),
+            _ => None,
+        })
+        .collect();
+    names.first() == Some(&"snap")
+        || names
+            .windows(4)
+            .any(|window| window == ["var", "lib", "snapd", "snap"])
+        || (names.first() == Some(&"wsl.localhost") && names.get(2) == Some(&"snap"))
+}
+
+/// Refuses an in-place patch of a read-only Snap mount with a clear message.
+pub(crate) fn reject_readonly_snap(path: &Path) -> Result<(), String> {
+    if readonly_snap(path) {
+        return Err(format!(
+            "{} is a read-only Snap install; chai cannot patch it in place",
+            path.display()
+        ));
+    }
+    Ok(())
+}
+
 #[cfg(windows)]
 fn is_untrusted_mount_point(error: &std::io::Error) -> bool {
     error.raw_os_error() == Some(ERROR_UNTRUSTED_MOUNT_POINT)
@@ -81,6 +113,30 @@ mod tests {
 
     fn blocked() -> Error {
         Error::new(ErrorKind::PermissionDenied, "untrusted mount point")
+    }
+
+    #[test]
+    fn snap_mounts_are_recognized_but_user_folders_are_not() {
+        assert!(readonly_snap(Path::new(
+            "/snap/antigravity/current/resources/app.asar"
+        )));
+        assert!(readonly_snap(Path::new(
+            "/var/lib/snapd/snap/antigravity/current/resources/bin/language_server"
+        )));
+        assert!(readonly_snap(Path::new(
+            r"\\wsl.localhost\Ubuntu\snap\antigravity\current\resources\app.asar"
+        )));
+        assert!(!readonly_snap(Path::new(
+            "/opt/antigravity/resources/app.asar"
+        )));
+        assert!(!readonly_snap(Path::new(
+            "/home/user/snap/antigravity/current/resources/app.asar"
+        )));
+        assert!(!readonly_snap(Path::new(
+            "/home/user/projects/snap/README.md"
+        )));
+        assert!(reject_readonly_snap(Path::new("/snap/antigravity/current")).is_err());
+        assert!(reject_readonly_snap(Path::new("/opt/antigravity")).is_ok());
     }
 
     #[test]

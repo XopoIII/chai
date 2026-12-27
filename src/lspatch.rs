@@ -209,6 +209,7 @@ fn counts(path: &Path) -> Result<(usize, usize), String> {
 
 /// Renames every occurrence, keeps a verified backup and writes atomically.
 pub(crate) fn apply(target: &Target) -> Result<Applied, String> {
+    crate::path_resolve::reject_readonly_snap(&target.path)?;
     let _lock = crate::atomic::Lock::acquire(&target.path)?;
     let data = std::fs::read(&target.path)
         .map_err(|error| format!("cannot read {}: {error}", target.path.display()))?;

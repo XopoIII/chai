@@ -118,7 +118,7 @@ fn run() -> ExitCode {
             ExitCode::SUCCESS
         }
         cli::Command::Support => commands::support::run(&style, &args),
-        cli::Command::Wsl => commands::wsl::run(&style, args.service_action.as_deref()),
+        cli::Command::Wsl => commands::wsl::run(&style, args.service_action.as_deref(), args.all),
         cli::Command::Install => commands::install::install(&style, &args),
         cli::Command::Uninstall => commands::install::uninstall(&style, &args),
         cli::Command::Update => commands::update::run(&style, &args),

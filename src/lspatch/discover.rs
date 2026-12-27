@@ -119,9 +119,12 @@ fn windows_paths() -> Vec<PathBuf> {
 /// Windows reaches them over `\\wsl.localhost`, which is slower than a local
 /// disk but works without a helper inside the distribution. Both the default
 /// root account and ordinary home directories are scanned.
+///
+/// Only running distributions are read: touching `\\wsl.localhost` starts a
+/// stopped one.
 #[cfg(windows)]
 fn wsl_paths() -> Vec<PathBuf> {
-    let Ok(distros) = crate::wsl::distros() else {
+    let Ok(distros) = crate::wsl::running_distros() else {
         return Vec::new();
     };
     let mut found = Vec::new();
@@ -142,12 +145,16 @@ fn wsl_paths() -> Vec<PathBuf> {
     found
 }
 
-/// The `bin` directories of the stable and the insiders server install.
+/// The `bin` directories of the stable, insiders and Remote-SSH hub server installs.
 fn installed_server_bins(home: &Path) -> Vec<PathBuf> {
-    ["antigravity-server", "antigravity-server-insiders"]
-        .iter()
-        .map(|name| home.join(format!(".{name}")).join("bin"))
-        .collect()
+    [
+        "antigravity-server",
+        "antigravity-server-insiders",
+        "antigravity-hub-server",
+    ]
+    .iter()
+    .map(|name| home.join(format!(".{name}")).join("bin"))
+    .collect()
 }
 
 /// Each `bin` directory holds one `language_server` per app version.
@@ -302,6 +309,17 @@ fn linux_paths() -> Vec<PathBuf> {
         PathBuf::from("/opt/Antigravity/resources/bin/language_server"),
         PathBuf::from("/usr/share/antigravity/resources/bin/language_server"),
     ];
+    // Snap mounts are read-only; discovery lists them so `chai patch status`
+    // and `apply` can name the install, and apply refuses it with a clear
+    // message instead of a raw write error.
+    for root in [
+        "/snap/antigravity/current",
+        "/snap/antigravity/current/usr/share/antigravity",
+        "/var/lib/snapd/snap/antigravity/current",
+        "/var/lib/snapd/snap/antigravity/current/usr/share/antigravity",
+    ] {
+        found.push(PathBuf::from(root).join("resources/bin/language_server"));
+    }
     if let Some(local) = std::env::var_os("XDG_DATA_HOME") {
         found.push(
             PathBuf::from(local)
@@ -375,11 +393,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_server_install_layout_covers_the_insiders_flavour() {
+    fn the_server_install_layout_covers_the_insiders_and_hub_flavours() {
         let bins = installed_server_bins(Path::new("/home/user"));
-        assert_eq!(bins.len(), 2);
+        assert_eq!(bins.len(), 3);
         assert!(bins[0].ends_with(".antigravity-server/bin"));
         assert!(bins[1].ends_with(".antigravity-server-insiders/bin"));
+        assert!(bins[2].ends_with(".antigravity-hub-server/bin"));
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    #[test]
+    fn linux_paths_include_the_snap_mounts() {
+        let paths = linux_paths();
+        assert!(paths.contains(&PathBuf::from(
+            "/snap/antigravity/current/resources/bin/language_server"
+        )));
+        assert!(paths.contains(&PathBuf::from(
+            "/var/lib/snapd/snap/antigravity/current/resources/bin/language_server"
+        )));
     }
 
     #[test]

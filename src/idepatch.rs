@@ -190,6 +190,7 @@ pub(crate) fn apply_stopping(target: &Target) -> Result<Applied, String> {
 }
 
 fn apply_with(target: &Target, close_owner: bool) -> Result<Applied, String> {
+    crate::path_resolve::reject_readonly_snap(&target.path)?;
     let _lock = crate::atomic::Lock::acquire(&target.path)?;
     let data = std::fs::read(&target.path)
         .map_err(|error| format!("cannot read {}: {error}", target.path.display()))?;

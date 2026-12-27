@@ -5,15 +5,16 @@ use std::process::ExitCode;
 use crate::ui::Style;
 use crate::wsl;
 
-/// Installs or removes the block inside every distribution.
-pub(crate) fn run(style: &Style, action: Option<&str>) -> ExitCode {
+/// Installs or removes the block inside every running distribution; `all` also
+/// touches stopped ones, which starts them.
+pub(crate) fn run(style: &Style, action: Option<&str>, all: bool) -> ExitCode {
     if !wsl::available() {
         style.info("wsl", "WSL integration is only available on Windows");
         return ExitCode::SUCCESS;
     }
     match action.unwrap_or("install") {
-        "install" => report(style, wsl::install(style)),
-        "remove" => report(style, wsl::remove(style)),
+        "install" => report(style, wsl::install_with(style, all)),
+        "remove" => report(style, wsl::remove_with(style, all)),
         other => {
             style.err("wsl", &format!("unknown action: {other}"));
             style.hint("use install or remove");

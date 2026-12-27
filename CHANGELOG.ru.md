@@ -5,6 +5,33 @@
 [семантическое версионирование](https://semver.org/). Английский оригинал:
 [CHANGELOG.md](CHANGELOG.md).
 
+## 0.50.0 - 2026-12-27
+
+### Добавлено
+
+- Обнаружение и диагностика WSL больше не запускают остановленные дистрибутивы.
+  `chai wsl install --all` или `CHAI_WSL_INCLUDE_STOPPED=1` включает их с явным
+  предупреждением, что это их запустит; `chai install`, `chai update`, `chai doctor`,
+  `chai patch` и `chai wsl` по умолчанию трогают только запущенные дистрибутивы и
+  называют пропущенные.
+- Установки Snap в Linux находятся для приложения Antigravity, language server и `agy`
+  (`/snap/antigravity/current`, `/var/lib/snapd/snap/antigravity/current`, `/snap/bin/agy`),
+  а `chai patch apply` отказывает read-only Snap-монтированию понятным сообщением вместо
+  ошибки записи. `chai patch` также находит language server в
+  `~/.antigravity-hub-server/bin/<версия>/`, `agy` в `~/.gemini/bin/agy`,
+  `~/.antigravity/antigravity/bin/agy` и `~/.antigravity/bin/agy`, учитывает `AGY_CLI_BIN`
+  и разрешает соседний `<launcher>.real`.
+
+### Исправлено
+
+- Адаптивный декодер free-tier теперь обрабатывает сборки, где
+  `checkFreeTierEligibility` использует цикл с переходом вперёд вместо обратного: он берёт
+  наименьший выход единственного цикла и анализирует только ограниченное окно после него
+  для гейта selected-tier. Два таких цикла считаются неоднозначностью, а не угадываются.
+- Документация: `AGY_CLI_DISABLE_AUTO_UPDATE` должна быть видна IDE, которая запускает
+  `agy`, и почему chai не патчит Gemini Desktop и не использует правила-«чёрные дыры»
+  для резолвера.
+
 ## 0.49.0 - 2026-12-26
 
 ### Добавлено

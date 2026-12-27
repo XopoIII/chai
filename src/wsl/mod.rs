@@ -11,6 +11,12 @@ use std::path::PathBuf;
 use crate::config::Config;
 use crate::ui::Style;
 
+#[cfg(any(windows, test))]
+mod list;
+#[cfg(windows)]
+pub(crate) use list::running_distros;
+#[cfg(windows)]
+use list::{distros, flag_value, select_distros};
 mod scripts;
 use scripts::{INSTALL_SCRIPT, REMOVE_SCRIPT};
 
@@ -19,8 +25,14 @@ pub(crate) fn available() -> bool {
     cfg!(windows) && crate::provider::has_cmd("wsl")
 }
 
-/// Writes the proxy block into every installed distribution.
+/// Writes the proxy block into every running distribution.
+#[cfg(windows)]
 pub(crate) fn install(style: &Style) -> Result<(), String> {
+    install_with(style, false)
+}
+
+/// Writes the proxy block; `include_stopped` also starts stopped distributions.
+pub(crate) fn install_with(style: &Style, include_stopped: bool) -> Result<(), String> {
     let config = install_config();
     if config.wsl_token.is_none() {
         style.warn(
@@ -31,7 +43,13 @@ pub(crate) fn install(style: &Style) -> Result<(), String> {
     }
     firewall(style, true);
     let script = install_script(&config);
-    run(style, &script, "proxy block written")
+    run(
+        style,
+        &script,
+        "proxy block written",
+        include_stopped,
+        "install",
+    )
 }
 
 /// The config the service reads, so the block and the proxy agree on the port.
@@ -119,10 +137,22 @@ fn fish_quote(text: &str) -> String {
     text.replace('\\', r"\\").replace('\'', r"\'")
 }
 
-/// Removes the proxy block from every installed distribution.
+/// Removes the proxy block from every running distribution.
+#[cfg(windows)]
 pub(crate) fn remove(style: &Style) -> Result<(), String> {
+    remove_with(style, false)
+}
+
+/// Removes the proxy block; `include_stopped` also starts stopped distributions.
+pub(crate) fn remove_with(style: &Style, include_stopped: bool) -> Result<(), String> {
     firewall(style, false);
-    run(style, REMOVE_SCRIPT, "proxy block removed")
+    run(
+        style,
+        REMOVE_SCRIPT,
+        "proxy block removed",
+        include_stopped,
+        "remove",
+    )
 }
 
 /// Allows the WSL subnet (NAT mode) or loopback (mirrored mode) to reach the
@@ -198,15 +228,42 @@ fn rule_exists(rule: &str) -> bool {
 fn firewall(_style: &Style, _add: bool) {}
 
 #[cfg(windows)]
-fn run(style: &Style, script: &str, done: &str) -> Result<(), String> {
-    let distros = distros()?;
-    if distros.is_empty() {
+fn run(
+    style: &Style,
+    script: &str,
+    done: &str,
+    include_stopped: bool,
+    action: &str,
+) -> Result<(), String> {
+    let installed = distros()?;
+    if installed.is_empty() {
         style.info("wsl", "no distribution installed");
+        return Ok(());
+    }
+    let include_stopped =
+        include_stopped || std::env::var("CHAI_WSL_INCLUDE_STOPPED").is_ok_and(|v| flag_value(&v));
+    let (targets, skipped) = if include_stopped {
+        (installed, Vec::new())
+    } else {
+        let running = running_distros()?;
+        select_distros(&installed, &running, false)
+    };
+    if !skipped.is_empty() {
+        style.info(
+            "wsl",
+            &format!("stopped distributions skipped: {}", skipped.join(", ")),
+        );
+        style.hint(&format!(
+            "run `chai wsl {action} --all` (or set CHAI_WSL_INCLUDE_STOPPED=1) to include them; \
+             that starts them"
+        ));
+    }
+    if targets.is_empty() {
         return Ok(());
     }
     let encoded = base64(script.as_bytes());
     let command = format!("echo {encoded} | base64 -d | sh");
-    for distro in distros {
+    for distro in targets {
         let output = crate::provider::system_command("wsl.exe")
             .args(["-d", &distro, "-e", "sh", "-c", &command])
             .output()
@@ -248,16 +305,24 @@ fn report(style: &Style, distro: &str, done: &str, stdout: &[u8]) {
 }
 
 #[cfg(not(windows))]
-fn run(_style: &Style, _script: &str, _done: &str) -> Result<(), String> {
+fn run(
+    _style: &Style,
+    _script: &str,
+    _done: &str,
+    _include_stopped: bool,
+    _action: &str,
+) -> Result<(), String> {
     Err("WSL integration is only available on Windows".to_owned())
 }
 
 /// Distributions whose proxy block predates the mirrored-network detection.
 ///
 /// Read-only: `chai doctor` uses it to point at a one-time `chai wsl install`.
+/// Only running distributions are checked: reading a stopped distribution's
+/// files starts it.
 #[cfg(windows)]
 pub(crate) fn stale_blocks() -> Vec<String> {
-    let Ok(distros) = distros() else {
+    let Ok(distros) = running_distros() else {
         return Vec::new();
     };
     distros
@@ -268,42 +333,6 @@ pub(crate) fn stale_blocks() -> Vec<String> {
                 .output()
                 .is_ok_and(|output| output.status.success())
         })
-        .collect()
-}
-
-#[cfg(windows)]
-pub(crate) fn distros() -> Result<Vec<String>, String> {
-    let output = crate::provider::system_command("wsl.exe")
-        .args(["-l", "-q"])
-        .output()
-        .map_err(|error| format!("cannot run wsl.exe: {error}"))?;
-    if !output.status.success() {
-        return Err("cannot list WSL distributions".to_owned());
-    }
-    Ok(decode_list(&output.stdout))
-}
-
-/// Decodes `wsl.exe -l -q`, which prints UTF-16LE on most builds.
-#[cfg(any(windows, test))]
-fn decode_list(bytes: &[u8]) -> Vec<String> {
-    let utf16 = bytes.starts_with(&[0xFF, 0xFE]) || (bytes.len() >= 2 && bytes[1] == 0);
-    let text = if utf16 {
-        let start = usize::from(bytes.starts_with(&[0xFF, 0xFE])) * 2;
-        let units: Vec<u16> = bytes[start..]
-            .chunks(2)
-            .filter(|pair| pair.len() == 2)
-            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
-            .take_while(|unit| *unit != 0)
-            .collect();
-        String::from_utf16_lossy(&units)
-    } else {
-        String::from_utf8_lossy(bytes).into_owned()
-    };
-    text.lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .filter(|line| !line.starts_with("docker-desktop"))
-        .map(str::to_owned)
         .collect()
 }
 
@@ -409,19 +438,5 @@ mod tests {
         assert!(!script.contains("grep -q '^# >>> chai >>>$'"));
         assert!(script.contains("write_blocks"));
         assert!(script.contains("# <<< chai command <<<"));
-    }
-
-    #[test]
-    fn decodes_utf16_and_ascii_lists() {
-        let mut utf16 = vec![0xFF, 0xFE];
-        for unit in "Ubuntu-24.04\n".encode_utf16() {
-            utf16.extend_from_slice(&unit.to_le_bytes());
-        }
-        assert_eq!(decode_list(&utf16), vec!["Ubuntu-24.04".to_owned()]);
-        assert_eq!(
-            decode_list(b"Ubuntu\nDebian\n"),
-            vec!["Ubuntu".to_owned(), "Debian".to_owned()]
-        );
-        assert_eq!(decode_list(b"docker-desktop\n"), Vec::<String>::new());
     }
 }

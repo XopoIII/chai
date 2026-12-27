@@ -66,6 +66,15 @@ The extensions inherit the proxy block that `chai install` writes, and the langu
 server patch covers the copies it finds, including WSL. Editor-specific proxy settings
 in `settings.json` are reported by `chai doctor` when they point at a dead proxy.
 
+## Does chai patch the Gemini desktop app, or use resolver blackhole rules?
+
+No. chai does not patch Gemini Desktop, and it never installs a rule such as
+`--host-resolver-rules="MAP * ~NOTFOUND"`: blackholing name resolution stops Chromium from
+finding a proxy too, which surfaces as `ERR_TUNNEL_CONNECTION_FAILED`, failed uploads and a
+broken microphone. chai answers its own browser names with the relay address and leaves every
+other name to the normal resolver, while the CLI uses the loopback proxy. If another tool
+patches `Gemini.exe`, disable its background task rather than only its menu switch.
+
 ## Does it work on a phone?
 
 No. chai is a desktop tool: macOS, Linux and Windows 11 with WSL2. A phone needs a VPN

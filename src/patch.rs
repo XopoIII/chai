@@ -377,6 +377,7 @@ pub(crate) fn apply() -> Result<Applied, String> {
 
 /// Patches one `agy` copy, whichever installation it belongs to.
 pub(crate) fn apply_at(agy: &crate::provider::Agy) -> Result<Applied, String> {
+    crate::path_resolve::reject_readonly_snap(&agy.path)?;
     let _lock = crate::atomic::Lock::acquire(&agy.path)?;
     let data = std::fs::read(&agy.path)
         .map_err(|error| format!("cannot read {}: {error}", agy.path.display()))?;

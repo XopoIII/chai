@@ -97,6 +97,14 @@ fn fallback_paths() -> Vec<PathBuf> {
         }
         for home in crate::users::homes() {
             paths.push(home.join(".local").join("bin").join("agy.exe"));
+            paths.push(home.join(".gemini").join("bin").join("agy.exe"));
+            paths.push(
+                home.join(".antigravity")
+                    .join("antigravity")
+                    .join("bin")
+                    .join("agy.exe"),
+            );
+            paths.push(home.join(".antigravity").join("bin").join("agy.exe"));
             paths.push(
                 home.join("AppData")
                     .join("Local")
@@ -118,11 +126,34 @@ fn fallback_paths() -> Vec<PathBuf> {
     {
         for home in crate::users::homes() {
             paths.push(home.join(".local").join("bin").join("agy"));
+            paths.push(home.join(".gemini").join("bin").join("agy"));
+            paths.push(
+                home.join(".antigravity")
+                    .join("antigravity")
+                    .join("bin")
+                    .join("agy"),
+            );
+            paths.push(home.join(".antigravity").join("bin").join("agy"));
         }
         paths.push(PathBuf::from("/opt/homebrew/bin/agy"));
         paths.push(PathBuf::from("/usr/local/bin/agy"));
+        #[cfg(all(unix, not(target_os = "macos")))]
+        {
+            paths.push(PathBuf::from("/snap/bin/agy"));
+            paths.push(PathBuf::from("/usr/bin/agy"));
+        }
     }
     paths
+}
+
+/// An explicit `AGY_CLI_BIN` override, when it names an executable file.
+fn env_binary() -> Option<PathBuf> {
+    let value = std::env::var_os("AGY_CLI_BIN")?;
+    if value.is_empty() {
+        return None;
+    }
+    let path = PathBuf::from(value);
+    is_executable(&path).then_some(path)
 }
 
 /// A static shell launcher that Homebrew or a package manager put in PATH.
@@ -136,7 +167,8 @@ const WRAPPER_MAX_BYTES: u64 = 8 * 1024;
 
 /// Detects `agy`, its version and its size.
 pub(crate) fn detect_agy() -> Result<Agy, String> {
-    let path = which("agy")
+    let path = env_binary()
+        .or_else(|| which("agy"))
         .or_else(|| {
             fallback_paths()
                 .into_iter()
@@ -165,6 +197,11 @@ pub(crate) fn detect_agy() -> Result<Agy, String> {
 /// makes the choice explicit instead of silent.
 pub(crate) fn installed_paths() -> Vec<PathBuf> {
     let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Some(path) = std::env::var_os("AGY_CLI_BIN")
+        && !path.is_empty()
+    {
+        candidates.push(PathBuf::from(path));
+    }
     if let Some(path) = std::env::var_os("PATH") {
         for directory in std::env::split_paths(&path) {
             candidates.push(directory.join("agy"));
@@ -227,7 +264,15 @@ pub(crate) fn installed_meta() -> Vec<Agy> {
 }
 
 /// Follows a symlink to the file it names, leaving ordinary paths alone.
+///
+/// A Snap command such as `/snap/bin/agy` is a symlink to the generic
+/// `/usr/bin/snap` launcher, not to the app binary; following it would point
+/// the patch at snapd itself, so the command path is kept as is and the patch
+/// refuses the read-only mount by its path.
 fn resolve_link(path: &Path) -> PathBuf {
+    if crate::path_resolve::readonly_snap(path) {
+        return path.to_path_buf();
+    }
     match std::fs::symlink_metadata(path) {
         Ok(metadata) if metadata.file_type().is_symlink() => {
             crate::path_resolve::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
@@ -237,10 +282,50 @@ fn resolve_link(path: &Path) -> PathBuf {
 }
 
 /// Follows a symlink and, when it lands on a known static shell launcher,
-/// resolves the launcher to the binary it execs.
+/// resolves the launcher to the binary it execs. A launcher that is not a
+/// native binary falls back to a `<launcher>.real` sibling when one exists.
 fn resolve_launcher(path: &Path) -> PathBuf {
     let linked = resolve_link(path);
-    resolve_wrapper(&linked).unwrap_or(linked)
+    if let Some(wrapper) = resolve_wrapper(&linked) {
+        return wrapper;
+    }
+    if !is_native_binary(&linked)
+        && let Some(real) = real_binary_sibling(&linked)
+    {
+        return real;
+    }
+    linked
+}
+
+/// The `<name>.real` sibling some wrappers keep beside the launcher script.
+fn real_binary_sibling(path: &Path) -> Option<PathBuf> {
+    let mut name = path.as_os_str().to_os_string();
+    name.push(".real");
+    let sibling = PathBuf::from(name);
+    is_native_binary(&sibling).then_some(sibling)
+}
+
+/// True for an ELF, PE or Mach-O file, read from its magic bytes only.
+fn is_native_binary(path: &Path) -> bool {
+    use std::io::Read as _;
+    let mut header = [0u8; 4];
+    std::fs::File::open(path)
+        .and_then(|mut file| file.read_exact(&mut header))
+        .is_ok_and(|()| {
+            matches!(
+                header,
+                [0x7f, b'E', b'L', b'F']
+                    | [b'M', b'Z', ..]
+                    | [0xcf, 0xfa, 0xed, 0xfe]
+                    | [0xce, 0xfa, 0xed, 0xfe]
+                    | [0xfe, 0xed, 0xfa, 0xcf]
+                    | [0xfe, 0xed, 0xfa, 0xce]
+                    | [0xca, 0xfe, 0xba, 0xbe]
+                    | [0xbe, 0xba, 0xfe, 0xca]
+                    | [0xca, 0xfe, 0xba, 0xbf]
+                    | [0xbf, 0xba, 0xfe, 0xca]
+            )
+        })
 }
 
 /// Resolves a Homebrew or Linux shell wrapper to its literal exec target.
@@ -316,4 +401,46 @@ fn version_of(path: &Path) -> String {
         }
     }
     version
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_launcher_script_falls_back_to_its_real_sibling() {
+        let dir = std::env::temp_dir().join(format!("chai-provider-real-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let launcher = dir.join("agy");
+        let real = dir.join("agy.real");
+        std::fs::write(&launcher, b"#!/bin/sh\nexec \"$0.real\" \"$@\"\n").expect("launcher");
+        std::fs::write(&real, b"\x7fELF").expect("real");
+        assert_eq!(resolve_launcher(&launcher), real);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn fallback_paths_cover_the_extra_install_locations() {
+        let paths = fallback_paths();
+        assert!(paths.iter().any(|path| {
+            path.ends_with(Path::new(".gemini").join("bin").join("agy"))
+                || path.ends_with(Path::new(".gemini").join("bin").join("agy.exe"))
+        }));
+        assert!(paths.iter().any(|path| {
+            path.ends_with(
+                Path::new(".antigravity")
+                    .join("antigravity")
+                    .join("bin")
+                    .join("agy"),
+            ) || path.ends_with(
+                Path::new(".antigravity")
+                    .join("antigravity")
+                    .join("bin")
+                    .join("agy.exe"),
+            )
+        }));
+        #[cfg(all(unix, not(target_os = "macos")))]
+        assert!(paths.contains(&PathBuf::from("/snap/bin/agy")));
+    }
 }

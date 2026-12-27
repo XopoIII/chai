@@ -135,3 +135,63 @@ fn a_branch_into_an_early_nil_return_is_not_mistaken_for_a_gate() {
         Outcome::Missing
     ));
 }
+
+/// Forward-skip free-tier shape where the selected-tier gate sits after the
+/// loop exit, the layout newer builds use instead of a backward loop.
+fn x64_forward_loop_fixture() -> Vec<u8> {
+    let mut data = vec![0u8; 0x100];
+    // 0x02: je 0x50 (conditional exit from the loop body).
+    data[0x02..0x04].copy_from_slice(&[0x0f, 0x84]);
+    data[0x04..0x08].copy_from_slice(&0x48i32.to_le_bytes());
+    // 0x10: cmp eax, #9; 0x13: jne 0x40 (forward skip past the loop).
+    data[0x10..0x13].copy_from_slice(&[0x83, 0xf8, 0x09]);
+    data[0x13..0x15].copy_from_slice(&[0x0f, 0x85]);
+    data[0x15..0x19].copy_from_slice(&0x27i32.to_le_bytes());
+    // 0x19: the free-tier literal.
+    data[0x19..0x21].copy_from_slice(b"free-tie");
+    // 0x28: tail compare; 0x2c: je back to the loop top 0x02.
+    data[0x28..0x2c].copy_from_slice(&[0x80, 0x78, 0x08, 0x72]);
+    data[0x2c..0x2e].copy_from_slice(&[0x0f, 0x84]);
+    data[0x2e..0x32].copy_from_slice(&(-0x30i32).to_le_bytes());
+    // 0x40: the far side jumps back to 0x02, closing the loop.
+    data[0x40] = 0xe9;
+    data[0x41..0x45].copy_from_slice(&(-0x43i32).to_le_bytes());
+    // 0x60: selected-tier gate inside the scoped window after exit 0x50.
+    data[0x60..0x62].copy_from_slice(&[0x0f, 0x84]);
+    data[0x62..0x66].copy_from_slice(&0x0ai32.to_le_bytes());
+    // 0x70: xor eax, eax; ret (early nil return).
+    data[0x70..0x73].copy_from_slice(&[0x31, 0xc0, 0xc3]);
+    data
+}
+
+#[test]
+fn a_forward_loop_shape_finds_the_selected_tier_gate_after_the_loop_exit() {
+    let mut data = x64_forward_loop_fixture();
+    let outcome = x64::analyze_free_tier(&data, &range(0, 0x100));
+    let Outcome::Stock {
+        offset,
+        patch,
+        label,
+    } = outcome
+    else {
+        panic!("expected a stock selected-tier gate");
+    };
+    assert_eq!(offset, 0x60);
+    assert_eq!(patch, vec![0x90, 0xe9, 0x0a, 0, 0, 0]);
+    assert_eq!(label, "x86_64-selected-tier");
+
+    data[offset..offset + patch.len()].copy_from_slice(&patch);
+    let patched = x64::analyze_free_tier(&data, &range(0, 0x100));
+    assert!(matches!(patched, Outcome::Patched { offset } if offset == 0x60));
+}
+
+#[test]
+fn a_forward_loop_outside_check_free_tier_is_not_used() {
+    let data = x64_forward_loop_fixture();
+    let mut func = range(0, 0x100);
+    func.name = "google3/auth/authclient.ValidateAndOnboardAccount".to_owned();
+    assert!(matches!(
+        x64::analyze_free_tier(&data, &func),
+        Outcome::Missing
+    ));
+}

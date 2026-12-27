@@ -63,6 +63,8 @@ pub(crate) struct Args {
     pub(crate) check: bool,
     /// `chai doctor --fix`: repair the service and the WSL block.
     pub(crate) fix: bool,
+    /// `chai wsl --all`: include stopped distributions, which starts them.
+    pub(crate) all: bool,
     /// `chai doctor --from <file>`: replay a report written on another machine.
     pub(crate) from: Option<String>,
     /// `chai update --rollback`: put the binary from before the last update back.
@@ -176,6 +178,7 @@ fn parse_from(raw: &[String]) -> Result<Args, String> {
             "--persist" => args.persist = true,
             "--force" => args.force = true,
             "--fix" => args.fix = true,
+            "--all" => args.all = true,
             "--group" => {
                 index += 1;
                 match raw.get(index) {
@@ -288,7 +291,8 @@ Usage:
   chai service [action]    status (default), start, stop, restart
   chai status              show what works right now
   chai support [--report]  save chai-support.txt, or a machine-readable report
-  chai wsl [install|remove] Windows: write the proxy block into WSL2 distros
+  chai wsl [install|remove] [--all]  Windows: write the proxy block into WSL2 distros
+                           (running only; --all includes stopped ones and starts them)
   chai update [--check]    check GitHub and install the latest release
   chai update --rollback   put the binary from before the last update back
   chai doctor [--json]     check the environment without changing anything
