@@ -5,6 +5,19 @@ All notable changes to chai are recorded here. The format follows
 [semantic versioning](https://semver.org/). The Russian mirror is
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.52.0 - 2026-12-28
+
+### Fixed
+
+- Windows PowerShell calls now use Windows PowerShell 5.1 by absolute path and drop an inherited
+  `PSModulePath`, so launching chai from PowerShell 7 no longer tries to load the .NET Core
+  `Microsoft.PowerShell.Security` module. Authenticode verification works again, and
+  `chai patch` can patch `agy` and the Antigravity language server.
+- Windows installs and updates use the real user config at `%APPDATA%\chai\config.conf`
+  instead of `~/.config/chai/config.conf`, so the installer copies existing relay and Smart DNS
+  settings, applies choices to the right file, and post-install checks measure the configuration
+  the installed service actually uses instead of an empty default.
+
 ## 0.51.0 - 2026-12-27
 
 ### Added

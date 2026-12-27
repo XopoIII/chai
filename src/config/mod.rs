@@ -1,6 +1,6 @@
 //! Configuration loading and defaults.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Runtime configuration, read from `config.conf`.
@@ -110,14 +110,36 @@ pub(crate) fn config_dir() -> PathBuf {
     if system_mode() {
         return system_config_dir();
     }
-    if let Some(base) = std::env::var_os("XDG_CONFIG_HOME") {
-        return PathBuf::from(base).join("chai");
+    user_config_dir(&home())
+}
+
+/// Path of the invoking user's configuration under an explicit home.
+///
+/// Mirrors `config_dir` for the current home, including redirected
+/// `XDG_CONFIG_HOME`/`APPDATA`, while a different home (sudo's `SUDO_USER` or
+/// a test fixture) keeps the platform layout under that home.
+pub(crate) fn user_config_path(home: &Path) -> PathBuf {
+    user_config_dir(home).join("config.conf")
+}
+
+fn user_config_dir(home: &Path) -> PathBuf {
+    if home == self::home() {
+        if let Some(base) = std::env::var_os("XDG_CONFIG_HOME") {
+            return PathBuf::from(base).join("chai");
+        }
+        #[cfg(windows)]
+        if let Some(appdata) = std::env::var_os("APPDATA") {
+            return PathBuf::from(appdata).join("chai");
+        }
     }
     #[cfg(windows)]
-    if let Some(appdata) = std::env::var_os("APPDATA") {
-        return PathBuf::from(appdata).join("chai");
+    {
+        home.join("AppData").join("Roaming").join("chai")
     }
-    home().join(".config").join("chai")
+    #[cfg(not(windows))]
+    {
+        home.join(".config").join("chai")
+    }
 }
 
 /// Directory for journals and other local state.

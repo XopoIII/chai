@@ -341,8 +341,9 @@ Flags:
   --verbose       print route details
   --check         only check for updates
 
-Config: ~/.config/chai/config.conf
-Service config: /usr/local/etc/chai/config.conf (macOS), /etc/chai/config.conf (Linux)",
+Config: %APPDATA%\chai\config.conf (Windows), ~/.config/chai/config.conf (Unix)
+Service config: /usr/local/etc/chai/config.conf (macOS), /etc/chai/config.conf (Linux),
+                %ProgramData%\chai\config.conf (Windows)",
         env!("CARGO_PKG_VERSION")
     );
 }

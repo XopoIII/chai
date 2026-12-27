@@ -9,7 +9,6 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 use crate::cli::Args;
-use crate::config::Config;
 use crate::service;
 use crate::ui::Style;
 use fetch::{DOWNLOADS, latest_release};
@@ -186,7 +185,7 @@ fn restart_installed(style: &Style, label: &str) -> bool {
 fn repair_after_update(style: &Style, args: &Args) {
     style.blank();
     style.section("REPAIRING");
-    let config = Config::load();
+    let config = crate::relaylist::active_config();
     let rows = crate::commands::steps::repair_rows(style, args, &config);
     crate::commands::steps::show_rows(style, &rows);
     #[cfg(not(windows))]

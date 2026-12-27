@@ -198,7 +198,7 @@ fn parse_relay_list(value: &str) -> Option<Vec<String>> {
 
 /// Writes the choice into the invoking user's config; `None` when untouched.
 pub(crate) fn apply(home: &Path, setup: &RelaySetup) -> Result<Option<String>, String> {
-    apply_to(&super::user_config_path(home), setup)
+    apply_to(&config::user_config_path(home), setup)
 }
 
 /// Writes the choice into one config file; `None` when untouched.
@@ -252,7 +252,7 @@ mod tests {
     }
 
     fn write_config(home: &Path, text: &str) {
-        let path = home.join(".config/chai/config.conf");
+        let path = config::user_config_path(home);
         std::fs::create_dir_all(path.parent().expect("parent")).expect("config dir");
         std::fs::write(&path, text).expect("config");
     }
@@ -277,7 +277,7 @@ mod tests {
             .expect("apply")
             .expect("detail");
         assert!(detail.contains("off"), "{detail}");
-        let path = home.join(".config/chai/config.conf");
+        let path = config::user_config_path(&home);
         let config = config::Config::parse(&std::fs::read_to_string(&path).expect("read"));
         assert_eq!(config.relays, vec!["45.91.138.24"]);
         assert!(!config.smart_dns);
@@ -293,7 +293,7 @@ mod tests {
             .expect("apply")
             .expect("detail");
         assert!(detail.contains("free public relays"), "{detail}");
-        let path = home.join(".config/chai/config.conf");
+        let path = config::user_config_path(&home);
         let config = config::Config::parse(&std::fs::read_to_string(&path).expect("read"));
         assert_eq!(config.relays, Vec::<String>::new());
         assert!(config.smart_dns);
@@ -309,7 +309,7 @@ mod tests {
             fallback: false,
         };
         apply(&home, &setup).expect("apply");
-        let path = home.join(".config/chai/config.conf");
+        let path = config::user_config_path(&home);
         let config = config::Config::parse(&std::fs::read_to_string(&path).expect("read"));
         assert_eq!(config.relays, vec!["45.91.138.24"]);
         assert!(!config.smart_dns);
@@ -353,7 +353,7 @@ mod tests {
     #[test]
     fn existing_configuration_skips_the_relay_question() {
         let home = temp_home("existing");
-        let path = home.join(".config/chai/config.conf");
+        let path = config::user_config_path(&home);
         assert!(!has_existing_choice(false, &path));
         write_config(&home, "relay = 45.91.138.24\nsmart_dns_fallback = yes\n");
         assert!(has_existing_choice(false, &path));
@@ -371,7 +371,7 @@ mod tests {
         let text =
             "relay = 45.91.138.24\nsmart_dns = yes\nsmart_dns_fallback = yes\nauto_update = no\n";
         write_config(&home, text);
-        let path = home.join(".config/chai/config.conf");
+        let path = config::user_config_path(&home);
         assert_eq!(apply(&home, &RelaySetup::Keep).expect("keep"), None);
         assert_eq!(std::fs::read_to_string(&path).expect("read"), text);
         let _ = std::fs::remove_dir_all(&home);
@@ -381,7 +381,7 @@ mod tests {
     fn choose_keeps_an_existing_relay_configuration() {
         let home = temp_home("choose");
         write_config(&home, "relay = 45.91.138.24\nsmart_dns_fallback = yes\n");
-        let path = home.join(".config/chai/config.conf");
+        let path = config::user_config_path(&home);
         let args = Args {
             yes: true,
             prompt_relay: true,

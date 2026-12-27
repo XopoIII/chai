@@ -119,10 +119,36 @@ pub(crate) fn revert() -> Result<Vec<String>, String> {
 #[cfg(windows)]
 pub(crate) fn clear_state() {}
 
+/// Builds a command for Windows PowerShell 5.1 with a clean module path.
+///
+/// A PowerShell 7 parent exports `PSModulePath` pointing at modules built for
+/// .NET Core. Windows PowerShell 5.1 then tries to load that
+/// `Microsoft.PowerShell.Security` and cannot run `Get-AuthenticodeSignature`.
+/// Removing the variable lets 5.1 build its own module path.
+#[cfg(windows)]
+pub(crate) fn powershell_command() -> std::process::Command {
+    let mut command = if let Some(root) = std::env::var_os("SystemRoot") {
+        let candidate = std::path::PathBuf::from(root)
+            .join("System32")
+            .join("WindowsPowerShell")
+            .join("v1.0")
+            .join("powershell.exe");
+        if candidate.is_file() {
+            std::process::Command::new(candidate)
+        } else {
+            crate::provider::system_command("powershell")
+        }
+    } else {
+        crate::provider::system_command("powershell")
+    };
+    command.env_remove("PSModulePath");
+    command
+}
+
 /// Runs a PowerShell command and returns its trimmed stdout.
 #[cfg(windows)]
 pub(crate) fn powershell(script: &str) -> Result<String, String> {
-    let output = std::process::Command::new("powershell")
+    let output = powershell_command()
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
         .output()
         .map_err(|error| format!("cannot run powershell: {error}"))?;
@@ -175,9 +201,60 @@ pub(crate) fn flush_cache() {
     }
     #[cfg(windows)]
     {
-        let _ = std::process::Command::new("ipconfig")
+        let _ = crate::provider::system_command("ipconfig")
             .arg("/flushdns")
             .status();
         notify::dnscache();
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    const CHILD: &str = "CHAI_TEST_PS_MODULE_PATH_CHILD";
+
+    #[test]
+    fn powershell_ignores_an_inherited_powershell_7_module_path() {
+        if std::env::var_os(CHILD).is_some() {
+            return;
+        }
+        let root = std::env::temp_dir().join(format!("chai-ps-poison-{}", std::process::id()));
+        let module = root.join("Microsoft.PowerShell.Security");
+        std::fs::create_dir_all(&module).unwrap();
+        std::fs::write(
+            module.join("Microsoft.PowerShell.Security.psd1"),
+            "@{ ModuleVersion = '7.0.0.0'; CompatiblePSEditions = @('Core'); \
+             CmdletsToExport = @('Get-AuthenticodeSignature'); NestedModules = 'Missing.dll' }",
+        )
+        .unwrap();
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "resolver::tests::a_clean_powershell_reads_a_signature",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env("PSModulePath", &root)
+            .output()
+            .unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            output.status.success() && stdout.contains("1 passed"),
+            "child failed:\n{stdout}\n{stderr}"
+        );
+    }
+
+    #[test]
+    fn a_clean_powershell_reads_a_signature() {
+        if std::env::var_os(CHILD).is_none() {
+            return;
+        }
+        let script = "$sig = Get-AuthenticodeSignature -LiteralPath \"$env:SystemRoot\\System32\\notepad.exe\"; \
+                      if ($sig -and $sig.Status -eq 'Valid') { 'valid' } else { 'invalid' }";
+        let output = powershell(script).expect("powershell must run");
+        assert_eq!(output.trim(), "valid");
     }
 }

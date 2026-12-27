@@ -45,7 +45,8 @@ fn tar_zip(archive: &Path, directory: &Path) -> bool {
 
 #[cfg(windows)]
 fn powershell_zip(archive: &Path, directory: &Path) -> bool {
-    Command::new("powershell")
+    let mut command = crate::resolver::powershell_command();
+    command
         .args([
             "-NoProfile",
             "-NonInteractive",

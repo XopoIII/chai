@@ -62,5 +62,6 @@ chai {}
   CHAI_LANG=ru|en  выбрать язык консоли (по умолчанию — язык системы)
   CHAI_WSL_INCLUDE_STOPPED=1  то же, что `--all` для `chai wsl`
 
-Конфиг: ~/.config/chai/config.conf
-Конфиг службы: /usr/local/etc/chai/config.conf (macOS), /etc/chai/config.conf (Linux)
+Конфиг: %APPDATA%\chai\config.conf (Windows), ~/.config/chai/config.conf (Unix)
+Конфиг службы: /usr/local/etc/chai/config.conf (macOS), /etc/chai/config.conf (Linux),
+               %ProgramData%\chai\config.conf (Windows)

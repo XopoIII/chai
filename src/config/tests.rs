@@ -24,6 +24,29 @@ fn a_relay_line_is_replaced_and_removed() {
 }
 
 #[test]
+fn a_user_config_path_follows_the_platform_layout() {
+    let home = std::env::temp_dir().join(format!("chai-user-home-{}", std::process::id()));
+    let path = user_config_path(&home);
+    #[cfg(windows)]
+    assert!(
+        path.ends_with(
+            Path::new("AppData")
+                .join("Roaming")
+                .join("chai")
+                .join("config.conf")
+        ),
+        "{}",
+        path.display()
+    );
+    #[cfg(not(windows))]
+    assert!(
+        path.ends_with(Path::new(".config").join("chai").join("config.conf")),
+        "{}",
+        path.display()
+    );
+}
+
+#[test]
 fn parses_relays_hosts_and_timeout() {
     let config = Config::parse("relay = 1.1.1.1, 2.2.2.2\nhosts = A.com, b.com\ntimeout = 30\n");
     assert_eq!(config.relays, vec!["1.1.1.1", "2.2.2.2"]);

@@ -54,7 +54,7 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
     }
     let home = user_home();
     let auto_update = resolve_auto_update(args, &home);
-    let setup = match relay::choose(args, &user_config_path(&home)) {
+    let setup = match relay::choose(args, &crate::config::user_config_path(&home)) {
         Ok(setup) => setup,
         Err(error) => {
             style.err("relay", &error);
@@ -69,7 +69,6 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
             return ExitCode::from(1);
         }
     }
-    let config = user_config(&home);
 
     // Only prompts here: the network measurement runs once, after the service
     // is up, in the user's context.
@@ -89,7 +88,7 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
         // parent only waits for it and replays its output.
         #[cfg(not(windows))]
         if code == ExitCode::SUCCESS {
-            finish(style, args, &home, &config);
+            finish(style, args, &home);
         }
         return code;
     }
@@ -110,7 +109,7 @@ pub(crate) fn install(style: &Style, args: &Args) -> ExitCode {
     if args.elevated {
         return code;
     }
-    finish(style, args, &home, &config);
+    finish(style, args, &home);
     code
 }
 
@@ -145,7 +144,7 @@ fn decide_auto_update(args: &Args, existing: bool) -> Option<bool> {
 
 /// True when the effective config already records an auto-update choice.
 fn has_existing_auto_update(home: &Path) -> bool {
-    let user = user_config_path(home);
+    let user = crate::config::user_config_path(home);
     if service::is_installed() {
         return match std::fs::read_to_string(crate::config::system_config_path()) {
             Ok(text) => crate::config::explicit_auto_update(&text).is_some(),
@@ -160,15 +159,18 @@ fn has_existing_auto_update(home: &Path) -> bool {
 }
 
 /// Reports the network checks and the last steps, once, after the service is up.
-fn finish(style: &Style, args: &Args, home: &Path, config: &Config) {
+fn finish(style: &Style, args: &Args, home: &Path) {
     #[cfg(windows)]
     let _ = home;
+    // Measure the configuration the installed service will actually use; a
+    // user-level parallel copy can lag behind it or be missing on Windows.
+    let config = crate::relaylist::active_config();
     style.blank();
     style.section("REPAIRING");
-    let repair = repair_rows(style, args, config);
+    let repair = repair_rows(style, args, &config);
     show_rows(style, &repair);
     style.blank();
-    assess(style, args, config);
+    assess(style, args, &config);
     style.blank();
     style.section("FINISHING");
     let mut rows: Vec<(char, String, String)> = Vec::new();
@@ -351,7 +353,7 @@ pub(crate) fn copy_user_config(home: &Path) -> Result<(), String> {
         crate::config::private_dir(parent)
             .map_err(|error| format!("cannot create {}: {error}", parent.display()))?;
     }
-    let source = user_config_path(home);
+    let source = crate::config::user_config_path(home);
     if source.exists() {
         std::fs::copy(&source, &target)
             .map(|_| ())
@@ -459,13 +461,4 @@ fn passwd_home(name: &str) -> Option<PathBuf> {
         }
     }
     None
-}
-
-fn user_config_path(home: &Path) -> PathBuf {
-    home.join(".config").join("chai").join("config.conf")
-}
-
-fn user_config(home: &Path) -> Config {
-    std::fs::read_to_string(user_config_path(home))
-        .map_or_else(|_| Config::default(), |text| Config::parse(&text))
 }
