@@ -308,7 +308,10 @@ of the site. The client only runs `relay_rotate` after a region refusal or faile
 connections, not after a captcha redirect, so run a small server-side health timer as
 well: probe the active provider for `gemini.google.com` (a `200`, not a captcha redirect)
 and `daily-cloudcode-pa.googleapis.com` every minute, and rotate the upstream when the
-probe fails. Keep OAuth hosts direct when the provider does not serve them.
+probe fails. Keep OAuth hosts direct when the provider does not serve them. Have the
+rotation helper log each decision with `logger -t chai-relay-upstream` (or to a file), and
+after a rotation confirm from the VPS with `ss -tnp` that new Google connections really
+leave through the selected upstream instead of an old hardcoded default in nginx.
 
 On the VPS, create a dedicated key whose public half is restricted by a forced command in
 `/root/.ssh/authorized_keys`:
@@ -352,6 +355,7 @@ endpoints.
 | `404` on an API root | expected for some APIs; inspect the hostname and path | Not a location refusal |
 | `502` from `127.0.0.1:8899` | local proxy log and relay check | The proxy could not open a relay connection |
 | Rotation command fails | SSH key permissions, `authorized_keys` forced command, `status` command, server rotation log, `systemctl is-active wg-quick@chai-warp nginx`, `wg show` | The service falls back to Smart DNS after the failed rotation; `start-limit-hit` means systemd blocked a rapid restart |
+| Rotation succeeds but traffic still uses the old upstream | `ss -tnp` on the VPS, the nginx map that `proxy_pass` reads | The map that `proxy_pass` reads must use the rotated address; a hardcoded default makes rotation a no-op, and OAuth hosts bypassed in a later map must be routed direct before the Google regex captures them |
 | `agy` asks to sign in after an outage | `chai check`, proxy log, relay `status` | An expired OAuth token cannot refresh through a broken relay and the client shows the login screen; restore the egress and reopen `agy` |
 
 For the client configuration, probe output and set-aside state, see
