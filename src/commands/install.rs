@@ -188,8 +188,8 @@ fn finish(style: &Style, args: &Args, home: &Path) {
     }
     #[cfg(not(windows))]
     if !service::is_root() {
-        if crate::shellenv::present(home, config)
-            || crate::shellenv::write(style, home, config).is_ok()
+        if crate::shellenv::present(home, &config)
+            || crate::shellenv::write(style, home, &config).is_ok()
         {
             rows.push((
                 'o',
