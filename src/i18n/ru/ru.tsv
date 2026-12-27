@@ -1,0 +1,737 @@
+# English source<TAB>Russian translation.
+# A source with {placeholders} is matched as a template; the translation uses
+# the same number of {} placeholders in any order.
+# Exact strings: interface and menu
+service: running	служба: запущена
+service: not installed	служба: не установлена
+service: installed, not running	служба: установлена, не запущена
+RUN	ЗАПУСК
+SERVICE	СЛУЖБА
+MAINTAIN	ОБСЛУЖИВАНИЕ
+REMOVE	УДАЛЕНИЕ
+RUN	ЗАПУСК
+Antigravity CLI	Antigravity CLI
+run agy through this session's proxy	запустить agy через прокси этой сессии
+Browser access	Доступ из браузера
+scoped DNS rules for the AI sites	адресные DNS-правила для ИИ-сайтов
+Relays	Релеи
+view, add, edit or delete relays	смотреть, добавлять, править или удалять релеи
+Status	Статус
+what works right now	что работает прямо сейчас
+Start the service	Запустить службу
+Stop the service	Остановить службу
+the proxy and the DNS rules	прокси и правила DNS
+Install the service	Установить службу
+Reinstall the service	Переустановить службу
+copy the binary and start at boot	скопировать бинарник и запускать при загрузке
+refresh the binary and the unit	обновить бинарник и юнит
+Check for updates	Проверить обновления
+download and replace the binary	скачать и заменить бинарник
+Doctor	Диагностика
+read-only diagnostics	диагностика только для чтения
+Patch Antigravity	Патч Antigravity
+optional, a backup is kept	необязательно, сохраняется резервная копия
+Save a support file	Сохранить файл поддержки
+one file for a bug report	один файл для сообщения об ошибке
+Revert changes	Откатить изменения
+undo what chai wrote	отменить то, что записал chai
+Uninstall everything	Удалить всё
+remove the service and every file	удалить службу и все файлы
+Quit	Выход
+close the menu	закрыть меню
+stop the proxy and the DNS rules	остановить прокси и правила DNS
+press left, Esc or Enter to return to menu	нажмите влево, Esc или Enter, чтобы вернуться в меню
+type a number or a name · q quits	введите номер или имя · q — выход
+arrows move · enter selects · q quits	стрелки — выбор · enter — подтвердить · q — выход
+select	выбор
+not installed	не установлена
+not installed; choose 6 first	не установлена; сначала выберите 6
+running	запущена
+stopped	остановлена
+stopping	останавливаем
+starting	запускаем
+unknown choice: {choice}	неизвестный выбор: {}
+menu	меню
+installed · not serving	установлена · не обслуживает
+double	удвоить
+# Exact strings: status and shared labels
+NOW	СЕЙЧАС
+TOOLS	ИНСТРУМЕНТЫ
+FILES	ФАЙЛЫ
+service	служба
+proxy	прокси
+browser	браузер
+model	модель
+uplink	канал
+updates	обновления
+update	обновление
+journal	журнал
+config	конфиг
+relay	релей
+relays	релеи
+agy	agy
+wsl	WSL
+ide	IDE
+ide gate	гейт IDE
+ide backup	резервная копия IDE
+ide gate backup	резервная копия гейта IDE
+shell	shell
+binary	бинарник
+unit	юнит
+verify	проверка
+plan	план
+write	запись
+written	записано
+files	файлы
+log	журнал
+token	токен
+firewall	брандмауэр
+admin	администратор
+owner	владелец
+group	группа
+rules	правила
+dns	DNS
+system dns	системный DNS
+resolver	резолвер
+platform	платформа
+persist	сохранение
+cleanup	очистка
+connections	соединения
+session	сессия
+live	живой путь
+models	модели
+error id	ID ошибки
+backup	резервная копия
+backups	резервные копии
+version	версия
+state	состояние
+sha256	sha256
+none	нет
+unavailable	недоступно
+remaining	осталось
+restart	перезапуск
+repair	починка
+report	отчёт
+telemetry	телеметрия
+opt-out	отказ
+strict	строгий режим
+patch	патч
+backup	резервная копия
+restore	восстановление
+revert	откат
+restored	восстановлено
+rollback	откат
+rolled back	откачено
+installed	установлено
+installed	установлена
+download	загрузка
+extract	распаковка
+cli	CLI
+sudo	sudo
+update	обновление
+saved	сохранено
+probe	проверка
+spawn	запуск
+exec	выполнение
+exit	выход
+direct	напрямую
+skipped	пропущено
+list	список
+dry run	пробный запуск
+ecs	ECS
+throttled	ограничено
+stop	остановка
+foreign	чужое
+hosts	hosts
+line	строка
+dns rules	правила DNS
+tun route	маршрут TUN
+rules	правила
+smart dns	Smart DNS
+protocols	протоколы
+probes	проверки
+matrix	матрица
+protocol matrix	матрица протоколов
+uplink	канал
+system	система
+watch	наблюдение
+rotate	ротация
+n/a	н/д
+note	примечание
+# Status values and hints
+running · starts at boot	запущена · стартует при загрузке
+not installed	не установлена
+{} routed	маршрутизировано: {}
+no rules yet	правил пока нет
+answered {} ago · {models} models	ответ {} назад · моделей: {}
+{} (user copy differs)	{} (пользовательская копия отличается)
+clean	чисто
+unfinished changes · chai revert	незавершённые изменения · chai revert
+no successful request yet; run `chai check`	успешных запросов ещё не было; запустите `chai check`
+no successful `chai check` yet	успешных `chai check` ещё не было
+daily	ежедневно
+manual · chai update	вручную · chai update
+v{version} available · chai update	доступна v{} · chai update
+smart dns discovers a relay; add `relay =` to pin your own	Smart DNS находит релей; добавьте `relay =`, чтобы закрепить свой
+{} relays · failover by latency · {}	релеев: {} · переключение по задержке · {}
+{} · add more with `relay =` for failover	{} · добавьте ещё через `relay =` для резерва
+# Network and check banners
+environment check	проверка окружения
+live check	живая проверка
+the proxied path works end to end	путь через прокси работает от начала до конца
+{} available	доступно: {}
+no model list returned	список моделей не получен
+the command succeeded but produced no models	команда завершилась успешно, но моделей нет
+the region was rejected; trying the next address	регион отклонён; пробуем следующий адрес
+the rejected relay is set aside for 30 minutes; `chai relay list` shows it, `chai relay clear` retries it	отклонённый релей отложен на 30 минут; `chai relay list` покажет его, `chai relay clear` повторит
+run `chai patch status`; a `chai update` may add a signature for this agy version	запустите `chai patch status`; `chai update` может добавить подпись для этой версии agy
+the path works; start a new chat or trim the conversation under the size limit	путь работает; начните новый чат или сократите переписку до лимита
+retry once or pick another model; this is a server-side miss, not the relay	повторите раз или выберите другую модель; это промах сервера, а не релея
+this layer belongs to the account, not to the relay or the patch	этот слой относится к аккаунту, а не к релею или патчу
+complete the account verification in the browser with the same account, then run `chai check` again	пройдите проверку аккаунта в браузере под тем же аккаунтом и снова запустите `chai check`
+TLS stays end to end: check the system date and time, a corporate intercepting proxy, or the OS certificate store	TLS остаётся сквозным: проверьте дату и время системы, корпоративный перехватывающий прокси или хранилище сертификатов ОС
+install Antigravity CLI and try again	установите Antigravity CLI и повторите
+the check ran out of time; network may be slow or down	проверка не уложилась во время; сеть может быть медленной или недоступной
+# Doctor and repair
+REPAIRING	ПОЧИНКА
+restarted	перезапущено
+proxy block rewritten	блок прокси переписан
+permissions tightened to 0600	права сужены до 0600
+nothing to repair	нечего чинить
+set-aside addresses will be tried again	отложенные адреса будут проверены снова
+the service reads its own copy; run `chai install` or copy the file there	служба читает свою копию; запустите `chai install` или скопируйте файл туда
+if the service stopped after an update: `chai update --rollback`	если служба остановилась после обновления: `chai update --rollback`
+an unfinished change is journaled; run `chai revert` to undo it	незавершённое изменение записано в журнал; запустите `chai revert`, чтобы отменить его
+v{} patched · {backup}	v{} пропатчен · {}
+v{} is already patched	v{} уже пропатчен
+{} patched · {} occurrences · {}	{} пропатчен · совпадений: {} · {}
+{} is already patched	{} уже пропатчен
+{error}; run `chai service restart` with administrator rights	{}; запустите `chai service restart` с правами администратора
+{count} stale persistent proxy variable(s) removed	удалено устаревших постоянных переменных прокси: {}
+restored the last working config to {}	последний рабочий конфиг восстановлен в {}
+{anchor} -> 127.0.0.1	{} -> 127.0.0.1
+{anchor} is not routed to 127.0.0.1 yet; flush the cache	{} пока не направлен на 127.0.0.1; сбросьте кэш
+{anchor} is not routed yet	{} пока не направлен
+# Install and uninstall
+install the background service	установка фоновой службы
+this platform has no supported service manager	на этой платформе нет поддерживаемого менеджера служб
+copy the binary, register the service, then measure the network	скопировать бинарник, зарегистрировать службу, затем измерить сеть
+WOULD INSTALL	БУДЕТ УСТАНОВЛЕНО
+into the system path	в системный путь
+a service that starts at boot	служба, которая стартует при загрузке
+one real request through the proxy	один реальный запрос через прокси
+nothing was changed; run `chai install` to apply	ничего не изменено; запустите `chai install`, чтобы применить
+FINISHING	ЗАВЕРШЕНИЕ
+chai starts at boot and keeps running	chai стартует при загрузке и продолжает работать
+run `chai` to open the menu	запустите `chai`, чтобы открыть меню
+LIVE VERIFY	ЖИВАЯ ПРОВЕРКА
+running agy models (up to 90 s)	запуск `agy models` (до 90 с)
+fix the line above, then run `chai check` again	исправьте строку выше и снова запустите `chai check`
+measuring providers and protocols; this can take a minute	измеряем провайдеров и протоколы; это может занять минуту
+ENVIRONMENT	ОКРУЖЕНИЕ
+ATTENTION	ВНИМАНИЕ
+full removal	полное удаление
+stopped and removed	остановлена и удалена
+{} files restored	восстановлено файлов: {}
+proxy variables removed	переменные прокси удалены
+the service and every file it wrote are gone	служба и все записанные ею файлы удалены
+WSL requests are authenticated	запросы WSL аутентифицированы
+removed	удалено
+terminals and apps that are still open keep the old proxy variables until restarted	открытые терминалы и приложения сохраняют старые переменные прокси до перезапуска
+Install the chai background service?	Установить фоновую службу chai?
+[ok]	[ ok ]
+# WSL
+WSL integration is only available on Windows	интеграция с WSL доступна только в Windows
+no distribution installed	дистрибутивы не установлены
+stopped distributions skipped: {}	остановленные дистрибутивы пропущены: {}
+use install or remove	используйте install или remove
+TCP {port} open to the WSL subnet	TCP {} открыт для подсети WSL
+the WSL rule is already present	правило WSL уже существует
+cannot add the WSL rule without administrator rights	нельзя добавить правило WSL без прав администратора
+cannot add the WSL rule; WSL may not reach the proxy	не удалось добавить правило WSL; WSL может не достучаться до прокси
+run as administrator to remove the WSL rule	запустите от администратора, чтобы удалить правило WSL
+{distro}: {done}	{}: {}
+{distro}: {done}, proxy {address} answers	{}: {}, прокси {} отвечает
+{distro}: {done}, but no proxy answers; the shell stays direct	{}: {}, но прокси не отвечает; shell остаётся напрямую
+{distro}: {done}; cannot probe the proxy from here	{}: {}; не удалось проверить прокси отсюда
+{distro}: {error}	{}: {}
+proxy block written	блок прокси записан
+proxy block removed	блок прокси удалён
+# Templates: shared state
+proxy 127.0.0.1:{port}	прокси 127.0.0.1:{}
+running · proxy 127.0.0.1:{port}	запущена · прокси 127.0.0.1:{}
+not listening on 127.0.0.1:{port}	не слушает 127.0.0.1:{}
+{} domain routed	маршрутизирован доменов: {}
+{} domains routed	маршрутизировано доменов: {}
+no system files changed · {} would be written	системные файлы не изменены · было бы записано: {}
+{live} of {} relays usable · {} set aside after a region rejection; `chai relay clear` retries them	доступно {} из {} релеев · {} отложено после отказа по региону; `chai relay clear` повторит их
+v{} · {:.0} MB · {installs} installs	v{} · {} MB · установок: {}
+v{} · {:.0} MB	v{} · {} MB
+{} isn't a public IPv4 address	{} не является публичным IPv4-адресом
+# Update
+updates	обновления
+installed by Homebrew; run `brew upgrade chai`	установлено через Homebrew; выполните `brew upgrade chai`
+curl is required to reach GitHub	для доступа к GitHub нужен curl
+v{current} is the latest release	v{} — последний релиз
+the installed service runs v{installed}; run `chai install`	установленная служба работает на v{}; запустите `chai install`
+v{current} → v{latest}	v{} → v{}
+run `chai update` to install it	запустите `chai update`, чтобы установить
+chai v{latest} is installed	chai v{} установлен
+run `chai service start` to bring the proxy and DNS back	запустите `chai service start`, чтобы вернуть прокси и DNS
+the new binary could not rewrite the proxy block	новый бинарник не смог переписать блок прокси
+Install the update?	Установить обновление?
+no binary from a previous update was kept	бинарник от прошлого обновления не сохранён
+the next `chai update` keeps one before replacing the binary	следующий `chai update` сохранит его перед заменой бинарника
+{asset} ({bytes} bytes)	{} ({} байт)
+size and sha256 match	размер и sha256 совпадают
+now v{version}	теперь v{}
+cannot resolve the current executable	не удалось определить текущий исполняемый файл
+the installed binary needs administrator rights	установленному бинарнику нужны права администратора
+not a terminal; pass --yes	это не терминал; передайте --yes
+download	загрузка
+verify	проверка
+extract	распаковка
+# Patch
+use status, backup, restore or apply	используйте status, backup, restore или apply
+no CLI installation found	установок CLI не найдено
+v{} at {} is already patched	v{} в {} уже пропатчен
+v{} patched · {} signature · {backup}	v{} пропатчен · подпись {} · {}
+no verified signature for v{} at {} - left untouched	нет проверенной подписи для v{} в {} — файл не тронут
+close and reopen Antigravity; `chai patch restore` reverts everything	закройте и снова откройте Antigravity; `chai patch restore` всё вернёт
+no Antigravity language server or extension backend found	языковой сервер Antigravity или бэкенд расширения не найден
+{} · {:.0} MB · checking	{} · {} MB · проверка
+{} is already patched	{} уже пропатчен
+{} {} patched · {} occurrences · {}	{} {} пропатчен · совпадений: {} · {}
+{} has no verified literal - left untouched	{} не содержит проверенного литерала — файл не тронут
+no verified byte signature for this version; `chai update` may add one	нет проверенной байтовой подписи для этой версии; `chai update` может её добавить
+stock · `chai patch apply` removes the location gate	исходный · `chai patch apply` уберёт проверку региона
+partially patched · a newer gate is still stock; `chai patch apply` patches the rest	частично пропатчен · новый гейт ещё исходный; `chai patch apply` допатчит остальное
+patched · `chai patch restore --yes` reverts it	пропатчен · `chai patch restore --yes` вернёт как было
+nothing patched or no stock backup found	ничего не пропатчено или не найдена исходная резервная копия
+this overwrites the patched binaries and scripts	это перезапишет пропатченные бинарники и скрипты
+{} (inverse rename)	{} (обратное переименование)
+close the apps, then re-run with --yes to restore	закройте приложения и запустите снова с --yes для восстановления
+restored from backup	восстановлено из резервной копии
+{} restored	{} восстановлено
+{} restored by inverse rename	{} восстановлено обратным переименованием
+{} · {:.0} MB · {} · {state}	{} · {} MB · {} · {}
+unknown action: {other}	неизвестное действие: {}
+# Check banners and hints (continued)
+live check	живая проверка
+install Antigravity CLI and try again	установите Antigravity CLI и повторите
+the region was rejected; trying the next address	регион отклонён; пробуем следующий адрес
+the rejected relay is set aside for 30 minutes; `chai relay list` shows it, `chai relay clear` retries it	отклонённый релей отложен на 30 минут; `chai relay list` покажет его, `chai relay clear` повторит
+# Web
+browser access through a scoped DNS relay	доступ из браузера через адресный DNS-релей
+browser rules need macOS, Windows or systemd-resolved on Linux	браузерные правила требуют macOS, Windows или systemd-resolved в Linux
+`chai web --dry-run` still validates relays on any platform	`chai web --dry-run` всё равно проверяет релеи на любой платформе
+the rules would point at 127.0.0.1:53 with nothing listening	правила укажут на 127.0.0.1:53, где никто не слушает
+install the service first: `chai install`, or drop --persist	сначала установите службу: `chai install`, или уберите --persist
+unknown group: {name}	неизвестная группа: {}
+use one of {}	используйте одну из: {}
+the background service already provides browser access	фоновая служба уже обеспечивает доступ из браузера
+{} routed through chai	через chai маршрутизировано: {}
+the check ran out of time; network may be slow or down	проверка не уложилась во время; сеть может быть медленной или недоступной
+none of the configured relays serves a browser group	ни один настроенный релей не обслуживает браузерную группу
+try another relay: chai web --relay <ip>	попробуйте другой релей: chai web --relay <ip>
+{} files written	записано файлов: {}
+an existing rule is not ours; remove it or re-run with --force (the old file is backed up)	существующее правило не наше; удалите его или запустите с --force (старый файл сохранится в резервной копии)
+the rules stay after exit; `chai revert` removes them	правила останутся после выхода; `chai revert` их удалит
+{} not served by the relay; left direct	не обслуживается релеем; остаётся напрямую: {}
+{} reachable directly; left alone	доступно напрямую; не трогаем: {}
+{} answered and then stalled; that looks like network throttling	ответило и остановилось; похоже на ограничение сети: {}
+no A record	нет A-записи
+empty: clients stay on the IPv4 relay	пусто: клиенты остаются на IPv4-релее
+IPv6 leaked through the relay	IPv6 утекает мимо релея
+{} (ECS)	{} (ECS)
+no answer with a client subnet; images may not load	нет ответа с подсетью клиента; изображения могут не загружаться
+{} stopped after a few bytes; this looks like throttling	остановилось после нескольких байт; похоже на ограничение: {}
+{} stopped after a few bytes	остановилось после нескольких байт: {}
+browser rules need administrator rights	браузерным правилам нужны права администратора
+run `chai web` from an elevated terminal, or `chai install` once	запустите `chai web` из терминала с повышенными правами или один раз `chai install`
+cannot bind 127.0.0.1:{port}: {error}	не удалось занять 127.0.0.1:{}: {}
+stop the other DNS relay (for example ag_dns) and retry	остановите другой DNS-релей (например, ag_dns) и повторите
+requesting administrator rights for /etc/resolver	запрос прав администратора для /etc/resolver
+disable secure DNS; HTTP/3 needs relay support	отключите безопасный DNS; для HTTP/3 нужна поддержка релея
+Ctrl-C restores the previous resolver state	Ctrl-C вернёт предыдущее состояние резолвера
+{} resolver files restored	восстановлено файлов резолвера: {}
+{} (user copy differs)	{} (пользовательская копия отличается)
+{} · {} · {}	{} · {} · {}
+# Telemetry and support
+use status, off or restore	используйте status, off или restore
+telemetry was restored by you; install/update keep it on until `chai telemetry off`	телеметрия восстановлена вами; install/update оставляют её включённой до `chai telemetry off`
+`chai install`/`chai update` disable it by default, or run `chai telemetry off` now	`chai install`/`chai update` отключают её по умолчанию, или выполните `chai telemetry off` сейчас
+`chai telemetry off --strict` also disables Statsig feature gates	`chai telemetry off --strict` также отключает фичи Statsig
+`chai telemetry restore` puts the original Codex config back	`chai telemetry restore` вернёт исходный конфиг Codex
+Statsig gates are off; features gated by Statsig may not list	гейты Statsig отключены; функции с гейтами Statsig могут не отображаться
+install/update keep telemetry on until `chai telemetry off`; `chai uninstall` restores the original config too	install/update оставляют телеметрию включённой до `chai telemetry off`; `chai uninstall` тоже вернёт исходный конфиг
+support file	файл поддержки
+attach this file to an issue; it has no tokens or messages	приложите этот файл к issue; в нём нет токенов и сообщений
+# Run, session, exec, probe, service, revert
+Antigravity CLI through a session proxy	Antigravity CLI через прокси сессии
+agy starts here; Ctrl-C stops everything	agy запускается здесь; Ctrl-C остановит всё
+unfinished changes found; restoring before start	найдены незавершённые изменения; восстанавливаем перед запуском
+exited with code {value}	завершился с кодом {}
+proxy stopped; system files were not changed	прокси остановлен; системные файлы не менялись
+disabled by --no-proxy	отключено флагом --no-proxy
+required for relay checks but missing	требуется для проверки релеев, но отсутствует
+no relay passed the check	ни один релей не прошёл проверку
+pass a working address: chai --relay <ip>	укажите рабочий адрес: chai --relay <ip>
+{program} not found in PATH	{} не найден в PATH
+{program} returned {value}	{} вернул {}
+{program} through the session proxy	{} через прокси сессии
+for example: chai exec claude	например: chai exec claude
+no command given	команда не указана
+a URL is required	нужен URL
+usage: chai probe https://example.com/	использование: chai probe https://example.com/
+nothing answered; check the host name, the port and the network	никто не ответил; проверьте имя хоста, порт и сеть
+run `chai service start`, or pass --no-proxy for a direct probe	запустите `chai service start` или передайте --no-proxy для прямой проверки
+the service manager needs administrator rights	менеджеру служб нужны права администратора
+install it first: sudo chai install	сначала установите: sudo chai install
+use status, start, stop, restart or run	используйте status, start, stop, restart или run
+this terminal still exports the chai proxy until reopened or `unset`; new terminals start direct	этот терминал всё ещё экспортирует прокси chai до переоткрытия или `unset`; новые терминалы начнут напрямую
+restart-helper is used by the Windows task	restart-helper используется задачей Windows
+nothing to revert: no changes recorded	нечего откатывать: изменения не записаны
+web rules	правила web
+# Relay list / scan / matrix
+relay_list is not set in the config	relay_list не задан в конфиге
+a public IPv4 address is required	нужен публичный IPv4-адрес
+{value} is not a public IPv4 address	{} не является публичным IPv4-адресом
+{address} is already configured	{} уже настроен
+{address} is not configured	{} не настроен
+{address} will be tried again	{} будет проверен снова
+{} address(es) will be tried again	адресов будет проверено снова: {}
+{} addresses saved	сохранено адресов: {}
+the list has no usable public IPv4 address	в списке нет пригодного публичного IPv4-адреса
+the relay manager needs an interactive terminal	менеджеру релеев нужен интерактивный терминал
+chai relay add 45.91.138.24, or run `chai relay` to edit visually	chai relay add 45.91.138.24 или запустите `chai relay` для правки вручную
+use `chai relay list`, or add and remove addresses directly	используйте `chai relay list` или добавляйте и удаляйте адреса напрямую
+use list, manage, update, scan, check, add, remove or clear	используйте list, manage, update, scan, check, add, remove или clear
+add `relay_list = https://...` and run this again	добавьте `relay_list = https://...` и запустите снова
+add a second address with `relay =` or `relay_list =`	добавьте второй адрес через `relay =` или `relay_list =`
+nothing was set aside	ничего не отложено
+{relay} · set aside for {} min · {reason}	{} · отложен на {} мин · {}
+relay order by answered checks: {}	порядок релеев по ответившим проверкам: {}
+{answered}/{total} providers answered	ответили провайдеры: {}/{}
+{working} of {} checks answered	ответило проверок: {} из {}
+{} answered and then stalled: {}	ответило и остановилось: {} — {}
+{} reachable directly: {}	доступно напрямую: {} — {}
+{} not served by the relay; left direct: {}	не обслуживается релеем; остаётся напрямую: {} — {}
+{} measured surfaces answered on the planned path	измеренных поверхностей ответили по плановому пути: {}
+{} domains × {} relays × {} protocols	доменов × релеев × протоколов: {} × {} × {}
+relay = {best}	relay = {}
+relay = {}	relay = {}
+relay saved, but the service did not restart: {error}	релей сохранён, но служба не перезапустилась: {}
+administrator rights are needed to change the relay and restart the service	для смены релея и перезапуска службы нужны права администратора
+apply needs add/remove <ip> or replace <old> <new>	apply требует add/remove <ip> или replace <old> <new>
+no provider relay answered; `relay =` remains the fallback	ни один релей провайдера не ответил; `relay =` остаётся резервом
+no public IPv4 address to check	нечего проверять: нет публичного IPv4-адреса
+none of these addresses passed a TLS check	ни один из этих адресов не прошёл TLS-проверку
+catalog	каталог
+loaded	загружено
+keep from config	оставить из конфига
+kept from config · checked daily and installed	оставлено из конфига · проверка и установка ежедневно
+kept from config · manual	оставлено из конфига · вручную
+checked daily and installed	проверка и установка ежедневно
+manual	вручную
+providers	провайдеры
+rules are being prepared; `chai status` shows when they are ready	правила готовятся; `chai status` покажет, когда они будут готовы
+patching {} · {:.0} MB	патчим {} · {} MB
+ide patch	патч IDE
+cannot write the copy: {error}	не удалось записать копию: {}
+cannot write the setting: {error}	не удалось записать настройку: {}
+{display} · {reason} · via {}	{} · {} · через {}
+# Matrix and presence
+CHECKING THE NETWORK	ПРОВЕРКА СЕТИ
+curl is missing; relay checks are unavailable	curl отсутствует; проверка релеев недоступна
+no relay configured	релей не настроен
+no relay configured and no provider relay answered	релей не настроен, и ни один релей провайдера не ответил
+no relay configured and no provider relay answered; checking the plan only	релей не настроен, и ни один релей провайдера не ответил; проверяем только план
+no relay answered any domain	ни один релей не ответил ни по одному домену
+no internet and no relay answered	нет интернета, и ни один релей не ответил
+no internet and no relay answered; retrying	нет интернета, и ни один релей не ответил; повторяем
+set `relay =` in the config or run `chai web --dry-run`	задайте `relay =` в конфиге или запустите `chai web --dry-run`
+Google groups may use provider relays; this grid probes the configured relays only	группы Google могут использовать релеи провайдеров; эта таблица проверяет только настроенные релеи
+n/a means this curl build lacks the protocol flag, not that the relay refused it	н/д означает, что в этой сборке curl нет флага протокола, а не отказ релея
+protocol matrix	матрица протоколов
+checking the network	проверка сети
+# Planner, daemon, misc
+no relay serves a browser group; keeping the current rules	ни один релей не обслуживает браузерную группу; оставляем текущие правила
+no relay serves a browser group; retrying	ни один релей не обслуживает браузерную группу; повторяем
+the routing check timed out; keeping the current rules	проверка маршрутов истекла по времени; оставляем текущие правила
+the routing check timed out; applying the verified domains	проверка маршрутов истекла по времени; применяем проверенные домены
+the routing check timed out; fail-closed keeps protected names off the direct path	проверка маршрутов истекла по времени; fail-closed не пускает защищённые имена напрямую
+the routing check is slow; keeping the current rules	проверка маршрутов медленная; оставляем текущие правила
+the routing check hung; retrying	проверка маршрутов зависла; повторяем
+{first} belongs to another tool	{} принадлежит другому инструменту
+fail-closed	fail-closed
+{relay} refused by region; switching to Smart DNS	{} отказал по региону; переключаемся на Smart DNS
+Antigravity reported a region refusal; Smart DNS fallback is off	Antigravity сообщил об отказе по региону; резерв Smart DNS отключён
+v{version} is available; run `chai update`	доступна v{}; запустите `chai update`
+127.0.0.1:{port} is busy; browser rules wait for it	127.0.0.1:{} занят; браузерные правила ждут его
+127.0.0.1:{port} · last good rules	127.0.0.1:{} · последние рабочие правила
+upstream {}	источник {}
+installed; restarting the service	установлено; перезапускаем службу
+listener stopped; restarting	слушатель остановлен; перезапускаем
+relay stopped; restarting	релей остановлен; перезапускаем
+no relay passed the check; retrying	ни один релей не прошёл проверку; повторяем
+refreshed · relay {summary}	обновлено · релей {}
+up to date	актуально
+relay service	служба релея
+egress rotated after {reason}	исходящий узел сменён после {}
+egress rotation failed: {error}	не удалось сменить исходящий узел: {}
+UDP replies from {addr} are back	UDP-ответы от {} вернулись
+cannot bind 127.0.0.1:{port}: {error}	не удалось занять 127.0.0.1:{}: {}
+{} changed and has no recognised IDE tier gate; left untouched	{} изменился, и в нём нет известного гейта IDE; файл не тронут
+{} changed and has no recognised eligibility literal; left untouched	{} изменился, и в нём нет известного литерала eligibility; файл не тронут
+{} updated on its own; re-patched ({})	{} обновился сам; пропатчен заново ({})
+{} updated on its own; re-patched · {} occurrences · {}	{} обновился сам; пропатчен заново · совпадений: {} · {}
+{}; rebuilding	{}; пересобираем
+{} commented out; `chai revert` restores the file	{} закомментировано; `chai revert` восстановит файл
+{} removed	{} удалено
+{} restored	{} восстановлено
+# Prompts
+  How should chai reach the AI hosts?\n    1. Do not use free public relays (default)\n    2. Free public relays via Smart DNS\n    3. My own relay with free Smart DNS as fallback\n    4. My own relay only\n    5. Configure later\n  Choose [1]: 	Как chai должен подключаться к ИИ-хостам?\n    1. Не использовать бесплатные публичные релеи (по умолчанию)\n    2. Бесплатные публичные релеи через Smart DNS\n    3. Свой релей с бесплатным Smart DNS как резервом\n    4. Только свой релей\n    5. Настроить позже\n  Выбор [1]: 
+  Relay IPv4 address(es), comma-separated: 	IPv4-адреса релея через запятую: 
+  enter public IPv4 addresses, for example 45.91.138.24	введите публичные IPv4-адреса, например 45.91.138.24
+  enter 1, 2, 3, 4 or 5	введите 1, 2, 3, 4 или 5
+# Doctor details
+found	найдено
+missing; relay checks are unavailable	отсутствует; проверка релеев недоступна
+not installed; `chai install` makes it permanent	не установлена; `chai install` сделает её постоянной
+installed but stopped; `chai doctor --fix` restarts it	установлена, но остановлена; `chai doctor --fix` перезапустит её
+agy installs	установки agy
+relay region	регион релея
+set aside	отложено
+local dns	локальный DNS
+dns path	путь DNS
+dns delivery	доставка DNS
+warp proxy	WARP-прокси
+other tools	другие инструменты
+signature	подпись
+report replay	повтор отчёта
+file	файл
+patched	пропатчен
+{patched} copies patched	пропатчено копий: {}
+no signature for {}; `chai update` may add one	нет подписи для {}; `chai update` может её добавить
+stock {} · `chai patch apply --yes` patches every copy	исходные {} · `chai patch apply --yes` пропатчит все копии
+{} copie(s) · {patched} patched · {stock} stock · {unknown} skipped	копий: {} · пропатчено: {} · исходных: {} · пропущено: {}
+{} file(s) · {patched} patched · {stock} stock · {unknown} skipped	файлов: {} · пропатчено: {} · исходных: {} · пропущено: {}
+{} found · using v{} at {} · also {}{}	найдено {} · используем v{} в {} · также {}{}
+; versions differ - remove the stale copy or fix PATH	; версии различаются — удалите старую копию или исправьте PATH
+{} named with `relay =` answer `User location is not supported`; remove them or expect one refusal each	{} указаны в `relay =` и отвечают `User location is not supported`; удалите их или ждите по одному отказу
+{} relay(s) after a region rejection; `chai relay list` shows them	отложено релеев после отказа по региону: {}; `chai relay list` покажет их
+TLS ok · HTTP {} · {} ms	TLS ok · HTTP {} · {} мс
+answered and then stalled · {}	ответил и остановился · {}
+relay {}	релей {}
+{} -> {}	{} -> {}
+{} resolves through the system resolver to {}	{} разрешается системным резолвером в {}
+www.googleapis.com/oauth2/v2/userinfo answers via {} · {} ms	www.googleapis.com/oauth2/v2/userinfo отвечает через {} · {} мс
+no relay reached the OAuth userinfo endpoint ({})	ни один релей не достучался до OAuth userinfo ({})
+the relay answers the local control query, but returned no A record for {anchor}; check the routing rules with `chai web`	релей отвечает на локальный контрольный запрос, но не вернул A-запись для {}; проверьте правила маршрутизации через `chai web`
+127.0.0.1:53 answered AAAA for {anchor} ({}); clients can bypass the IPv4 relay	127.0.0.1:53 ответил AAAA для {} ({}); клиенты могут обойти IPv4-релей
+127.0.0.1:53 did not answer an A record for {anchor}; the browser path is down	127.0.0.1:53 не вернул A-запись для {}; браузерный путь не работает
+rules exist but the system resolver does not route {anchor} to 127.0.0.1; re-run `chai web`	правила есть, но системный резолвер не направляет {} на 127.0.0.1; запустите `chai web` снова
+the system resolver returned no address for {anchor}	системный резолвер не вернул адрес для {}
+the system resolver returned {} for {anchor}, expected only {}; IPv6 leaks or the resolver bypasses chai	системный резолвер вернул {} для {}, ожидались только {}; утечка IPv6 или резолвер обходит chai
+{} is not a loopback host:port address (use 127.0.0.1:1080)	{} не является loopback-адресом host:port (используйте 127.0.0.1:1080)
+SOCKS5 listener {proxy} accepts connections; relay TCP uses WARP MASQUE	SOCKS5-слушатель {} принимает соединения; TCP релея идёт через WARP MASQUE
+{proxy} is configured but does not accept connections; start the WARP client	{} настроен, но не принимает соединения; запустите клиент WARP
+rules exist but 127.0.0.1:53 does not answer; the port belongs to {owner}	правила есть, но 127.0.0.1:53 не отвечает; порт принадлежит {}
+rules exist but 127.0.0.1:53 does not answer; `chai service start` or `chai revert`	правила есть, но 127.0.0.1:53 не отвечает; `chai service start` или `chai revert`
+ while TUN {tun} is active	 при активном TUN {}
+the service is running{via}, but 127.0.0.1:53 did not answer the local UDP control query after a bind; a VPN/WFP filter may drop loopback UDP/53 - add chai, agy and Antigravity to its split-tunnel/per-app direct list	служба запущена{}, но 127.0.0.1:53 не ответил на локальный контрольный UDP-запрос после bind; фильтр VPN/WFP может отбрасывать loopback UDP/53 — добавьте chai, agy и Antigravity в его split-tunnel/per-app direct list
+rules exist but 127.0.0.1:53 does not answer while TUN {tun} is active; a VPN/WFP filter may block UDP/53 on loopback - add chai, agy and Antigravity to its split-tunnel/per-app direct list	правила есть, но 127.0.0.1:53 не отвечает при активном TUN {}; фильтр VPN/WFP может блокировать UDP/53 на loopback — добавьте chai, agy и Antigravity в его split-tunnel/per-app direct list
+auto-update failed {} ago: {error}{retry}	автообновление не удалось {} назад: {}{}
+manual (auto_update = no)	вручную (auto_update = no)
+ · not checked yet	 · ещё не проверялось
+daily · last check {} ago	ежедневно · последняя проверка {} назад
+ · v{version} available; `chai update`	 · доступна v{}; `chai update`
+everything is ready: run `chai` with no arguments	всё готово: запустите `chai` без аргументов
+{} row(s) need attention: {}	требуют внимания строк: {}: {}
+cannot read {path}: {error}	не удалось прочитать {}: {}
+unfinished changes found; run `chai revert`	найдены незавершённые изменения; запустите `chai revert`
+unfinished changes · run `chai revert`	незавершённые изменения · запустите `chai revert`
+{}: old proxy block; run `chai wsl install`	{}: старый блок прокси; запустите `chai wsl install`
+none configured; Smart DNS supplies a provider relay	ничего не настроено; Smart DNS предоставляет релей провайдера
+none configured and smart_dns is off; set `relay =`	ничего не настроено и smart_dns выключен; задайте `relay =`
+probing relays	проверяем релеи
+answered and then stalled	ответил и остановился
+# Additional command strings
+INSTALLING	УСТАНОВКА
+agy is patched but no stock backup was found	agy пропатчен, но исходная резервная копия не найдена
+agy restored to the original binary	agy восстановлен до исходного бинарника
+cannot set {} for {}	не удалось задать {} для {}
+confirm	подтверждение
+dns {probe}	DNS {}
+dns {}	DNS {}
+dns {} AAAA	DNS {} AAAA
+elevation did not take effect	повышение прав не сработало
+elevation was cancelled	повышение прав отменено
+foreign rule	чужое правило
+foreign rules	чужие правила
+google check	проверка Google
+no Antigravity IDE script found	скрипт Antigravity IDE не найден
+no Antigravity IDE tier gate found	гейт IDE Antigravity не найден
+no physical default gateway found; keeping the current bypass routes	физический шлюз по умолчанию не найден; оставляем текущие обходные маршруты
+not listening	не слушает
+or save the list and point `relay_list =` at it	или сохраните список и укажите на него `relay_list =`
+proxy variables already present	переменные прокси уже заданы
+registry proxy	прокси в реестре
+requesting administrator rights	запрос прав администратора
+restart Chrome and Edge so the policy applies	перезапустите Chrome и Edge, чтобы применилась политика
+revert changes	откатить изменения
+routes	маршруты
+run	запуск
+secure dns	безопасный DNS
+the elevated copy did not start	копия с повышенными правами не запустилась
+waiting for the elevated copy to finish	ждём завершения копии с повышенными правами
+{BEGIN} added to {}	{} добавлен в {}
+{display} · {reason} · via {}	{} · {} · через {}
+{relay} - Google answers with the captcha page	{} — Google отвечает страницей капчи
+{relay} - no answer to the check	{} — нет ответа на проверку
+{relay} - reaches Gemini (a browser challenge is not checked)	{} — достигает Gemini (браузерная проверка капчей не проверяется)
+{} address(es) bypass the tunnel via {next_hop} (interface {interface})	{} адресов обходят туннель через {} (интерфейс {})
+{} domains routed · {} relays · {} direct · {} skipped	доменов: {} · релеев: {} · напрямую: {} · пропущено: {}
+{} files written, {} left alone, {} not served by the relay	записано файлов: {}, не тронуто: {}, не обслуживается релеем: {}
+{} has no verified tier gate - left untouched	{} не содержит проверенного гейта — файл не тронут
+{} reachable without the relay	{} доступны без релея
+{} · TLS ok{smart} · {} ms	{} · TLS ok{} · {} мс
+{} · relay {summary}	{} · релей {}
+{} · {:.0} MB · checking	{} · {} MB · проверка
+# Check failure details
+agy did not answer within 90 seconds	agy не ответил за 90 секунд
+the client rejected a TLS certificate; check the system clock, an intercepting proxy or the certificate store - chai does not terminate TLS	клиент отклонил TLS-сертификат; проверьте системные часы, перехватывающий прокси или хранилище сертификатов — chai не терминирует TLS
+the client eligibility check failed; the agy build is not patched	клиентская проверка доступности не прошла; сборка agy не пропатчена
+the server rejected the region; this relay cannot be used	сервер отклонил регион; этот релей использовать нельзя
+quota or AI credits exhausted; not a region failure	квота или ИИ-кредиты исчерпаны; это не отказ по региону
+the request exceeded the server's message size limit; this is not a relay or region failure	запрос превысил лимит размера сообщения сервера; это не отказ релея или региона
+Google answered NOT_FOUND (code 404); a transient shard, cache or model miss, not a relay failure	Google ответил NOT_FOUND (код 404); временный промах шарда, кэша или модели, а не отказ релея
+agy is not signed in; run it once interactively	agy не вошёл в аккаунт; запустите его один раз в интерактивном режиме
+the unified sign-in plans gate refused the account; this is a plan layer	гейт планов единого входа отклонил аккаунт; это уровень тарифа
+the account, billing, prepaid balance or organization policy refused the model (#3501 / SUBSCRIPTION_REQUIRED / 402 / paid billing / org policy); this is not a network failure	аккаунт, биллинг, предоплаченный баланс или политика организации отклонили модель (#3501 / SUBSCRIPTION_REQUIRED / 402 / paid billing / org policy); это не сетевая ошибка
+Google asks for account verification; complete it in the browser with the same account and retry - no local patch or relay changes that	Google просит подтвердить аккаунт; пройдите проверку в браузере под тем же аккаунтом и повторите — ни патч, ни релей это не изменят
+agy exited with code {code}	agy завершился с кодом {}
+the message is {bytes} bytes, over the server's {limit} MB limit; start a new chat or trim the conversation	сообщение занимает {} байт при лимите сервера {} MB; начните новый чат или сократите переписку
+the path works; start a new chat or trim the conversation under the size limit	путь работает; начните новый чат или сократите переписку до лимита
+# Install steps and prompts
+skipped by --no-patch	пропущено из-за --no-patch
+Antigravity CLI is not installed yet	Antigravity CLI ещё не установлена
+agy v{} is already patched	agy v{} уже пропатчен
+agy v{} patched	agy v{} пропатчен
+agy v{} patched · backup {}	agy v{} пропатчен · резервная копия {}
+no verified byte signature for agy v{}	нет проверенной байтовой подписи для agy v{}
+checking the configuration	проверка конфигурации
+configuration saved	конфигурация сохранена
+copying the binary	копирование бинарника
+registering the service	регистрация службы
+starting the service	запуск службы
+checking for updates	проверка обновлений
+{patched} patched, {} failed: {error}	пропатчено: {}, ошибок: {}: {}
+{patched} copie(s) patched · {already} already · {skipped} skipped	пропатчено копий: {} · уже пропатчено: {} · пропущено: {}
+{already} already patched · {skipped} skipped	уже пропатчено: {} · пропущено: {}
+Remove the chai service and all its files?	Удалить службу chai и все её файлы?
+cannot add the proxy to the shell profile	не удалось добавить прокси в профиль shell
+# Relay manager
+up/down move · enter/c check · e edit · d delete · a add · esc/left back	стрелки — движение · enter/c — проверка · e — правка · d — удалить · a — добавить · esc/влево — назад
+type an address · arrows move · enter save · esc cancel	введите адрес · стрелки — движение · enter — сохранить · esc — отмена
+y delete · n cancel	y — удалить · n — отмена
+RELAYS	РЕЛЕИ
+config: {}	конфиг: {}
+CONFIGURED RELAYS	НАСТРОЕННЫЕ РЕЛЕИ
+none configured; press a to add a public IPv4 address	ничего не настроено; нажмите a, чтобы добавить публичный IPv4-адрес
+OTHER CANDIDATES (read-only, from relay_list or Smart DNS)	ДРУГИЕ КАНДИДАТЫ (только чтение, из relay_list или Smart DNS)
+CHECK {}	ПРОВЕРКА {}
+EDIT RELAY	ПРАВКА РЕЛЕЯ
+ADD RELAY	ДОБАВИТЬ РЕЛЕЙ
+public IPv4 address; TCP port 443 is used automatically	публичный IPv4-адрес; TCP-порт 443 используется автоматически
+enter save · esc cancel	enter — сохранить · esc — отмена
+DELETE RELAY	УДАЛИТЬ РЕЛЕЙ
+this is the last relay and smart_dns = no: no relay will remain	это последний релей и smart_dns = no: релеев не останется
+[y] delete · [n] cancel	[y] удалить · [n] отмена
+set aside for {} min · {reason}	отложен на {} мин · {}
+not checked yet	ещё не проверялась
+only digits and dots are allowed	разрешены только цифры и точки
+the address is unchanged	адрес не изменился
+enter a public IPv4 address	введите публичный IPv4-адрес
+comments are not allowed in the address field	комментарии в поле адреса не допускаются
+{} is not a public IPv4 address	{} не является публичным IPv4-адресом
+the relay is no longer in the list	релея больше нет в списке
+checking {} ...	проверяем {} ...
+{}: {} of {} surfaces answered	{}: ответило поверхностей {} из {}
+{} and applied	{} и применено
+not applied: {}	не применено: {}
+# Doctor rows: google, smart dns, logs, diagnosis
+no signature for v{} at {}; `chai update` may add one	нет подписи для v{} в {}; `chai update` может её добавить
+the relay reaches Gemini; a browser challenge is not checked	релей достигает Gemini; браузерная проверка капчей не проверяется
+{} is sent to the captcha page; Gemini will not load until the relay egress changes	{} отправляется на страницу капчи; Gemini не загрузится, пока не изменится исходящий узел релея
+gemini.google.com via {} relay{} · {answered}/{total} providers answered	gemini.google.com через релей {}{} · ответили провайдеры: {}/{}
+off · used as fallback when a relay is set aside	выключено · используется как резерв, когда релей отложен
+off	выключено
+no provider answered over udp/53 (0/{total}){}; only the relay path is left	ни один провайдер не ответил по udp/53 (0/{}){}; остался только путь релея
+, and the DoH fallback found no relay that passed the TLS check	, и резерв DoH не нашёл релей, прошедший TLS-проверку
+{answered}/{total} providers answered, but none served a relay that passed the TLS check	ответили провайдеры: {}/{}, но ни один не дал релей, прошедший TLS-проверку
+no Antigravity client logs found yet	логи клиента Antigravity пока не найдены
+{} log file(s); newest is {} old (stale, not current evidence) - {}	файлов логов: {}; новейший {} назад (устарел, не текущее доказательство) — {}
+recent log ({} old): {} - {} - {}{error}	свежий лог ({} назад): {} — {} — {}{}
+ - error id {id}	 - ID ошибки {}
+newest log ({} old) has no refusal - {}	в новейшем логе ({} назад) отказа нет — {}
+antigravity logs	логи Antigravity
+network	сеть
+environment	окружение
+client	клиент
+account	аккаунт
+setup	установка
+unknown	неизвестно
+remove the address from `relay =`	уберите адрес из `relay =`
+no resolver answers; check the network first	ни один резолвер не отвечает; сначала проверьте сеть
+`chai relay clear` tries the addresses again	`chai relay clear` снова проверит адреса
+run `chai web` again; if a VPN/TUN is on, allow chai in its split-tunnel/per-app list or free loopback UDP/53	снова запустите `chai web`; если включён VPN/TUN, добавьте chai в его split-tunnel/per-app список или освободите loopback UDP/53
+allow chai, agy and Antigravity in the VPN/WFP split-tunnel or per-app direct list, or free loopback UDP/53	добавьте chai, agy и Antigravity в split-tunnel/per-app direct list VPN/WFP или освободите loopback UDP/53
+run `chai web --persist`, turn off browser secure DNS and check for IPv6 leaks	запустите `chai web --persist`, отключите безопасный DNS браузера и проверьте утечки IPv6
+use another relay or check whether the network drops TLS to www.googleapis.com	используйте другой релей или проверьте, не режет ли сеть TLS к www.googleapis.com
+start the local WARP MASQUE SOCKS5 client or remove `warp_proxy =`	запустите локальный клиент WARP MASQUE SOCKS5 или уберите `warp_proxy =`
+if the VPN exit is refused, exclude chai's relay from the tunnel or use split-tunnel	если выход VPN отклонён, исключите релей chai из туннеля или используйте split-tunnel
+exclude 198.18.0.0/15 from the tunnel's fake-ip pool, or pause the tunnel	исключите 198.18.0.0/15 из fake-ip пула туннеля или приостановите туннель
+another resolver or a DNS filter is substituting answers; turn it off or point chai at a resolver that does not	другой резолвер или DNS-фильтр подменяет ответы; отключите его или укажите chai резолвер, который этого не делает
+the shell exports a proxy that is not running; start it or remove the variable	shell экспортирует неработающий прокси; запустите его или уберите переменную
+`chai doctor --fix` removes stale persistent proxy variables on Windows	`chai doctor --fix` удаляет устаревшие постоянные переменные прокси в Windows
+`chai doctor --fix` tightens the config file to 0600	`chai doctor --fix` сужает права файла конфига до 0600
+another tool owns AG_LS_PROXY; remove its block or chai's, not both	AG_LS_PROXY принадлежит другому инструменту; уберите его блок или блок chai, но не оба
+convert the hosts file to UTF-8; chai never rewrites a file it cannot read back	переведите файл hosts в UTF-8; chai не переписывает файл, который не может прочитать обратно
+the relay path keeps working; browser pages need a provider that answers from this network	путь через релей продолжает работать; браузерным страницам нужен провайдер, отвечающий из этой сети
+`chai patch restore` puts the original language server back	`chai patch restore` вернёт исходный language server
+another tool owns these rules; `chai install` offers to clean them	эти правила принадлежат другому инструменту; `chai install` предложит их очистить
+`chai doctor --fix` comments the pins out after a yes	`chai doctor --fix` после подтверждения закомментирует привязки
+check what the other tool left behind; `chai doctor --fix` cleans chai's part	проверьте, что осталось от другого инструмента; `chai doctor --fix` очистит часть chai
+`chai revert` restores the files the unfinished change touched	`chai revert` восстановит файлы, которых коснулось незавершённое изменение
+`chai service restart`, or `chai install` when the unit is missing	`chai service restart` или `chai install`, если юнит отсутствует
+the loopback port is taken; change `proxy_port` and run `chai install`	loopback-порт занят; измените `proxy_port` и запустите `chai install`
+install curl: relay and model checks need it	установите curl: он нужен для проверок релеев и моделей
+`chai install` writes it	`chai install` запишет его
+an endpoint named here overrides the config; unset it to use the file	указанный здесь endpoint перекрывает конфиг; снимите переменную, чтобы использовать файл
+install the CLI, or fix `PATH` so chai finds the build you run	установите CLI или исправьте `PATH`, чтобы chai находил запускаемую сборку
+remove the stale copy or put the build you run first in `PATH`; `chai patch apply` patches every copy	удалите устаревшую копию или поставьте запускаемую сборку первой в `PATH`; `chai patch apply` пропатчит все копии
+`chai patch apply` patches every copy it finds; `chai update` when a build has no signature	`chai patch apply` пропатчит все найденные копии; `chai update`, если в сборке нет подписи
+`chai check` makes one real request and names the class	`chai check` делает один реальный запрос и называет класс ошибки
+read the newest log verdict: fix the client gate, network or account layer it names	прочитайте вердикт новейшего лога: исправьте слой клиента, сети или аккаунта, который он называет
+run `chai update`; set `auto_update = yes` in the system config or run `chai install`	запустите `chai update`; задайте `auto_update = yes` в системном конфиге или запустите `chai install`
+`chai relay update` refreshes the list; `chai relay add` pins an address	`chai relay update` обновит список; `chai relay add` закрепит адрес
+`chai web` writes the rules the browser needs	`chai web` запишет правила, нужные браузеру
+differs from current	отличается от текущей
+matches current	совпадает с текущей
+app	приложение
+{} · {} · differs from current	{} · {} · отличается от текущей
+{} · {} · matches current	{} · {} · совпадает с текущей
+stock · `chai patch apply` renames the field	исходный · `chai patch apply` переименует поле
+did not answer	не ответил
+{} · {} ok · {} fail · {} ms · did not answer	{} · успешно: {} · ошибок: {} · {} мс · не ответил
+{} · {} ok · {} fail · {} ms · {}	{} · успешно: {} · ошибок: {} · {} мс · {}
+{} · {} ok · {} fail · {} ms	{} · успешно: {} · ошибок: {} · {} мс
+{} · {} ok · {} fail	{} · успешно: {} · ошибок: {}
+{} ok · {} fail · {} ms · did not answer	успешно: {} · ошибок: {} · {} мс · не ответил
+{} ok · {} fail · {} ms · {}	успешно: {} · ошибок: {} · {} мс · {}
+{} ok · {} fail · {} ms	успешно: {} · ошибок: {} · {} мс
+{} ok · {} fail	успешно: {} · ошибок: {}
+# --- end ---
+

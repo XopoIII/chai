@@ -138,15 +138,16 @@ pub(crate) fn choose(args: &Args, config_path: &Path) -> Result<RelaySetup, Stri
         return Ok(RelaySetup::Keep);
     }
     loop {
-        print!(
-            "  How should chai reach the AI hosts?\n\
-             \x20   1. Do not use free public relays (default)\n\
-             \x20   2. Free public relays via Smart DNS\n\
-             \x20   3. My own relay with free Smart DNS as fallback\n\
-             \x20   4. My own relay only\n\
-             \x20   5. Configure later\n\
-             \x20 Choose [1]: "
-        );
+        let question = crate::i18n::tr(concat!(
+            "  How should chai reach the AI hosts?\n",
+            "    1. Do not use free public relays (default)\n",
+            "    2. Free public relays via Smart DNS\n",
+            "    3. My own relay with free Smart DNS as fallback\n",
+            "    4. My own relay only\n",
+            "    5. Configure later\n",
+            "  Choose [1]: ",
+        ));
+        print!("{question}");
         let _ = std::io::stdout().flush();
         let mut answer = String::new();
         if std::io::stdin().read_line(&mut answer).is_err() {
@@ -157,14 +158,20 @@ pub(crate) fn choose(args: &Args, config_path: &Path) -> Result<RelaySetup, Stri
             "2" => return Ok(RelaySetup::Free),
             "5" => return Ok(RelaySetup::Keep),
             "3" | "4" => {
-                print!("  Relay IPv4 address(es), comma-separated: ");
+                print!(
+                    "{}",
+                    crate::i18n::tr("  Relay IPv4 address(es), comma-separated: ")
+                );
                 let _ = std::io::stdout().flush();
                 let mut value = String::new();
                 if std::io::stdin().read_line(&mut value).is_err() {
                     return Ok(RelaySetup::Keep);
                 }
                 let Some(addresses) = parse_relay_list(&value) else {
-                    println!("  enter public IPv4 addresses, for example 45.91.138.24");
+                    println!(
+                        "{}",
+                        crate::i18n::tr("  enter public IPv4 addresses, for example 45.91.138.24")
+                    );
                     continue;
                 };
                 return Ok(RelaySetup::Own {
@@ -172,7 +179,7 @@ pub(crate) fn choose(args: &Args, config_path: &Path) -> Result<RelaySetup, Stri
                     fallback: answer.trim() == "3",
                 });
             }
-            _ => println!("  enter 1, 2, 3, 4 or 5"),
+            _ => println!("{}", crate::i18n::tr("  enter 1, 2, 3, 4 or 5")),
         }
     }
 }

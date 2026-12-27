@@ -277,6 +277,10 @@ fn take_action(raw: &[String], index: &mut usize) -> Option<String> {
 
 /// Prints the help screen.
 pub(crate) fn print_help() {
+    if crate::i18n::language() == crate::i18n::Language::Ru {
+        print!("{}", crate::i18n::help(env!("CARGO_PKG_VERSION")));
+        return;
+    }
     println!(
         r"chai {}
 

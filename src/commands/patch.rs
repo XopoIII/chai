@@ -253,7 +253,7 @@ fn status(style: &Style) -> ExitCode {
         );
     }
     for target in &targets {
-        let state = ide_state_label(&target.path);
+        let state = crate::i18n::tr(ide_state_label(&target.path));
         style.info(
             "ide",
             &format!(

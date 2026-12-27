@@ -56,6 +56,7 @@ impl Line {
         if text.is_empty() {
             return self;
         }
+        let text = crate::i18n::translate(&text).unwrap_or(text);
         self.width += term::width(&text);
         self.spans.push(Span { text, role, bold });
         self

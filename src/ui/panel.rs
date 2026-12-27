@@ -165,6 +165,7 @@ impl Style {
 
     pub(crate) fn banner(&self, subtitle: &str) {
         let version = env!("CARGO_PKG_VERSION");
+        let subtitle = crate::i18n::translate(subtitle).unwrap_or_else(|| subtitle.to_owned());
         if !self.cap.unicode {
             self.emit_text(&format!("== chai {version} == {subtitle}"));
             return;
@@ -177,7 +178,7 @@ impl Style {
         line.push(&format!(" {version}"), Role::Faint);
         if !subtitle.is_empty() {
             line.push("  \u{b7}  ", Role::Faint);
-            line.push(subtitle, Role::Muted);
+            line.push(&subtitle, Role::Muted);
         }
         self.emit(&line.fitted(self.cap.width(), glyphs.ellipsis));
         self.emit(&self.rule(self.cap.width()));
@@ -226,6 +227,7 @@ impl Style {
 
     /// The wordmark and one live state, right-aligned.
     pub(crate) fn heading(&self, kind: char, detail: &str) {
+        let detail = crate::i18n::translate(detail).unwrap_or_else(|| detail.to_owned());
         if !self.cap.unicode {
             self.title(
                 &format!("chai {}", env!("CARGO_PKG_VERSION")),
@@ -234,7 +236,7 @@ impl Style {
             return;
         }
         let room = self.cap.width();
-        let detail_width = 1 + 1 + term::width(detail);
+        let detail_width = 1 + 1 + term::width(&detail);
         let mut line = Line::new();
         line.push("  ", Role::Text);
         line.push_bold("chai", Role::Accent);
@@ -243,11 +245,11 @@ impl Style {
             line.pad(room - detail_width);
             line.push(self.icon(kind), Self::role(kind));
             line.push(" ", Role::Text);
-            line.push(detail, Role::Muted);
+            line.push(&detail, Role::Muted);
             self.emit(&line);
         } else {
             self.emit(&line);
-            self.field(kind, "status", detail);
+            self.field(kind, "status", &detail);
         }
         self.emit_text("");
     }

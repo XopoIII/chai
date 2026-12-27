@@ -16,6 +16,8 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::i18n;
+
 #[cfg(any(windows, test))]
 use crate::term::Depth;
 use crate::term::{self, Cap};
@@ -45,6 +47,7 @@ pub(crate) struct Style {
 /// Builds a style with fixed capabilities, for tests that draw a screen.
 #[cfg(test)]
 pub(crate) fn sample(columns: usize, unicode: bool) -> Style {
+    i18n::set_language_for_tests(i18n::Language::En);
     let cap = Cap {
         vt: unicode,
         color: Depth::None,
@@ -62,22 +65,12 @@ pub(crate) fn sample(columns: usize, unicode: bool) -> Style {
 
 /// Formats an age in seconds the way the screens show it.
 pub(crate) fn age(seconds: u64) -> String {
-    if seconds < 90 {
-        format!("{seconds} s")
-    } else if seconds < 5_400 {
-        format!("{} min", seconds / 60)
-    } else {
-        format!("{} h", seconds / 3_600)
-    }
+    i18n::age(seconds)
 }
 
 /// `1 domain` or `4 domains`: the noun agrees with the count it follows.
 pub(crate) fn domains(count: usize) -> String {
-    if count == 1 {
-        "1 domain".to_owned()
-    } else {
-        format!("{count} domains")
-    }
+    i18n::domains(count)
 }
 
 impl Style {
@@ -147,12 +140,14 @@ impl Style {
 
     /// Paints one piece of text for a full-screen view.
     pub(crate) fn paint(&self, role: Role, bold: bool, text: &str) -> String {
-        self.theme.paint(role, bold, text)
+        let text = i18n::translate(text).unwrap_or_else(|| text.to_owned());
+        self.theme.paint(role, bold, &text)
     }
 
     /// Paints a selected row with the same amber bar as the main menu.
     pub(crate) fn paint_selected(&self, text: &str) -> String {
-        self.theme.selected(text)
+        let text = i18n::translate(text).unwrap_or_else(|| text.to_owned());
+        self.theme.selected(&text)
     }
 
     /// Usable width inside the gutter, capped for readability.
@@ -387,6 +382,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn mirrors_every_line_to_the_log_file() {
+        i18n::set_language_for_tests(i18n::Language::En);
         let path = std::env::temp_dir().join(format!("chai-ui-log-{}.txt", std::process::id()));
         let style = Style::detect(true).with_log(&path).unwrap();
         style.ok("wsl", "proxy 127.0.0.1:8899 answers");

@@ -5,6 +5,19 @@ All notable changes to chai are recorded here. The format follows
 [semantic versioning](https://semver.org/). The Russian mirror is
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.51.0 - 2026-12-27
+
+### Added
+
+- The console now speaks Russian on a Russian system: the Windows UI language or user
+  locale `ru-*`, and `LC_ALL`/`LC_MESSAGES`/`LANG`/`LANGUAGE` starting with `ru` on Unix.
+  English stays the default elsewhere, and `CHAI_LANG=ru|en` overrides the detection. The
+  menu, status, doctor rows and advice, check verdicts, install and update prompts, relay
+  manager and `chai --help` are translated; JSON output, log fields and internal values
+  stay English.
+- Age and domain-count helpers use Russian unit abbreviations and plural forms that agree
+  with the number, and the FAQ documents how the language is chosen.
+
 ## 0.50.0 - 2026-12-27
 
 ### Added

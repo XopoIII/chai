@@ -103,6 +103,14 @@ direct one. Copilot and Grok stay direct by design when no relay serves them, an
 that does not go through chai's names, proxy or DNS is still your normal network; only a
 VPN or firewall block covers everything.
 
+## Which language does the console use?
+
+English by default. When the system locale is Russian (the Windows UI language or user
+locale `ru-*`, or `LC_ALL`/`LC_MESSAGES`/`LANG`/`LANGUAGE` starting with `ru` on Unix),
+console messages, the menu and `chai --help` switch to Russian. Set `CHAI_LANG=ru` or
+`CHAI_LANG=en` to choose explicitly; JSON output, log fields and internal values stay
+English so scripts and support reports keep working.
+
 ## What is the most common mistake?
 
 Treating every refusal as a network problem. `User location is not supported` is about

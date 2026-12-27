@@ -10,6 +10,7 @@ pub(crate) fn confirm_default(question: &str, default_yes: bool) -> bool {
         return default_yes;
     }
     let hint = if default_yes { "Y/n" } else { "y/N" };
+    let question = crate::i18n::tr(question);
     print!("  {question} [{hint}] ");
     let _ = std::io::stdout().flush();
     let mut answer = String::new();
@@ -32,6 +33,7 @@ pub(crate) fn confirm(style: &Style, question: &str, forced: bool) -> bool {
         style.warn("confirm", "not a terminal; pass --yes");
         return false;
     }
+    let question = crate::i18n::tr(question);
     print!("  {question} [y/N] ");
     let _ = std::io::stdout().flush();
     let mut answer = String::new();

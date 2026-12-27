@@ -28,6 +28,7 @@ mod foreign;
 mod geo;
 mod google;
 mod gopclntab;
+mod i18n;
 mod idepatch;
 mod inspect;
 mod journal;

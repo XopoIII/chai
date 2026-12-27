@@ -46,6 +46,8 @@ for file in "$@"; do
         # Translated interface strings mirror site/i18n/en.mjs; the Russian landing page
         # mirrors site/content/index.mdx.
         site/i18n/ru.mjs | site/content/ru/*) continue ;;
+        # Russian console strings and help text mirror the English UI sources.
+        src/i18n/ru/*) continue ;;
     esac
 
     hits=$(perl -CSD -ne 'if (/(?=\P{ASCII})\p{L}/) { print "  $ARGV:$.: $_" }' -- "$file" 2>/dev/null || true)

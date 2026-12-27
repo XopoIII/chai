@@ -344,7 +344,8 @@ fn confirm(style: &Style) -> bool {
         style.warn("confirm", "not a terminal; pass --yes");
         return false;
     }
-    print!("  Install the update? [y/N] ");
+    let question = crate::i18n::tr("Install the update?");
+    print!("  {question} [y/N] ");
     let _ = std::io::stdout().flush();
     let mut answer = String::new();
     if std::io::stdin().read_line(&mut answer).is_err() {

@@ -459,7 +459,7 @@ fn flags(command: Command) -> Args {
 
 fn ask(style: &Style, prompt: &str) -> Option<String> {
     let mark = if style.plain() { ">" } else { "\u{203a}" };
-    print!("  {prompt} {mark} ");
+    print!("  {} {mark} ", crate::i18n::tr(prompt));
     let _ = std::io::stdout().flush();
     let mut line = String::new();
     match std::io::stdin().read_line(&mut line) {

@@ -20,7 +20,7 @@ its questions a single time: the background service, update checks, and one live
 that proves the path. `chai check` repeats that verdict whenever you want it:
 
 ```text
-  chai 0.50.0
+  chai 0.51.0
   ✓ models  34 available
   ✓ live    the proxied path works end to end
   · relay   45.91.138.24
@@ -40,7 +40,9 @@ without proof.
 ## What it does
 
 - `chai` opens a grouped menu: status, run `agy`, browser access, service, updates,
-  diagnostics, patch, support, uninstall.
+  diagnostics, patch, support, uninstall. The console speaks English and switches to
+  Russian on a Russian system; `CHAI_LANG=en|ru` overrides the choice, while JSON and logs
+  stay English.
 - `chai install` adds a background service that starts at boot and keeps working after the
   terminal is closed:
   - loopback proxy on `127.0.0.1:8899` for `agy` and any other CLI;
