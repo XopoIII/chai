@@ -26,6 +26,7 @@ const TAIL_BYTES: u64 = 256 * 1024;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Verdict {
     LocationBlock,
+    AICodeRegion,
     TlsError,
     PlansRefusal,
     NoSubscription,
@@ -39,6 +40,7 @@ impl Verdict {
     pub(crate) fn class(self) -> &'static str {
         match self {
             Self::LocationBlock => "location-block",
+            Self::AICodeRegion => "aicode-location",
             Self::TlsError => "tls-error",
             Self::PlansRefusal => "plans-refusal",
             Self::NoSubscription => "no-subscription",
@@ -53,6 +55,10 @@ impl Verdict {
         match self {
             Self::LocationBlock => {
                 "Google answered `location is not supported`; the exit address is refused"
+            }
+            Self::AICodeRegion => {
+                "AICode/Mendel (Gemini 4 Neon/Carbon) refused the exit by region; classic \
+                 Gemini/Claude models may still work - try another relay"
             }
             Self::TlsError => "TLS certificate rejected; check clock, proxy or trust store",
             Self::PlansRefusal => {
@@ -298,7 +304,7 @@ fn verdict_in(text: &str) -> Option<Verdict> {
     for line in text.lines().rev() {
         let low = line.to_ascii_lowercase();
         if let Some(verdict) = classify_line(&low) {
-            if verdict == Verdict::LocationBlock {
+            if matches!(verdict, Verdict::LocationBlock | Verdict::AICodeRegion) {
                 location = true;
             }
             if newest.is_none() {
@@ -324,6 +330,20 @@ fn no_subscription_line(low: &str) -> bool {
     unified && personal && !workspace_business
 }
 
+/// AICode/Mendel (Gemini 4 Neon/Carbon) has its own regional gate on
+/// `aicode.googleapis.com`. A refusal there can appear while the classic
+/// Gemini/Claude path through the same relay keeps working.
+fn aicode_region_line(low: &str) -> bool {
+    let aicode = low.contains("aicode_fallback")
+        || low.contains("aicode request")
+        || low.contains("aicode.googleapis.com")
+        || low.contains("aicode_mendel");
+    let refused = low.contains("location is not eligible")
+        || low.contains("detected location")
+        || low.contains("location is not supported");
+    aicode && refused
+}
+
 fn classify_line(low: &str) -> Option<Verdict> {
     if low.contains("tls certificate error")
         || low.contains("tls: failed to verify certificate")
@@ -333,6 +353,9 @@ fn classify_line(low: &str) -> Option<Verdict> {
     }
     if no_subscription_line(low) {
         return Some(Verdict::NoSubscription);
+    }
+    if aicode_region_line(low) {
+        return Some(Verdict::AICodeRegion);
     }
     if low.contains("location is not eligible") || low.contains("detected location") {
         return Some(Verdict::LocationBlock);

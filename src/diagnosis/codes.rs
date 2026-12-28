@@ -58,6 +58,12 @@ fn exact(name: &str) -> Option<(&'static str, Zone, &'static str)> {
             Zone::Network,
             "use another relay or check whether the network drops TLS to www.googleapis.com",
         ),
+        "aicode" => (
+            "aicode_path",
+            Zone::Network,
+            "use another relay for AICode/Mendel or test a Gemini 4 Neon/Carbon model; \
+             daily and Claude models can still work on the same relay",
+        ),
         "warp proxy" => (
             "warp_proxy",
             Zone::Network,

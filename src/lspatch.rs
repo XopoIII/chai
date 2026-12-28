@@ -24,7 +24,7 @@ mod discover;
 mod meta;
 pub(crate) mod resign;
 mod store;
-pub(crate) use discover::{local_targets, targets};
+pub(crate) use discover::{local_targets, targets, wsl_targets};
 pub(crate) use store::{backup, backups, restore, restore_in_place, restore_plan};
 
 /// The literal the client gate reads. Renaming it keeps the length.

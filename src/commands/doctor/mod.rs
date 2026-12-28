@@ -14,7 +14,9 @@ mod checks;
 mod inspect;
 mod repair;
 mod report;
-use checks::{dns_path_check, local_dns_check, oauth_check, updates_check, warp_check};
+use checks::{
+    aicode_check, dns_path_check, local_dns_check, oauth_check, updates_check, warp_check,
+};
 use report::{close, render};
 
 /// Runs the diagnostics and never changes the system.
@@ -111,6 +113,10 @@ fn collect(style: &Style, config: &Config) -> Vec<Check> {
     }
 
     if has_curl && let Some(check) = oauth_check(config) {
+        checks.push(check);
+    }
+
+    if has_curl && let Some(check) = aicode_check(config) {
         checks.push(check);
     }
 

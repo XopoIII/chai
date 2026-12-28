@@ -38,6 +38,7 @@ pub(crate) fn pin_names(config: &Config) -> Vec<String> {
         "www.googleapis.com",
         "oauth2.googleapis.com",
         "assistant-aiplatform.googleapis.com",
+        "aicode.googleapis.com",
     ] {
         if !names.iter().any(|name| name.eq_ignore_ascii_case(extra)) {
             names.push(extra.to_owned());
@@ -266,5 +267,6 @@ mod tests {
                 .iter()
                 .any(|name| name == "assistant-aiplatform.googleapis.com")
         );
+        assert!(names.iter().any(|name| name == "aicode.googleapis.com"));
     }
 }

@@ -20,16 +20,21 @@ pub(crate) fn local_targets() -> Vec<Target> {
 }
 
 fn collect(include_wsl: bool) -> Vec<Target> {
-    let mut candidates = Vec::new();
+    let mut candidates = local_candidates();
     #[cfg(windows)]
-    {
-        candidates.extend(windows_paths());
-        if include_wsl {
-            candidates.extend(wsl_paths());
-        }
+    if include_wsl {
+        candidates.extend(wsl_paths());
     }
     #[cfg(not(windows))]
     let _ = include_wsl;
+    targets_from(candidates)
+}
+
+/// Local targets only: the Windows service polls these every half minute.
+fn local_candidates() -> Vec<PathBuf> {
+    let mut candidates = Vec::new();
+    #[cfg(windows)]
+    candidates.extend(windows_paths());
     #[cfg(target_os = "macos")]
     {
         candidates.extend(macos_paths());
@@ -56,7 +61,25 @@ fn collect(include_wsl: bool) -> Vec<Target> {
         candidates.extend(extension_paths(&home));
         candidates.extend(extension_hub_paths(&home));
     }
+    candidates
+}
 
+/// The WSL-side targets alone, for the service's slower re-patch pass.
+///
+/// Kept apart from [`local_targets`] so the half-minute poll never spawns
+/// `wsl.exe`; the service scans running distributions on its own interval.
+pub(crate) fn wsl_targets() -> Vec<Target> {
+    #[cfg(windows)]
+    {
+        targets_from(wsl_paths())
+    }
+    #[cfg(not(windows))]
+    {
+        Vec::new()
+    }
+}
+
+fn targets_from(candidates: Vec<PathBuf>) -> Vec<Target> {
     let mut seen = std::collections::BTreeSet::new();
     let mut found = Vec::new();
     for path in candidates {
@@ -114,7 +137,9 @@ fn windows_paths() -> Vec<PathBuf> {
     found
 }
 
-/// The WSL copies: `~/.antigravity-server/bin/<version>/language_server`.
+/// The WSL copies: server bins under the root and ordinary home directories,
+/// the extension backend `~/.gemini/bin/agy`, extension folders, and the
+/// ordinary Linux install prefixes inside the distribution.
 ///
 /// Windows reaches them over `\\wsl.localhost`, which is slower than a local
 /// disk but works without a helper inside the distribution. Both the default
@@ -130,18 +155,44 @@ fn wsl_paths() -> Vec<PathBuf> {
     let mut found = Vec::new();
     for distro in distros {
         let root = PathBuf::from(format!(r"\\wsl.localhost\{distro}\root"));
-        for bin in installed_server_bins(&root) {
-            found.extend(server_bin_dirs(&bin, "language_server"));
-        }
-        let home = PathBuf::from(format!(r"\\wsl.localhost\{distro}\home"));
-        if let Ok(users) = std::fs::read_dir(&home) {
-            for user in users.flatten() {
-                for bin in installed_server_bins(&user.path()) {
-                    found.extend(server_bin_dirs(&bin, "language_server"));
-                }
+        found.extend(wsl_root_candidates(&root));
+    }
+    found
+}
+
+/// Candidates below one WSL root, addressed through its `\\wsl.localhost` path.
+#[cfg(any(windows, test))]
+fn wsl_root_candidates(root: &Path) -> Vec<PathBuf> {
+    let mut found = wsl_home_candidates(root);
+    for relative in [
+        "opt/antigravity/resources/bin/language_server",
+        "opt/Antigravity/resources/bin/language_server",
+        "usr/share/antigravity/resources/bin/language_server",
+        "snap/antigravity/current/resources/bin/language_server",
+        "var/lib/snapd/snap/antigravity/current/resources/bin/language_server",
+    ] {
+        found.push(root.join(relative));
+    }
+    let home = root.join("home");
+    if let Ok(users) = std::fs::read_dir(&home) {
+        for user in users.flatten() {
+            if user.path().is_dir() {
+                found.extend(wsl_home_candidates(&user.path()));
             }
         }
     }
+    found
+}
+
+/// Every patcher target inside one WSL account's home.
+#[cfg(any(windows, test))]
+fn wsl_home_candidates(home: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for root in installed_server_bins(home) {
+        found.extend(server_bin_dirs(&root, "language_server"));
+    }
+    found.extend(extension_hub_paths(home));
+    found.extend(extension_paths(home));
     found
 }
 
@@ -389,71 +440,5 @@ fn asar_version(server: &Path) -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_server_install_layout_covers_the_insiders_and_hub_flavours() {
-        let bins = installed_server_bins(Path::new("/home/user"));
-        assert_eq!(bins.len(), 3);
-        assert!(bins[0].ends_with(".antigravity-server/bin"));
-        assert!(bins[1].ends_with(".antigravity-server-insiders/bin"));
-        assert!(bins[2].ends_with(".antigravity-hub-server/bin"));
-    }
-
-    #[cfg(all(unix, not(target_os = "macos")))]
-    #[test]
-    fn linux_paths_include_the_snap_mounts() {
-        let paths = linux_paths();
-        assert!(paths.contains(&PathBuf::from(
-            "/snap/antigravity/current/resources/bin/language_server"
-        )));
-        assert!(paths.contains(&PathBuf::from(
-            "/var/lib/snapd/snap/antigravity/current/resources/bin/language_server"
-        )));
-    }
-
-    #[test]
-    fn a_version_directory_names_the_version() {
-        let path = Path::new("/home/user/.antigravity-server/bin/2.39.0/language_server");
-        assert_eq!(version_of(path), "2.39.0");
-        assert_eq!(
-            version_of(Path::new("/opt/Antigravity/resources/bin")),
-            "unknown"
-        );
-    }
-
-    #[test]
-    fn the_extension_hub_backend_is_a_candidate() {
-        let home = Path::new("/home/user");
-        let paths = extension_hub_paths(home);
-        assert!(paths.contains(&home.join(".gemini/bin/agy")));
-        #[cfg(windows)]
-        assert!(paths.contains(&home.join(".gemini/bin/agy.exe")));
-    }
-
-    #[test]
-    fn extension_and_remote_server_layouts_are_discovered() {
-        let home = std::env::temp_dir().join(format!("chai-lspatch-home-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
-        let local = home.join(".vscode-server/extensions/google.google-antigravity-1.14.0/bin");
-        let remote = home.join(".vscode-server/bin/abc123/extensions/antigravity/bin");
-        let unrelated = home.join(".vscode/extensions/ms-python.python-2025.0.0/bin");
-        for dir in [&local, &remote, &unrelated] {
-            std::fs::create_dir_all(dir).expect("temp dir");
-        }
-        let local_bin = local.join("language_server_linux_x64");
-        let remote_bin = remote.join("language_server_linux_arm64");
-        std::fs::write(&local_bin, b"x").expect("binary");
-        std::fs::write(&remote_bin, b"x").expect("binary");
-        std::fs::write(unrelated.join("language_server_linux_x64"), b"x").expect("binary");
-        let found = extension_paths(&home);
-        assert!(found.contains(&local_bin), "{found:?}");
-        assert!(found.contains(&remote_bin), "{found:?}");
-        assert!(
-            !found.iter().any(|path| path.starts_with(&unrelated)),
-            "{found:?}"
-        );
-        let _ = std::fs::remove_dir_all(&home);
-    }
-}
+#[path = "discover_tests.rs"]
+mod tests;

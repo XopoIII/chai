@@ -100,10 +100,12 @@ entry carries `integrity` metadata are refused instead of rewritten.
 ## What is found automatically
 
 - Windows: `%LOCALAPPDATA%\Programs\*\resources\bin\language_server.exe`.
-- The WSL side of a Windows install: `~/.antigravity-server/bin/<version>/language_server`
-  for every running distribution and for the root and ordinary home directories, reached
-  through `\\wsl.localhost`. Stopped distributions are not read, because touching their UNC
-  path starts them.
+- The WSL side of a Windows install, for every running distribution and for the root and
+  ordinary home directories through `\\wsl.localhost`: server bins under
+  `~/.antigravity-server/bin/<version>/`, the extension backend `~/.gemini/bin/agy`,
+  VS Code-family extension folders under `~/.vscode*` / `~/.vscode-server*`, and the
+  ordinary Linux prefixes `/opt`, `/usr/share` and snap mounts. Stopped distributions are
+  not read, because touching their UNC path starts them.
 - macOS: `/Applications/Antigravity.app/Contents/Resources/bin/language_server` and the
   user's own `Applications` folder. A Homebrew cask `agy` symlink is resolved through its
   `.homebrew-command-wrappers` script to the real binary beside it.
@@ -168,7 +170,9 @@ own. A replaced binary is stock again until it is patched. While the service run
 the known `agy`, language-server and IDE script/archive files, notices a new fingerprint and
 re-patches the changed build right away; the service log says `updated on its own;
 re-patched`. A build with no known signature is reported and left untouched, and `chai
-update` may bring the signature.
+update` may bring the signature. On Windows the service also re-checks the WSL copies of
+running distributions every five minutes, so a Remote-WSL server updated inside the
+distribution is re-patched without waiting for a manual `chai patch apply`.
 Backups written by the service under the system state root are read by `chai patch status`
 and `chai patch restore` together with the user's own backups.
 

@@ -306,9 +306,12 @@ use absolute paths and a key readable only by that account.
 A provider upstream used for Google hosts can start answering a captcha redirect instead
 of the site. The client only runs `relay_rotate` after a region refusal or failed
 connections, not after a captcha redirect, so run a small server-side health timer as
-well: probe the active provider for `gemini.google.com` (a `200`, not a captcha redirect)
-and `daily-cloudcode-pa.googleapis.com` every minute, and rotate the upstream when the
-probe fails. Keep OAuth hosts direct when the provider does not serve them. Have the
+well: probe the active provider for `gemini.google.com` (a `200`, not a captcha redirect),
+`daily-cloudcode-pa.googleapis.com` and `aicode.googleapis.com` (both answer `404` at `/`)
+every minute, and rotate the upstream when a probe fails. The root probes prove the host
+path, not the model's region: an authenticated AICode/Mendel refusal can still happen while
+`daily` works, so keep a client-side `aicode_fallback` trigger as well. Keep OAuth hosts
+direct when the provider does not serve them. Have the
 rotation helper log each decision with `logger -t chai-relay-upstream` (or to a file), and
 after a rotation confirm from the VPS with `ss -tnp` that new Google connections really
 leave through the selected upstream instead of an old hardcoded default in nginx.

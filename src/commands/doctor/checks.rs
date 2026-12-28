@@ -335,9 +335,105 @@ pub(super) fn oauth_check(config: &Config) -> Option<Check> {
     })
 }
 
+/// Probes AICode/Mendel separately: a relay can serve the daily endpoint and
+/// still have the newer Gemini 4 models refused by region inside TLS.
+pub(super) fn aicode_check(config: &Config) -> Option<Check> {
+    let timeout = config.timeout.min(8);
+    let mut candidates = crate::relaylist::merged(config);
+    if let Some(address) =
+        crate::smartdns::relay_for(config, "aicode.googleapis.com", config.timeout)
+    {
+        let text = address.to_string();
+        if !candidates.iter().any(|known| known == &text) {
+            candidates.push(text);
+        }
+    }
+    if candidates.is_empty() {
+        return None;
+    }
+    let mut checks = crate::route::probe_all(&candidates, "aicode.googleapis.com", timeout);
+    checks.sort_by_key(|check| (!check.ok, check.latency_ms));
+    aicode_check_from(&checks)
+}
+
+fn aicode_check_from(checks: &[crate::egress::RelayCheck]) -> Option<Check> {
+    checks.first()?;
+    if let Some(ok) = checks.iter().find(|check| check.ok) {
+        return Some(Check {
+            name: "aicode".to_owned(),
+            ok: true,
+            detail: format!(
+                "aicode.googleapis.com (AICode/Mendel) answers via {} · HTTP {} · {} ms",
+                ok.ip, ok.code, ok.latency_ms
+            ),
+        });
+    }
+    let failures: Vec<String> = checks
+        .iter()
+        .take(3)
+        .map(|check| {
+            format!(
+                "{}: {}",
+                check.ip,
+                check
+                    .error
+                    .clone()
+                    .unwrap_or_else(|| format!("HTTP {}", check.code))
+            )
+        })
+        .collect();
+    Some(Check {
+        name: "aicode".to_owned(),
+        ok: false,
+        detail: format!(
+            "no relay reached AICode/Mendel (aicode.googleapis.com): {}; \
+             Gemini 4 Neon/Carbon can be refused by region while daily models work",
+            failures.join("; ")
+        ),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn relay(ip: &str, ok: bool, code: u16, latency_ms: u128) -> crate::egress::RelayCheck {
+        crate::egress::RelayCheck {
+            ip: ip.to_owned(),
+            code,
+            latency_ms,
+            ok,
+            throttled: false,
+            unsupported: false,
+            refusal: crate::egress::Refusal::None,
+            error: (!ok).then(|| "TLS connect error".to_owned()),
+        }
+    }
+
+    #[test]
+    fn aicode_check_reports_the_relay_that_answers_it() {
+        let checks = vec![
+            relay("2.2.2.2", false, 0, 0),
+            relay("1.1.1.1", true, 404, 25),
+        ];
+        let check = aicode_check_from(&checks).expect("check");
+        assert!(check.ok);
+        assert_eq!(check.name, "aicode");
+        assert!(check.detail.contains("1.1.1.1"));
+        assert!(check.detail.contains("AICode/Mendel"));
+    }
+
+    #[test]
+    fn aicode_check_names_the_model_layer_when_no_relay_answers() {
+        let checks = vec![relay("2.2.2.2", false, 0, 0)];
+        let check = aicode_check_from(&checks).expect("check");
+        assert!(!check.ok);
+        assert!(check.detail.contains("Gemini 4 Neon/Carbon"));
+        let rows = crate::diagnosis::rows(std::slice::from_ref(&check));
+        assert_eq!(rows[0].code, "aicode_path");
+        assert_eq!(rows[0].zone, crate::diagnosis::Zone::Network);
+        assert!(aicode_check_from(&[]).is_none());
+    }
 
     #[test]
     fn a_bound_socket_that_drops_udp_is_named_as_delivery() {

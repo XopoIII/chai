@@ -51,6 +51,17 @@ fn a_fresh_region_refusal_in_an_ide_log_is_classified_again() {
     assert_eq!(verdict_in(text), Some(Verdict::LocationBlock));
 }
 
+#[test]
+fn aicode_mendel_region_refusal_is_named_separately() {
+    let text = "W1228 09:23:17.607452 253 aicode_fallback.go:117] AICode request for \
+                fetch_config failed (failed to make AI Code FetchConfig request: \
+                PERMISSION_DENIED (code 403): Your location is not eligible for this service \
+                at this time. Detected location: RU.); falling back to CCPA\n";
+    assert_eq!(verdict_in(text), Some(Verdict::AICodeRegion));
+    assert_eq!(Verdict::AICodeRegion.class(), "aicode-location");
+    assert!(Verdict::AICodeRegion.explains().contains("AICode/Mendel"));
+}
+
 fn set_modified(path: &Path, time: SystemTime) {
     let file = std::fs::OpenOptions::new()
         .write(true)
@@ -332,6 +343,24 @@ fn monitor_reports_only_a_new_location_refusal() {
     append(
         &path,
         "E1216 13:55:35 User location is not supported for the API use.\n",
+    );
+    assert_eq!(monitor.poll(paths), Some(path.clone()));
+    assert_eq!(monitor.poll(paths), None);
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn monitor_reports_a_new_aicode_region_refusal() {
+    let home = temp_home("monitor-aicode");
+    let path = home.join(".gemini/antigravity-cli/log/cli-2026.log");
+    write(&path, "I1228 13:42:40 healthy session\n");
+    let paths = std::slice::from_ref(&path);
+    let mut monitor = Monitor::new();
+    assert_eq!(monitor.poll(paths), None);
+    append(
+        &path,
+        "W1228 13:43:00 aicode_fallback.go:117] AICode request for fetch_config failed: \
+         PERMISSION_DENIED (code 403): Your location is not eligible ... Detected location: RU.\n",
     );
     assert_eq!(monitor.poll(paths), Some(path.clone()));
     assert_eq!(monitor.poll(paths), None);

@@ -16,6 +16,9 @@ use crate::ui::Style;
 
 /// Ticks between fingerprint scans; the service loop ticks once per second.
 const TICKS: u32 = 30;
+/// Ticks between WSL scans. Touching `\\wsl.localhost` and enumerating running
+/// distributions is much heavier than a local `stat`, so this pass is slower.
+const WSL_TICKS: u32 = 300;
 /// Upper bound on client files tracked in one snapshot.
 const MAX_FILES: usize = 32;
 
@@ -26,6 +29,7 @@ type Fingerprint = (u64, u128);
 #[derive(Debug, Default)]
 pub(super) struct Watch {
     seen: Option<BTreeMap<PathBuf, Fingerprint>>,
+    wsl_seen: Option<BTreeMap<PathBuf, Fingerprint>>,
 }
 
 /// One discovery pass over the CLI, the language servers and the IDE scripts.
@@ -49,16 +53,37 @@ fn scan_due(seen: bool, ticks: u32) -> bool {
     }
 }
 
+/// The same grace period and cadence for the slower WSL pass.
+fn wsl_scan_due(seen: bool, ticks: u32) -> bool {
+    if seen {
+        ticks.is_multiple_of(WSL_TICKS)
+    } else {
+        ticks >= WSL_TICKS
+    }
+}
+
 /// Checks the known client binaries and patches a build that changed on disk.
 pub(super) fn due(style: &Style, watch: &mut Watch, ticks: u32) {
-    if !scan_due(watch.seen.is_some(), ticks) {
-        return;
+    if scan_due(watch.seen.is_some(), ticks) {
+        reconcile(style, &mut watch.seen, snapshot);
     }
-    let current = snapshot();
-    let changed = changed_paths(watch.seen.as_ref(), &current.files);
+    if cfg!(windows) && crate::wsl::available() && wsl_scan_due(watch.wsl_seen.is_some(), ticks) {
+        reconcile(style, &mut watch.wsl_seen, wsl_snapshot);
+    }
+}
+
+/// Re-patches what changed since `seen`, then records the post-patch state so
+/// chai's own writes are not picked up again on the next scan.
+fn reconcile(
+    style: &Style,
+    seen: &mut Option<BTreeMap<PathBuf, Fingerprint>>,
+    take: fn() -> Snapshot,
+) {
+    let current = take();
+    let changed = changed_paths(seen.as_ref(), &current.files);
     // Record the observed fingerprints before patching: a failed attempt should
     // be reported once, not retried every tick on an unchanged file.
-    watch.seen = Some(current.files);
+    *seen = Some(current.files);
     if changed.is_empty() {
         return;
     }
@@ -82,8 +107,8 @@ pub(super) fn due(style: &Style, watch: &mut Watch, ticks: u32) {
     patch_agy(style, &agy);
     patch_servers(style, &servers);
     patch_gates(style, &gates);
-    // Absorb chai's own writes so the next tick does not scan them again.
-    watch.seen = Some(snapshot().files);
+    // Absorb chai's own writes so the next scan does not patch them again.
+    *seen = Some(take().files);
 }
 
 /// Files that are new or whose fingerprint differs from the previous scan.
@@ -122,6 +147,23 @@ fn snapshot() -> Snapshot {
         agy,
         servers,
         gates,
+    }
+}
+
+/// Language servers and extension backends inside running WSL distributions.
+fn wsl_snapshot() -> Snapshot {
+    let servers = crate::lspatch::wsl_targets();
+    let mut files = BTreeMap::new();
+    for path in servers.iter().map(|item| &item.path).take(MAX_FILES) {
+        if let Some(fingerprint) = fingerprint(path) {
+            files.insert(path.clone(), fingerprint);
+        }
+    }
+    Snapshot {
+        files,
+        agy: Vec::new(),
+        servers,
+        gates: Vec::new(),
     }
 }
 
@@ -281,6 +323,15 @@ mod tests {
         assert!(scan_due(false, TICKS));
         assert!(!scan_due(true, TICKS - 1));
         assert!(scan_due(true, TICKS));
+    }
+
+    #[test]
+    fn the_wsl_scan_has_its_own_slower_cadence() {
+        assert!(!wsl_scan_due(false, 0));
+        assert!(!wsl_scan_due(false, WSL_TICKS - 1));
+        assert!(wsl_scan_due(false, WSL_TICKS));
+        assert!(!wsl_scan_due(true, WSL_TICKS - 1));
+        assert!(wsl_scan_due(true, WSL_TICKS));
     }
 
     #[test]

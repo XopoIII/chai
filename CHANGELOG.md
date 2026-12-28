@@ -5,6 +5,21 @@ All notable changes to chai are recorded here. The format follows
 [semantic versioning](https://semver.org/). The Russian mirror is
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.53.0 - 2026-12-29
+
+### Added
+
+- `chai doctor` probes AICode/Mendel (`aicode.googleapis.com`) separately and reports an
+  `aicode` row with stable code `aicode_path`; `aicode.googleapis.com` is now always pinned
+  even in older configs that omit it from `hosts`. Antigravity log lines from
+  `aicode_fallback`/AICode requests with a regional refusal are classified as
+  `aicode-location` with a model-layer hint, and still set the relay aside.
+- WSL discovery now covers the Antigravity extension backend `~/.gemini/bin/agy`,
+  VS Code-family extension folders and ordinary Linux install prefixes (`/opt`,
+  `/usr/share`, snap) inside every running distribution. On Windows the service also
+  re-checks WSL copies every five minutes and re-patches updated servers and extension
+  backends without a manual `chai patch apply`.
+
 ## 0.52.0 - 2026-12-28
 
 ### Fixed

@@ -71,6 +71,10 @@ fn read_range(path: &Path, start: u64, len: u64) -> Option<String> {
 
 /// True when any line in `text` names a location refusal.
 fn location_block_in(text: &str) -> bool {
-    text.lines()
-        .any(|line| classify_line(&line.to_ascii_lowercase()) == Some(Verdict::LocationBlock))
+    text.lines().any(|line| {
+        matches!(
+            classify_line(&line.to_ascii_lowercase()),
+            Some(Verdict::LocationBlock | Verdict::AICodeRegion)
+        )
+    })
 }

@@ -164,6 +164,20 @@ local build without reading the raw answer. If the same `400` returns through re
 supported countries, or the account's own region is known to be unsupported, the remaining
 limit is on the account side: see [the country note](blog/user-location-not-supported.md).
 
+### Gemini 4 Neon/Carbon (AICode/Mendel) can be refused separately
+
+The newer Gemini 4 models use `aicode.googleapis.com`, not only the daily
+`daily-cloudcode-pa.googleapis.com` endpoint. The same relay can carry classic Gemini and
+Claude while AICode answers `403 ... Detected location: RU` or `400 User location is not
+supported`; on the same exit YouTube often reports `"GL":"RU"` even when the IP registry
+places the address in another country.
+
+`chai doctor` has a separate `aicode` row that probes this host through every relay, and the
+service names a fresh `aicode_fallback`/`AICode request` refusal as `aicode-location` in the
+log (it still sets the relay aside as a region failure). If daily models and Claude work but
+Gemini 4 Neon/Carbon fails, switch the relay or enable Smart DNS: `chai check` alone only
+proves the daily `agy models` path.
+
 ## The provider rejects the request body
 
 A request ends with HTTP 400 and a body like

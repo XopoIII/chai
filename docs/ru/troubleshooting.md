@@ -167,6 +167,20 @@ Smart DNS без перезапуска. `smart_dns_fallback = yes` сохран
 поддерживается, оставшееся ограничение на стороне аккаунта — см.
 [заметку про страну](blog/user-location-not-supported.md).
 
+### Gemini 4 Neon/Carbon (AICode/Mendel) может отказывать отдельно
+
+Новые модели Gemini 4 используют `aicode.googleapis.com`, а не только daily-эндпоинт
+`daily-cloudcode-pa.googleapis.com`. Один и тот же релей может нормально везти классические
+Gemini и Claude, пока AICode отвечает `403 ... Detected location: RU` или
+`400 User location is not supported`; на том же выходе YouTube нередко показывает
+`"GL":"RU"`, даже если IP-реестр относит адрес к другой стране.
+
+В `chai doctor` есть отдельная строка `aicode`: она проверяет этот хост через каждый релей.
+Служба называет свежий отказ `aicode_fallback`/`AICode request` классом `aicode-location`
+в логе (и всё так же откладывает релей как региональный отказ). Если daily-модели и Claude
+работают, а Gemini 4 Neon/Carbon падает, смените релей или включите Smart DNS: сам
+`chai check` доказывает только daily-путь `agy models`.
+
 ## Провайдер отверг тело запроса
 
 Запрос заканчивается HTTP 400 с телом вроде
