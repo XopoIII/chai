@@ -20,11 +20,15 @@ pub(crate) fn local_targets() -> Vec<Target> {
 }
 
 fn collect(include_wsl: bool) -> Vec<Target> {
-    let mut candidates = local_candidates();
+    let candidates = local_candidates();
     #[cfg(windows)]
-    if include_wsl {
-        candidates.extend(wsl_paths());
-    }
+    let candidates = {
+        let mut candidates = candidates;
+        if include_wsl {
+            candidates.extend(wsl_paths());
+        }
+        candidates
+    };
     #[cfg(not(windows))]
     let _ = include_wsl;
     targets_from(candidates)
