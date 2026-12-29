@@ -5,6 +5,19 @@ All notable changes to chai are recorded here. The format follows
 [semantic versioning](https://semver.org/). The Russian mirror is
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.55.0 - 2026-12-29
+
+### Fixed
+
+- Patch locks now use the operating system's advisory file lock instead of a
+  `create_new` marker file. A process killed by Ctrl-C, `SIGKILL` or a crash releases
+  the lock immediately, so an orphaned `agy.chailock` no longer blocks
+  `chai patch apply`, update repair or the service for five minutes. The timeout error
+  now names the PID holding the lock.
+- The service retries a failed re-patch after two minutes instead of recording the new
+  fingerprint and skipping the file until it changes again, so a transient lock or
+  write failure recovers automatically.
+
 ## 0.54.0 - 2026-12-29
 
 ### Changed

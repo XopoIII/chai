@@ -6,11 +6,12 @@
 //! verified before it is renamed over the target; a failed signature leaves
 //! the original untouched.
 
+use std::fs::{File, TryLockError};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread::sleep;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 static SEQUENCE: AtomicU64 = AtomicU64::new(1);
 
@@ -21,13 +22,15 @@ static SEQUENCE: AtomicU64 = AtomicU64::new(1);
 /// instead of reporting a spurious lock error after a few seconds.
 const LOCK_WAIT: Duration = Duration::from_secs(120);
 
-/// A lock older than this belongs to a crashed process and is reclaimed.
-const LOCK_STALE: Duration = Duration::from_mins(5);
-
 /// An advisory lock guarding one target path until dropped.
+///
+/// The lock is held with the operating system's advisory file lock rather than
+/// by creating and deleting a marker with `create_new`. When a process dies
+/// from a crash, `SIGKILL` or Ctrl-C, the kernel releases the lock immediately,
+/// so a stale `.chailock` file never blocks the next patcher.
 #[derive(Debug)]
 pub(crate) struct Lock {
-    path: PathBuf,
+    file: File,
 }
 
 impl Lock {
@@ -40,42 +43,31 @@ impl Lock {
         if let Some(parent) = path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        let started = SystemTime::now();
+        let file = open_lock_file(&path)?;
+        let started = Instant::now();
         loop {
-            match std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&path)
-            {
-                Ok(mut file) => {
-                    let _ = writeln!(file, "pid={}\ntime={}", std::process::id(), now());
-                    return Ok(Self { path });
+            match file.try_lock() {
+                Ok(()) => {
+                    let mut handle = &file;
+                    let _ = handle.set_len(0);
+                    let _ = writeln!(handle, "pid={}\ntime={}", std::process::id(), now());
+                    return Ok(Self { file });
                 }
-                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-                    if let Ok(metadata) = std::fs::metadata(&path)
-                        && let Ok(modified) = metadata.modified()
-                        && SystemTime::now()
-                            .duration_since(modified)
-                            .is_ok_and(|age| age > LOCK_STALE)
-                    {
-                        let _ = std::fs::remove_file(&path);
-                        continue;
-                    }
-                    let waited = SystemTime::now()
-                        .duration_since(started)
-                        .unwrap_or_default();
-                    if waited >= wait {
+                Err(TryLockError::WouldBlock) => {
+                    if started.elapsed() >= wait {
+                        let suffix =
+                            lock_holder(&path).map_or_default(|pid| format!(" (pid {pid})"));
                         return Err(format!(
-                            "the chai service or another chai command is updating {}; \
+                            "the chai service or another chai command is updating {}{suffix}; \
                              wait for it to finish and retry",
                             target.display()
                         ));
                     }
                     sleep(Duration::from_millis(20));
                 }
-                Err(error) => {
+                Err(TryLockError::Error(error)) => {
                     return Err(format!(
-                        "cannot create the patch lock {}: {error}",
+                        "cannot lock the patch lock {}: {error}",
                         path.display()
                     ));
                 }
@@ -86,8 +78,42 @@ impl Lock {
 
 impl Drop for Lock {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.path);
+        let _ = self.file.unlock();
+        // Keep the lock file in place: removing it after unlocking would let a
+        // waiter keep the old inode locked while a new process creates and
+        // locks a fresh file at the same path.
     }
+}
+
+fn open_lock_file(path: &Path) -> Result<File, String> {
+    let opened = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path);
+    match opened {
+        Ok(file) => Ok(file),
+        Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied && path.exists() => {
+            // A root service may have created the file in a user directory;
+            // the advisory lock itself works on a read-only descriptor too.
+            std::fs::OpenOptions::new()
+                .read(true)
+                .open(path)
+                .map_err(|error| format!("cannot open the patch lock {}: {error}", path.display()))
+        }
+        Err(error) => Err(format!(
+            "cannot open the patch lock {}: {error}",
+            path.display()
+        )),
+    }
+}
+
+fn lock_holder(path: &Path) -> Option<u32> {
+    let text = std::fs::read_to_string(path).ok()?;
+    text.lines()
+        .find_map(|line| line.strip_prefix("pid="))
+        .and_then(|value| value.trim().parse().ok())
 }
 
 fn lock_path(target: &Path) -> PathBuf {
@@ -115,7 +141,7 @@ fn temp_path(target: &Path, tag: &str) -> PathBuf {
     target.with_file_name(temporary)
 }
 
-fn create_private(path: &Path) -> std::io::Result<std::fs::File> {
+fn create_private(path: &Path) -> std::io::Result<File> {
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
@@ -259,7 +285,7 @@ fn owner_for(metadata: &std::fs::Metadata, target: &Path) -> (u32, u32) {
 fn sync_parent(target: &Path) {
     #[cfg(unix)]
     if let Some(parent) = target.parent()
-        && let Ok(directory) = std::fs::File::open(parent)
+        && let Ok(directory) = File::open(parent)
     {
         let _ = directory.sync_all();
     }
@@ -314,6 +340,19 @@ mod tests {
         assert!(Lock::acquire_with_wait(&target, wait).is_err());
         drop(first);
         assert!(Lock::acquire_with_wait(&target, wait).is_ok());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn an_orphaned_lock_file_does_not_block_acquisition() {
+        let root = dir("orphan");
+        let target = root.join("binary");
+        let lock = lock_path(&target);
+        std::fs::write(&lock, format!("pid={}\ntime=1\n", u32::MAX)).expect("stale lock");
+        let acquired = Lock::acquire_with_wait(&target, Duration::from_millis(30))
+            .expect("orphaned lock file is reclaimed");
+        drop(acquired);
+        assert!(lock.exists(), "the lock file stays for the next locker");
         let _ = std::fs::remove_dir_all(&root);
     }
 
