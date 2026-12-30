@@ -5,6 +5,19 @@ All notable changes to chai are recorded here. The format follows
 [semantic versioning](https://semver.org/). The Russian mirror is
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.56.0 - 2026-12-30
+
+### Changed
+
+- Upstream pins track Antigravity CLI 1.6.6 as current and 1.6.5 as previous (App 2.43.1,
+  IDE 2.10.0 and extension 1.14.0 are unchanged). The official 1.6.6 CLI fixtures pass the
+  existing patch and semantic-gate tests on Linux x64, Linux arm64 and Windows x64, so no
+  patcher changes are required; 1.6.6 adds no routed hosts or environment gates.
+- CLI 1.6.6 reports location refusals as `This feature is not available in your location.`
+  `chai doctor` and the live check classify that message as a location refusal, and the log
+  explanation and the service's quarantine reason no longer name only the older
+  `location is not supported` wording.
+
 ## 0.55.0 - 2026-12-29
 
 ### Fixed

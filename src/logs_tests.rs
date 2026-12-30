@@ -257,6 +257,21 @@ fn cli_1_6_4_prepaid_balance_is_account_layer() {
 }
 
 #[test]
+fn cli_1_6_6_location_message_is_a_location_block() {
+    assert_eq!(
+        verdict_in("This feature is not available in your location.\n"),
+        Some(Verdict::LocationBlock)
+    );
+    assert_eq!(
+        verdict_in(
+            "E1230 09:15:02.000000 1 model.go:42] API error: \
+             This feature is not available in your location.\n"
+        ),
+        Some(Verdict::LocationBlock)
+    );
+}
+
+#[test]
 fn a_missing_plan_or_paid_tier_is_an_account_layer() {
     assert_eq!(
         verdict_in("LoadCodeAssist response has no paid tier\n"),

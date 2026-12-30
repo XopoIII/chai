@@ -38,6 +38,11 @@ fn a_location_not_eligible_answer_is_a_region_failure() {
         classify(&outcome(Some(1), text, false)),
         Some(Failure::Region)
     );
+    let cli_1_6_6 = "Error: This feature is not available in your location.";
+    assert_eq!(
+        classify(&outcome(Some(1), cli_1_6_6, false)),
+        Some(Failure::Region)
+    );
 }
 
 #[test]

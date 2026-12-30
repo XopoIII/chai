@@ -68,7 +68,7 @@ fn handle_refusal(
         );
         return false;
     }
-    crate::quarantine::block(&relay, "Antigravity answered `location is not supported`");
+    crate::quarantine::block(&relay, "Antigravity refused the exit by location");
     style.warn(
         "relay",
         &format!("{relay} refused by region; switching to Smart DNS"),

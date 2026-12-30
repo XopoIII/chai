@@ -54,7 +54,8 @@ impl Verdict {
     fn explains(self) -> &'static str {
         match self {
             Self::LocationBlock => {
-                "Google answered `location is not supported`; the exit address is refused"
+                "Google refused the exit by location (`location is not supported` / \
+                 `not available in your location`); the relay address is refused"
             }
             Self::AICodeRegion => {
                 "AICode/Mendel (Gemini 4 Neon/Carbon) refused the exit by region; classic \
