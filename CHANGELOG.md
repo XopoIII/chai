@@ -5,6 +5,16 @@ All notable changes to chai are recorded here. The format follows
 [semantic versioning](https://semver.org/). The Russian mirror is
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.57.0 - 2026-12-31
+
+### Changed
+
+- Upstream pins track Antigravity CLI 1.6.7 as current and 1.6.6 as previous (App 2.43.1,
+  IDE 2.10.0 and extension 1.14.0 are unchanged). The official 1.6.7 CLI fixtures pass the
+  existing patch and semantic-gate tests on Linux x64, Linux arm64 and Windows x64, so no
+  patcher changes are required; 1.6.7 adds no routed hosts, environment gates or
+  account/region refusal wordings that chai needs to handle.
+
 ## 0.56.0 - 2026-12-30
 
 ### Changed
