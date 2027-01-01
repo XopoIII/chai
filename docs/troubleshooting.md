@@ -374,8 +374,8 @@ that.
   column names the tool that wrote each one. chai writes only rules marked `chai`.
 - On Windows `chai doctor` also reports `system proxy` when WinINET has an active
   `AutoConfigURL` PAC (for example Nova's `nova.pac`) or an enabled `ProxyServer`. Browsers
-  follow that path instead of chai's scoped DNS rules; chai reports it and never edits
-  WinINET settings.
+  follow that path instead of chai's scoped DNS rules, and Antigravity's Go backend reads the
+  same registry values directly. chai reports it and never edits WinINET settings.
 
 ## Gemini asks for a captcha
 

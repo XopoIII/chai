@@ -38,6 +38,7 @@ mod logs;
 mod lspatch;
 mod matrix;
 mod modelstamp;
+mod nops;
 mod patch;
 mod path_resolve;
 mod pe;

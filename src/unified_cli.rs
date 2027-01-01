@@ -194,7 +194,7 @@ fn x64_site(snip: &[u8], offset: usize, env: usize) -> Option<Match> {
     if snip.len() < 10 || snip[0] != 0xB9 || snip[1] > 1 || snip[2..5] != [0, 0, 0] {
         return None;
     }
-    let call = skip_x64_nops(snip, 5);
+    let call = crate::nops::skip_x64(snip, 5);
     if snip.get(call) != Some(&0xE8) || call + 5 > snip.len() {
         return None;
     }
@@ -232,32 +232,4 @@ fn calls_target(snip: &[u8], offset: usize, env: usize) -> bool {
             .and_then(|target| target.checked_add_signed(isize::try_from(disp).ok()?))
             == Some(env)
     })
-}
-
-fn skip_x64_nops(data: &[u8], mut pos: usize) -> usize {
-    loop {
-        if data.get(pos) == Some(&0x90) {
-            pos += 1;
-        } else if data.get(pos..pos + 2) == Some(&[0x66, 0x90]) {
-            pos += 2;
-        } else if data.get(pos) == Some(&0x0F) && data.get(pos + 1) == Some(&0x1F) {
-            let Some(&modrm) = data.get(pos + 2) else {
-                break;
-            };
-            let mut length = 3;
-            let mode = modrm >> 6;
-            if mode != 3 && (modrm & 7) == 4 {
-                length += 1;
-            }
-            length += match mode {
-                1 => 1,
-                2 => 4,
-                _ => 0,
-            };
-            pos += length;
-        } else {
-            break;
-        }
-    }
-    pos
 }

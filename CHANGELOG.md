@@ -5,6 +5,23 @@ All notable changes to chai are recorded here. The format follows
 [semantic versioning](https://semver.org/). The Russian mirror is
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.58.0 - 2027-01-01
+
+### Changed
+
+- `chai doctor` now explains that an active Windows system proxy or PAC also affects
+  Antigravity's Go backend, which reads the same WinINET values directly, not only browsers.
+
+### Fixed
+
+- The x64 semantic gate analyzers skip compiler alignment NOPs (`66 90`, multi-byte
+  `0F 1F` padding) before conditional branches and leave them in place when the flag
+  comparison is replaced, so builds with padded branches still match instead of reporting
+  an unknown signature.
+- A partially patched `agy` reuses a stock backup only when its recorded version matches
+  the installed binary, so a leftover backup from an older release cannot be restored over
+  a newer version after an update.
+
 ## 0.57.0 - 2026-12-31
 
 ### Changed

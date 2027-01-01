@@ -50,6 +50,58 @@ fn the_x64_semantic_gate_is_found_and_patched() {
     ));
 }
 
+/// x64 login gate with compiler NOP padding before both conditional jumps.
+fn x64_padded_fixture(pad: &[u8]) -> Vec<u8> {
+    let mut data = vec![0u8; 0xA0];
+    data[0x00..0x03].copy_from_slice(&[0x48, 0x85, 0xC9]);
+    let je_pos = 0x03 + pad.len();
+    data[0x03..je_pos].copy_from_slice(pad);
+    data[je_pos..je_pos + 2].copy_from_slice(&[0x0F, 0x84]);
+    let flag_pos = je_pos + 6;
+    let eligible = 0x40usize;
+    let je_rel = (eligible - (je_pos + 6)) as i32;
+    data[je_pos + 2..je_pos + 6].copy_from_slice(&je_rel.to_le_bytes());
+    data[flag_pos..flag_pos + 4].copy_from_slice(&[0x80, 0x79, 0x08, 0x00]);
+    let jne_pos = flag_pos + 4 + pad.len();
+    data[flag_pos + 4..jne_pos].copy_from_slice(pad);
+    data[jne_pos..jne_pos + 2].copy_from_slice(&[0x0F, 0x85]);
+    let jne_rel = (eligible - (jne_pos + 6)) as i32;
+    data[jne_pos + 2..jne_pos + 6].copy_from_slice(&jne_rel.to_le_bytes());
+    let mov_pos = jne_pos + 6;
+    data[mov_pos..mov_pos + 3].copy_from_slice(&[0x48, 0x89, 0xC8]);
+    let call_pos = mov_pos + 3;
+    let callee = 0x90usize;
+    data[call_pos] = 0xE8;
+    let call_rel = (callee - (call_pos + 5)) as i32;
+    data[call_pos + 1..call_pos + 5].copy_from_slice(&call_rel.to_le_bytes());
+    data[call_pos + 5] = 0xC3;
+    data[eligible] = 0xC3;
+    data[callee] = 0xC3;
+    data
+}
+
+#[test]
+fn the_x64_semantic_gate_skips_branch_alignment_nops() {
+    let pads: [&[u8]; 2] = [&[0x66, 0x90], &[0x0F, 0x1F, 0x44, 0x00, 0x00]];
+    for pad in pads {
+        let mut data = x64_padded_fixture(pad);
+        let func = range(0, 0x60, Arch::X64);
+        let flag_pos = 0x03 + pad.len() + 6;
+        match analyze_x64(&data, &func, 0x90) {
+            Outcome::Stock(finding) => {
+                assert_eq!(finding.offset, flag_pos);
+                assert_eq!(finding.bytes, vec![0x90; 4]);
+                data[flag_pos..flag_pos + 4].copy_from_slice(&finding.bytes);
+            }
+            _ => panic!("expected a stock x64 gate with alignment NOPs"),
+        }
+        assert!(matches!(
+            analyze_x64(&data, &func, 0x90),
+            Outcome::Patched(offset) if offset == flag_pos
+        ));
+    }
+}
+
 #[test]
 fn the_x64_semantic_gate_accepts_an_extended_register() {
     let mut data = vec![0u8; 0x90];

@@ -62,6 +62,8 @@ branch from their nil and flag checks, and the failure path must call
 it directly; the consumer-plan gate runs a callback and one more check first). On x64 the
 flag comparison becomes NOPs so the earlier `test reg,reg` keeps the eligible jump taken; on
 arm64 the flag load becomes `mov wF,#1`. Registers and stack offsets are free to change.
+Compiler alignment NOPs before a branch (such as x64 `66 90` or multi-byte `0F 1F` padding)
+are skipped when locating the gate and left in place when the flag comparison is replaced.
 The adaptive free-tier decoder then covers the branch inside `checkFreeTierEligibility` and
 `ValidateAndOnboardAccount`. When a build moves the check into a forward-skip loop inside
 `checkFreeTierEligibility`, the decoder locates the single loop, takes its smallest exit and

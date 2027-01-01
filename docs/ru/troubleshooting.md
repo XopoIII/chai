@@ -390,8 +390,8 @@ chai doctor --fix   # перезапускает остановленную сл
   пометкой `chai`.
 - На Windows `chai doctor` также сообщает `system proxy`, когда в WinINET активен
   `AutoConfigURL` PAC (например, `nova.pac` от Nova) или включён `ProxyServer`. Браузеры
-  идут по этому пути мимо scoped DNS-правил chai; chai сообщает об этом и никогда не
-  меняет настройки WinINET.
+  идут по этому пути мимо scoped DNS-правил chai, а Go-бэкенд Antigravity читает те же
+  значения реестра напрямую. chai сообщает об этом и никогда не меняет настройки WinINET.
 
 ## Gemini просит капчу
 

@@ -2,8 +2,9 @@
 //!
 //! chai routes browsers with scoped DNS rules and never writes `WinINET` proxy
 //! settings. A local PAC script such as Nova's `nova.pac` or an enabled system
-//! proxy still takes browser traffic away from that DNS path, so `chai doctor`
-//! reports it without changing it.
+//! proxy still takes browser traffic away from that DNS path, and Antigravity's
+//! Go backend reads the same registry values directly, so `chai doctor` reports
+//! them without changing them.
 
 use crate::checks::Check;
 
@@ -52,8 +53,9 @@ fn describe(settings: &Settings) -> Option<Check> {
         name: "system proxy".to_owned(),
         ok: false,
         detail: format!(
-            "Windows {kind} is active ({}); browser traffic follows it instead of chai's \
-             scoped DNS path - chai never edits system proxy settings",
+            "Windows {kind} is active ({}); browser traffic and Antigravity's Go backend \
+             follow it instead of chai's scoped DNS path - chai never edits system proxy \
+             settings",
             parts.join(", ")
         ),
     })
@@ -128,6 +130,7 @@ mod tests {
         assert!(!row.ok);
         assert!(row.detail.contains("nova.pac"), "{}", row.detail);
         assert!(row.detail.contains("system PAC"), "{}", row.detail);
+        assert!(row.detail.contains("Go backend"), "{}", row.detail);
     }
 
     #[test]

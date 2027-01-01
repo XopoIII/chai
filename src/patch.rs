@@ -430,7 +430,7 @@ pub(crate) fn apply_at(agy: &crate::provider::Agy) -> Result<Applied, String> {
     stop_agy(&agy.path);
     crate::atomic::verify_unchanged(&agy.path, &data)?;
     let backup = if was_partial {
-        backup::stock_backup_for(&agy.path).map(|found| found.path)
+        backup::stock_backup_for(&agy.path, &agy.version).map(|found| found.path)
     } else {
         let written = backup::write_backup(&agy.path, &agy.version, agy.size)?;
         let mut hasher = sha256::Sha256::new();

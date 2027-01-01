@@ -222,7 +222,7 @@ fn analyze_x64(data: &[u8], func: &FuncRange, callee: usize) -> Outcome {
             pos += 1;
             continue;
         };
-        let je_pos = pos + test_len;
+        let je_pos = crate::nops::skip_x64(data, pos + test_len);
         let Some((_, eligible)) = x64_je(data, je_pos) else {
             pos += 1;
             continue;
@@ -237,7 +237,7 @@ fn analyze_x64(data: &[u8], func: &FuncRange, callee: usize) -> Outcome {
                 pos += 1;
                 continue;
             }
-            let jne_pos = flag_pos + cmp_len;
+            let jne_pos = crate::nops::skip_x64(data, flag_pos + cmp_len);
             if let Some((_, other)) = x64_jne(data, jne_pos)
                 && other == eligible
                 && x64_calls_callee(data, jne_pos + 6, CALL_WINDOW, callee)
@@ -251,24 +251,13 @@ fn analyze_x64(data: &[u8], func: &FuncRange, callee: usize) -> Outcome {
             pos += 1;
             continue;
         }
-        let mut nop_len = 0usize;
-        if data.get(flag_pos..flag_pos + 4) == Some(&[0x90, 0x90, 0x90, 0x90])
-            && data.get(flag_pos + 4..flag_pos + 6) == Some(&[0x0F, 0x85])
+        let jne_pos = crate::nops::skip_x64(data, flag_pos);
+        if jne_pos.saturating_sub(flag_pos) >= 4
+            && let Some((_, other)) = x64_jne(data, jne_pos)
+            && other == eligible
+            && x64_calls_callee(data, jne_pos + 6, CALL_WINDOW, callee)
         {
-            nop_len = 4;
-        } else if data.get(flag_pos..flag_pos + 5) == Some(&[0x90, 0x90, 0x90, 0x90, 0x90])
-            && data.get(flag_pos + 5..flag_pos + 7) == Some(&[0x0F, 0x85])
-        {
-            nop_len = 5;
-        }
-        if nop_len > 0 {
-            let jne_pos = flag_pos + nop_len;
-            if let Some((_, other)) = x64_jne(data, jne_pos)
-                && other == eligible
-                && x64_calls_callee(data, jne_pos + 6, CALL_WINDOW, callee)
-            {
-                hits.push(Outcome::Patched(flag_pos));
-            }
+            hits.push(Outcome::Patched(flag_pos));
         }
         pos += 1;
     }

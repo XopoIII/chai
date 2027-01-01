@@ -164,14 +164,16 @@ pub(crate) fn restore(backup: &Backup) -> Result<(), String> {
     Ok(())
 }
 
-/// The newest stock backup recorded for one source copy.
+/// The newest stock backup recorded for one source copy at one version.
 ///
 /// A partially patched binary must not write a backup of its own bytes: that
 /// copy already carries a patched gate and cannot be restored as an original.
-pub(super) fn stock_backup_for(source: &Path) -> Option<Backup> {
+/// A backup from an older version is skipped too: restoring it would downgrade
+/// the installed `agy` after an update.
+pub(super) fn stock_backup_for(source: &Path, version: &str) -> Option<Backup> {
     let mut best: Option<(SystemTime, Backup)> = None;
     for backup in backups() {
-        if !same_path(&backup.source, source) {
+        if !backup_applies(&backup, source, version) {
             continue;
         }
         if !matches!(state_at(&backup.path), Ok(State::Stock)) {
@@ -199,16 +201,19 @@ pub(crate) fn stock_backup() -> Option<Backup> {
     if !matches!(state(), Ok(State::Patched | State::Partial)) {
         return None;
     }
-    let current = crate::provider::detect_agy().ok().map(|agy| agy.path);
+    let current = crate::provider::detect_agy().ok();
+    let current_path = current.as_ref().map(|agy| agy.path.as_path());
+    let current_version = current.as_ref().map(|agy| agy.version.as_str());
     let mut best: Option<(bool, SystemTime, Backup)> = None;
     for backup in backups() {
         if !matches!(state_at(&backup.path), Ok(State::Stock)) {
             continue;
         }
+        if current_version.is_some_and(|version| backup.version != version) {
+            continue;
+        }
         let preferred = backup.source.as_os_str().is_empty()
-            || current
-                .as_deref()
-                .is_none_or(|path| same_path(&backup.source, path));
+            || current_path.is_none_or(|path| same_path(&backup.source, path));
         let modified = std::fs::metadata(&backup.path)
             .and_then(|metadata| metadata.modified())
             .unwrap_or(UNIX_EPOCH);
@@ -227,6 +232,10 @@ pub(crate) fn stock_backup() -> Option<Backup> {
     best.map(|(_, _, backup)| backup)
 }
 
+fn backup_applies(backup: &Backup, source: &Path, version: &str) -> bool {
+    backup.version == version && same_path(&backup.source, source)
+}
+
 fn same_path(left: &Path, right: &Path) -> bool {
     if left == right {
         return true;
@@ -237,5 +246,39 @@ fn same_path(left: &Path, right: &Path) -> bool {
     ) {
         (Ok(left), Ok(right)) => left == right,
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn backup(source: &str, version: &str) -> Backup {
+        Backup {
+            path: PathBuf::from("/tmp/agy.bak"),
+            source: PathBuf::from(source),
+            version: version.to_owned(),
+            hash: "0".repeat(64),
+        }
+    }
+
+    #[test]
+    fn a_backup_from_another_version_does_not_apply() {
+        let source = Path::new("/usr/local/bin/agy");
+        assert!(backup_applies(
+            &backup("/usr/local/bin/agy", "1.6.7"),
+            source,
+            "1.6.7"
+        ));
+        assert!(!backup_applies(
+            &backup("/usr/local/bin/agy", "1.6.6"),
+            source,
+            "1.6.7"
+        ));
+        assert!(!backup_applies(
+            &backup("/opt/agy", "1.6.7"),
+            source,
+            "1.6.7"
+        ));
     }
 }
