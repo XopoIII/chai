@@ -138,6 +138,14 @@ pub(crate) fn shell_targets(home: &Path) -> Vec<(PathBuf, Shell)> {
             targets.push((profile, Shell::Pwsh));
         }
     }
+    #[cfg(not(windows))]
+    {
+        let powershell = home.join(".config").join("powershell");
+        if powershell.exists() {
+            let profile = powershell.join("Microsoft.PowerShell_profile.ps1");
+            targets.push((profile, Shell::Pwsh));
+        }
+    }
     let fish = home.join(".config").join("fish");
     if fish.exists() {
         targets.push((fish.join("config.fish"), Shell::Fish));
