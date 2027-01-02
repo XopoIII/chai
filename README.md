@@ -20,7 +20,7 @@ its questions a single time: the background service, update checks, and one live
 that proves the path. `chai check` repeats that verdict whenever you want it:
 
 ```text
-  chai 0.58.0
+  chai 0.59.0
   ✓ models  34 available
   ✓ live    the proxied path works end to end
   · relay   45.91.138.24
@@ -50,7 +50,8 @@ without proof.
     `releases.openai.com` for Codex CLI downloads), Claude, Copilot and Grok, as
     `/etc/resolver` on macOS, NRPT on Windows and split DNS through systemd-resolved on
     Linux;
-  - a managed block in `~/.zshenv` so `agy` and other tools use the proxy automatically;
+  - a managed block in `~/.zshenv` (and the PowerShell profiles on Windows) so `agy` and
+    other tools use the proxy automatically;
   - one measurement of the network after the password: protocols, routing plan and the
     domains that stay direct, so the first install already says what works.
 - `chai uninstall` removes the service, the DNS rules, the shell block, the binary, the

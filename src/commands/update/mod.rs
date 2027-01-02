@@ -188,8 +188,8 @@ fn repair_after_update(style: &Style, args: &Args) {
     let config = crate::relaylist::active_config();
     let rows = crate::commands::steps::repair_rows(style, args, &config);
     crate::commands::steps::show_rows(style, &rows);
-    #[cfg(not(windows))]
-    if !service::is_root()
+    let write_shell = cfg!(windows) || !service::is_root();
+    if write_shell
         && let Err(error) = crate::shellenv::write(style, &crate::config::home(), &config)
     {
         style.warn("shell", &error);

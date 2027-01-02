@@ -61,6 +61,29 @@ pub(crate) fn ensure() -> Result<(), String> {
     install_helper(&service::binary_path())
 }
 
+/// True when the service task is installed, even for a non-elevated caller.
+///
+/// The task itself is registered as SYSTEM, so `schtasks /Query` is denied to
+/// ordinary users. The marker lives in the world-readable data directory; the
+/// legacy marker in the protected config directory and the listening proxy
+/// detect installs created before the marker moved.
+pub(crate) fn installed() -> bool {
+    let current = config::system_data_dir().join("chai-task.txt");
+    if current.exists() {
+        return true;
+    }
+    let legacy = config::system_config_dir().join("chai-task.txt");
+    legacy.exists()
+        || service::exec("schtasks", &["/Query", "/TN", SERVICE])
+        || service::proxy_listening(service::system_proxy_port())
+}
+
+/// Removes the marker older releases wrote into the protected config directory.
+pub(crate) fn remove_legacy_marker() {
+    let legacy = config::system_config_dir().join("chai-task.txt");
+    let _ = std::fs::remove_file(legacy);
+}
+
 /// Removes the restart task and the files that belong to it.
 pub(crate) fn remove() {
     let _ = service::exec("schtasks", &["/End", "/TN", HELPER]);

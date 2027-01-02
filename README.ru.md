@@ -18,7 +18,7 @@ curl -fsSL https://github.com/XopoIII/chai/releases/latest/download/install.sh |
 доказывает путь. `chai check` повторяет этот вердикт в любой момент:
 
 ```text
-  chai 0.58.0
+  chai 0.59.0
   ✓ models  34 available
   ✓ live    the proxied path works end to end
   · relay   45.91.138.24
@@ -48,8 +48,8 @@ DNS, служба, клиент или аккаунт. Он не гадает и
     `releases.openai.com` для загрузок Codex CLI), Claude, Copilot и Grok:
     `/etc/resolver` на macOS, NRPT на Windows, split DNS через systemd-resolved
     на Linux;
-  - управляемый блок в `~/.zshenv`, чтобы `agy` и другие инструменты сами использовали
-    прокси;
+  - управляемый блок в `~/.zshenv` (а в Windows — в профилях PowerShell), чтобы `agy` и
+    другие инструменты сами использовали прокси;
   - одно измерение сети после пароля: протоколы, план маршрутизации и домены, которые
     останутся напрямую, — первый же install говорит, что работает.
 - `chai uninstall` удаляет службу, DNS-правила, блок в shell, бинарник, конфигурацию и логи.

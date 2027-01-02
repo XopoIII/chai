@@ -1,7 +1,7 @@
 //! Managed proxy block in the user's shell startup files.
 //!
-//! zsh, fish and bash each read a different file, and the syntax differs, so
-//! the block is written per shell and removed by its markers later.
+//! zsh, fish, bash and PowerShell each read a different file, and the syntax
+//! differs, so the block is written per shell and removed by its markers later.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -20,6 +20,7 @@ pub(crate) const END: &str = "# <<< chai <<<";
 pub(crate) enum Shell {
     Posix,
     Fish,
+    Pwsh,
 }
 
 pub(crate) fn env_block(config: &Config, shell: Shell) -> String {
@@ -39,6 +40,14 @@ pub(crate) fn env_block(config: &Config, shell: Shell) -> String {
         ("NO_PROXY", "localhost,127.0.0.1,::1"),
         ("no_proxy", "localhost,127.0.0.1,::1"),
     ];
+    // PowerShell environment variable names are case-insensitive on Windows.
+    let ps_lines = [
+        ("CLOUD_CODE_URL", cloud),
+        ("HTTPS_PROXY", url.as_str()),
+        ("HTTP_PROXY", url.as_str()),
+        ("ALL_PROXY", url.as_str()),
+        ("NO_PROXY", "localhost,127.0.0.1,::1"),
+    ];
     let port = config.proxy_port;
     let mut out = format!(
         "{BEGIN}\n# chai background proxy and telemetry opt-out; `chai uninstall` removes this block\n"
@@ -51,6 +60,9 @@ pub(crate) fn env_block(config: &Config, shell: Shell) -> String {
             }
             Shell::Fish => {
                 let _ = writeln!(out, "set -gx {key} \"{value}\"");
+            }
+            Shell::Pwsh => {
+                let _ = writeln!(out, "$env:{key} = \"{value}\"");
             }
         }
     }
@@ -83,6 +95,28 @@ pub(crate) fn env_block(config: &Config, shell: Shell) -> String {
                 out.push_str("end\n");
             }
         }
+        Shell::Pwsh => {
+            if !config.fail_closed {
+                out.push_str("$chaiClient = $null\n$chaiProxyOpen = $false\n");
+                out.push_str("try {\n");
+                out.push_str("  $chaiClient = New-Object System.Net.Sockets.TcpClient\n");
+                let _ = writeln!(out, "  $chaiClient.Connect(\"127.0.0.1\", {port})");
+                out.push_str("  $chaiProxyOpen = $true\n");
+                out.push_str("} catch { } finally {\n");
+                out.push_str("  if ($chaiClient) { $chaiClient.Dispose() }\n}\n");
+                out.push_str("if ($chaiProxyOpen) {\n");
+            }
+            let pad = if config.fail_closed { "" } else { "  " };
+            for (key, value) in ps_lines {
+                let _ = writeln!(out, "{pad}$env:{key} = \"{value}\"");
+            }
+            if !config.fail_closed {
+                out.push_str("}\n");
+                out.push_str(
+                    "Remove-Variable chaiClient, chaiProxyOpen -ErrorAction SilentlyContinue\n",
+                );
+            }
+        }
     }
     out.push_str(END);
     out.push('\n');
@@ -91,7 +125,19 @@ pub(crate) fn env_block(config: &Config, shell: Shell) -> String {
 
 /// Startup files chai manages for the invoking user.
 pub(crate) fn shell_targets(home: &Path) -> Vec<(PathBuf, Shell)> {
-    let mut targets = vec![(home.join(".zshenv"), Shell::Posix)];
+    let mut targets = Vec::new();
+    #[cfg(not(windows))]
+    targets.push((home.join(".zshenv"), Shell::Posix));
+    #[cfg(windows)]
+    {
+        let documents = home.join("Documents");
+        for directory in ["PowerShell", "WindowsPowerShell"] {
+            let profile = documents
+                .join(directory)
+                .join("Microsoft.PowerShell_profile.ps1");
+            targets.push((profile, Shell::Pwsh));
+        }
+    }
     let fish = home.join(".config").join("fish");
     if fish.exists() {
         targets.push((fish.join("config.fish"), Shell::Fish));
@@ -228,6 +274,41 @@ mod tests {
             fish.find("set -gx DO_NOT_TRACK").expect("fish telemetry")
                 < fish.find("if not command -q nc").expect("fish guard")
         );
+    }
+
+    #[test]
+    fn the_powershell_block_sets_proxy_and_telemetry() {
+        let block = env_block(&Config::default(), Shell::Pwsh);
+        assert!(block.contains("$env:HTTPS_PROXY = \"http://127.0.0.1:8899\""));
+        assert!(block.contains("$env:HTTP_PROXY = \"http://127.0.0.1:8899\""));
+        assert!(block.contains("$env:ALL_PROXY = \"http://127.0.0.1:8899\""));
+        assert!(
+            block.contains("$env:CLOUD_CODE_URL = \"https://daily-cloudcode-pa.googleapis.com\"")
+        );
+        assert!(block.contains("$env:ANTIGRAVITY_DISABLE_TELEMETRY = \"1\""));
+        assert!(block.contains("$env:DO_NOT_TRACK = \"1\""));
+        assert!(block.contains("TcpClient"));
+        assert!(block.contains("  $env:HTTPS_PROXY = "));
+        let telemetry = block.find("$env:DO_NOT_TRACK").expect("telemetry line");
+        let guard = block.find("$chaiClient = $null").expect("guard");
+        assert!(
+            telemetry < guard,
+            "telemetry exports must stay outside the proxy guard"
+        );
+        assert!(!block.contains("export "));
+        assert!(!block.contains(":https_proxy"));
+    }
+
+    #[test]
+    fn fail_closed_powershell_block_has_no_liveness_probe() {
+        let config = Config {
+            fail_closed: true,
+            ..Config::default()
+        };
+        let block = env_block(&config, Shell::Pwsh);
+        assert!(!block.contains("TcpClient"));
+        assert!(block.contains("$env:HTTPS_PROXY = \"http://127.0.0.1:8899\""));
+        assert!(block.contains("$env:ANTIGRAVITY_DISABLE_TELEMETRY = \"1\""));
     }
 
     #[test]

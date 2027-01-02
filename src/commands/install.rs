@@ -160,8 +160,6 @@ fn has_existing_auto_update(home: &Path) -> bool {
 
 /// Reports the network checks and the last steps, once, after the service is up.
 fn finish(style: &Style, args: &Args, home: &Path) {
-    #[cfg(windows)]
-    let _ = home;
     // Measure the configuration the installed service will actually use; a
     // user-level parallel copy can lag behind it or be missing on Windows.
     let config = crate::relaylist::active_config();
@@ -186,8 +184,7 @@ fn finish(style: &Style, args: &Args, home: &Path) {
             style.warn("wsl", &error);
         }
     }
-    #[cfg(not(windows))]
-    if !service::is_root() {
+    if cfg!(windows) || !service::is_root() {
         if crate::shellenv::present(home, &config)
             || crate::shellenv::write(style, home, &config).is_ok()
         {
@@ -308,7 +305,6 @@ pub(crate) fn uninstall(style: &Style, args: &Args) -> ExitCode {
     restore_servers(style);
     restore_gates(style);
     restore_telemetry(style, &home);
-    #[cfg(not(windows))]
     let shell_removed = match crate::shellenv::remove(&home) {
         Ok(true) => {
             style.ok("shell", "proxy variables removed");
@@ -331,7 +327,6 @@ pub(crate) fn uninstall(style: &Style, args: &Args) -> ExitCode {
         }
     }
     remove_system_files(style);
-    #[cfg(not(windows))]
     if shell_removed {
         style.hint(
             "terminals and apps that are still open keep the old proxy variables until restarted",

@@ -27,8 +27,8 @@ chai telemetry restore      # вернуть исходный конфиг Codex
 ## Переменные окружения для всех запускаемых инструментов
 
 Управляемый блок shell, который пишет `chai install` (`~/.zshenv`, `~/.bash_profile`,
-`~/.config/fish/config.fish`), WSL-блок и каждый дочерний процесс chai (`chai run`,
-`chai check`, `chai exec`) по умолчанию экспортируют:
+`~/.config/fish/config.fish`, а в Windows — профили PowerShell), WSL-блок и каждый
+дочерний процесс chai (`chai run`, `chai check`, `chai exec`) по умолчанию экспортируют:
 
 | Переменная | Значение | Что покрывает |
 | --- | --- | --- |

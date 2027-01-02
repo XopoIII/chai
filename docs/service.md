@@ -94,7 +94,7 @@ in place; an empty plan is thrown away and the previous rules keep serving.
 | State | `/usr/local/var/chai` | `/var/lib/chai` | `%ProgramData%\chai\data` |
 | Log | `/usr/local/var/log/chai.log` | `journalctl -u chai` | `%ProgramData%\chai\data\chai.log` |
 | Unit | `/Library/LaunchDaemons/dev.chai.daemon.plist` | `/etc/systemd/system/chai.service` | `schtasks` task `chai` |
-| Shell | `~/.zshenv` managed block | `~/.zshenv` managed block | set `HTTPS_PROXY` by hand |
+| Shell | `~/.zshenv` managed block | `~/.zshenv` managed block | PowerShell profile managed block |
 
 With a known byte signature the installer also patches the Antigravity CLI eligibility flag
 (backup kept, ad hoc re-signed) and restores the original binary on `chai uninstall`.
@@ -109,7 +109,9 @@ picked up automatically. An existing system config is kept, including its relay 
 
 For `agy` to use the service without typing `chai` first, the installer adds one marked
 block to every shell it finds: `~/.zshenv` (zsh), `~/.config/fish/config.fish` (fish) and
-`~/.bash_profile` (bash).
+`~/.bash_profile` (bash). On Windows it writes the block in PowerShell syntax to
+`Documents\PowerShell\Microsoft.PowerShell_profile.ps1` (PowerShell 7) and
+`Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1` (Windows PowerShell 5.1).
 
 ```sh
 # >>> chai >>>
@@ -122,6 +124,11 @@ export HTTPS_PROXY="http://127.0.0.1:8899"
 ...
 # <<< chai <<<
 ```
+
+The Windows block uses `$env:HTTPS_PROXY` and the other proxy variables, and probes
+`127.0.0.1:8899` with a short `TcpClient` connect before exporting them unless
+`fail_closed = yes` is set. Open a new PowerShell window after `chai install` or `chai
+update` so the block applies.
 
 The block is idempotent: reinstalling replaces it instead of adding a second copy. The
 `chai uninstall` path removes exactly the block and leaves the rest of the file untouched.
@@ -264,7 +271,7 @@ than six hours) and only logs that a new version exists; `chai update` installs 
 
 1. stops and unloads the service, removes its unit;
 2. restores every `/etc/resolver` file chai changed;
-3. removes the marked block from `~/.zshenv`;
+3. removes the marked block from the shell startup files, including the PowerShell profiles on Windows;
 4. removes the installed binary, the system config, state and log.
 
 Nothing is left behind and no reboot is needed. The menu asks for confirmation; `--yes`

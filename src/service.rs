@@ -111,7 +111,7 @@ fn unit_path() -> PathBuf {
 
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 fn unit_path() -> PathBuf {
-    crate::config::system_config_dir().join("chai-task.txt")
+    crate::config::system_data_dir().join("chai-task.txt")
 }
 
 /// Returns true when the service definition is present on disk.
@@ -119,8 +119,8 @@ pub(crate) fn is_installed() -> bool {
     #[cfg(windows)]
     {
         // The task runs as SYSTEM, so a normal user is denied `schtasks /Query`;
-        // the unit file that `chai install` writes is world-readable.
-        unit_path().exists() || exec("schtasks", &["/Query", "/TN", "chai"])
+        // the task marker lives in the data directory, which Users can read.
+        crate::task::installed()
     }
     #[cfg(not(windows))]
     {
@@ -158,7 +158,7 @@ pub(crate) fn is_active() -> bool {
 
 /// The port the installed service reads from the system config.
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-fn system_proxy_port() -> u16 {
+pub(crate) fn system_proxy_port() -> u16 {
     std::fs::read_to_string(crate::config::system_config_path()).map_or_else(
         |_| crate::config::Config::load().proxy_port,
         |text| crate::config::Config::parse(&text).proxy_port,
@@ -166,7 +166,7 @@ fn system_proxy_port() -> u16 {
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-fn proxy_listening(port: u16) -> bool {
+pub(crate) fn proxy_listening(port: u16) -> bool {
     let address = std::net::SocketAddr::from(([127, 0, 0, 1], port));
     std::net::TcpStream::connect_timeout(&address, Duration::from_millis(300)).is_ok()
 }
@@ -206,6 +206,8 @@ pub(crate) fn remove_unit() -> Result<(), String> {
         std::fs::remove_file(&unit)
             .map_err(|error| format!("cannot remove {}: {error}", unit.display()))?;
     }
+    #[cfg(windows)]
+    crate::task::remove_legacy_marker();
     #[cfg(target_os = "linux")]
     {
         let _ = exec("systemctl", &["daemon-reload"]);
@@ -232,29 +234,23 @@ pub(crate) fn load() -> Result<(), String> {
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
         let binary = binary_path();
-        let command = format!("\"{}\" service run --system", binary.display());
-        let target = unit_path();
-        std::fs::write(
-            &target,
-            format!(
-                "chai background task\nbinary: {}\ncommand: {command}\n",
-                binary.display()
-            ),
-        )
-        .map_err(|error| format!("cannot write {}: {error}", target.display()))?;
+        write_unit(&binary)?;
         #[cfg(windows)]
         crate::task::install(&binary)?;
         #[cfg(not(windows))]
-        if !exec(
-            "schtasks",
-            &[
-                "/Create", "/TN", "chai", "/TR", &command, "/SC", "ONSTART", "/RU", "SYSTEM",
-                "/RL", "HIGHEST", "/F",
-            ],
-        ) {
-            return Err(
-                "schtasks failed; check that the Task Scheduler service is running".to_owned(),
-            );
+        {
+            let command = format!("\"{}\" service run --system", binary.display());
+            if !exec(
+                "schtasks",
+                &[
+                    "/Create", "/TN", "chai", "/TR", &command, "/SC", "ONSTART", "/RU", "SYSTEM",
+                    "/RL", "HIGHEST", "/F",
+                ],
+            ) {
+                return Err(
+                    "schtasks failed; check that the Task Scheduler service is running".to_owned(),
+                );
+            }
         }
         let _ = exec("schtasks", &["/Run", "/TN", "chai"]);
         Ok(())

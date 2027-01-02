@@ -100,7 +100,7 @@ chai service run
 | Состояние | `/usr/local/var/chai` | `/var/lib/chai` | `%ProgramData%\chai\data` |
 | Лог | `/usr/local/var/log/chai.log` | `journalctl -u chai` | `%ProgramData%\chai\data\chai.log` |
 | Юнит | `/Library/LaunchDaemons/dev.chai.daemon.plist` | `/etc/systemd/system/chai.service` | задача `schtasks` с именем `chai` |
-| Шелл | управляемый блок в `~/.zshenv` | управляемый блок в `~/.zshenv` | `HTTPS_PROXY` выставляется вручную |
+| Шелл | управляемый блок в `~/.zshenv` | управляемый блок в `~/.zshenv` | управляемый блок в профилях PowerShell |
 
 При известной байтовой сигнатуре установщик ещё и патчит флаг доступности
 Antigravity CLI (резервная копия сохраняется, бинарник переподписывается), а
@@ -116,7 +116,10 @@ Antigravity CLI (резервная копия сохраняется, бина�
 
 Чтобы `agy` пользовался службой без предварительного `chai`, установщик добавляет
 один помеченный блок в каждый найденный шелл: `~/.zshenv` (zsh),
-`~/.config/fish/config.fish` (fish) и `~/.bash_profile` (bash).
+`~/.config/fish/config.fish` (fish) и `~/.bash_profile` (bash). В Windows он пишет
+этот блок в синтаксисе PowerShell в
+`Documents\PowerShell\Microsoft.PowerShell_profile.ps1` (PowerShell 7) и
+`Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1` (Windows PowerShell 5.1).
 
 ```sh
 # >>> chai >>>
@@ -129,6 +132,11 @@ export HTTPS_PROXY="http://127.0.0.1:8899"
 ...
 # <<< chai <<<
 ```
+
+Блок для Windows выставляет `$env:HTTPS_PROXY` и остальные переменные прокси и перед
+этим проверяет `127.0.0.1:8899` коротким подключением `TcpClient`, если не задан
+`fail_closed = yes`. После `chai install` или `chai update` откройте новое окно
+PowerShell, чтобы блок применился.
 
 Блок идемпотентен: переустановка заменяет его, а не добавляет второй.
 `chai uninstall` удаляет ровно этот блок и не трогает остальное в файле.
@@ -284,7 +292,7 @@ sudo (UAC в Windows).
 
 1. останавливает и выгружает службу, удаляет её юнит;
 2. возвращает каждый изменённый файл `/etc/resolver`;
-3. удаляет помеченный блок из `~/.zshenv`;
+3. удаляет помеченный блок из файлов запуска шеллов, включая профили PowerShell в Windows;
 4. удаляет установленный бинарник, системный конфиг, состояние и лог.
 
 Ничего не остаётся, перезагрузка не нужна. Меню спрашивает подтверждение;

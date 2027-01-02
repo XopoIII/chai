@@ -4,7 +4,8 @@
 //! different places on every platform. `chai doctor` scans all known roots,
 //! keeps only fresh evidence (an old log is reported as stale instead of
 //! blamed for the current failure) and maps the newest refusal to the layer
-//! that owns it: location, plans/licence, verification or an unpatched build.
+//! that owns it: location, plans/licence, verification, an unpatched build or
+//! a failed API path (network timeout and missing model catalog).
 
 use std::collections::BTreeSet;
 use std::io::{Read, Seek, SeekFrom};
@@ -34,6 +35,8 @@ pub(crate) enum Verdict {
     AccountLicense,
     Verification,
     Unpatched,
+    NetworkTimeout,
+    ModelCatalog,
 }
 
 impl Verdict {
@@ -48,6 +51,8 @@ impl Verdict {
             Self::AccountLicense => "account-license",
             Self::Verification => "verification-required",
             Self::Unpatched => "eligibility-gate",
+            Self::NetworkTimeout => "network-timeout",
+            Self::ModelCatalog => "model-catalog",
         }
     }
 
@@ -84,6 +89,14 @@ impl Verdict {
             }
             Self::Unpatched => {
                 "the client eligibility gate refused; the local build may still carry the gate"
+            }
+            Self::NetworkTimeout => {
+                "Antigravity API requests timed out (TLS handshake or deadline exceeded) - \
+                 the relay or proxy path did not answer; check `chai doctor` and retry"
+            }
+            Self::ModelCatalog => {
+                "the client could not pick a plan model (`plan model not specified`) because \
+                 the model catalog request failed; check the API path with `chai check` and retry"
             }
         }
     }
@@ -351,6 +364,19 @@ fn classify_line(low: &str) -> Option<Verdict> {
         || low.contains("x509: certificate")
     {
         return Some(Verdict::TlsError);
+    }
+    if low.contains("plan model not specified") {
+        return Some(Verdict::ModelCatalog);
+    }
+    // Telemetry retries to play.googleapis.com cannot reach the host from
+    // filtered networks and do not affect the session, so they are not a
+    // failure of the client path.
+    let network = low.contains("tls handshake timeout")
+        || low.contains("context deadline exceeded")
+        || low.contains("client.timeout exceeded")
+        || low.contains("connection timed out");
+    if network && !low.contains("play.googleapis.com/log") {
+        return Some(Verdict::NetworkTimeout);
     }
     if no_subscription_line(low) {
         return Some(Verdict::NoSubscription);

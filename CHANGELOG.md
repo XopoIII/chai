@@ -5,6 +5,26 @@ All notable changes to chai are recorded here. The format follows
 [semantic versioning](https://semver.org/). The Russian mirror is
 [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 0.59.0 - 2027-01-02
+
+### Added
+
+- PowerShell profiles on Windows get the managed proxy and telemetry opt-out block from
+  `chai install` and `chai update` (PowerShell 7 and Windows PowerShell 5.1), so `agy` and
+  other CLIs started from a new terminal use the proxy and keep telemetry off without
+  `chai run`; `chai uninstall` removes the block.
+- `chai doctor` classifies fresh `TLS handshake timeout`, deadline and
+  `plan model not specified` log lines as `network-timeout` and `model-catalog` instead of
+  reporting no refusal; telemetry retries to `play.googleapis.com/log` are ignored.
+
+### Fixed
+
+- Windows service detection: the task marker now lives in the data directory, which Users
+  can read, and existing installs are recognized through the legacy marker or the
+  listening proxy socket. `chai status` and `chai doctor` no longer report a running
+  service as not installed for a non-elevated caller, and uninstall removes the old
+  marker from the protected config directory.
+
 ## 0.58.0 - 2027-01-01
 
 ### Changed

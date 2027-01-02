@@ -63,6 +63,10 @@ pub(crate) fn run(style: &Style, args: &Args) -> ExitCode {
     signals::install();
     service::cleanup_old_binary();
     crate::config::harden_installed_system_dirs();
+    #[cfg(windows)]
+    if crate::config::system_mode() {
+        let _ = service::write_unit(&service::binary_path());
+    }
     style.banner("relay service");
     #[cfg(windows)]
     ensure_restart_task(style);

@@ -168,7 +168,7 @@ fn refusal_lines_keep_their_layer() {
             "W1215 browser.go:402] token refresh failed: Post \
              \"https://oauth2.googleapis.com/token\": net/http: TLS handshake timeout\n"
         ),
-        None
+        Some(Verdict::NetworkTimeout)
     );
     assert_eq!(
         verdict_in("You do not have a valid license of this product (#3501)\n"),
@@ -211,6 +211,39 @@ fn refusal_lines_keep_their_layer() {
         ),
         Some(Verdict::LocationBlock)
     );
+}
+
+#[test]
+fn transient_api_timeouts_and_missing_plan_model_are_named() {
+    let timeout = "E0102 18:41:06.715036 501 errorreport.go:271] Post \
+                   \"https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist\": \
+                   net/http: TLS handshake timeout\n";
+    assert_eq!(verdict_in(timeout), Some(Verdict::NetworkTimeout));
+    assert_eq!(Verdict::NetworkTimeout.class(), "network-timeout");
+    assert!(Verdict::NetworkTimeout.explains().contains("relay"));
+
+    let deadline = "W0102 18:41:06.416247 505 cache.go:326] Cache(fetchAdminControls): \
+                    Singleflight refresh failed: failed to get load code assist response: \
+                    context deadline exceeded\n";
+    assert_eq!(verdict_in(deadline), Some(Verdict::NetworkTimeout));
+
+    let plan = "E0102 18:41:54.780499 1088 errorreport.go:271] failed to construct executor: \
+                plan model not specified; you must specify a valid model\n";
+    assert_eq!(verdict_in(plan), Some(Verdict::ModelCatalog));
+    assert_eq!(Verdict::ModelCatalog.class(), "model-catalog");
+    assert!(Verdict::ModelCatalog.explains().contains("chai check"));
+}
+
+#[test]
+fn telemetry_timeouts_do_not_mask_a_healthy_session() {
+    let telemetry = "E0102 18:42:36.514260 66 client.go:155] Post \
+                     \"https://play.googleapis.com/log\": net/http: TLS handshake timeout\n";
+    assert_eq!(verdict_in(telemetry), None);
+    let combined = format!(
+        "{telemetry}I0102 18:42:49.475555 1313 http_helpers.go:974] URL: \
+         https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist\n"
+    );
+    assert_eq!(verdict_in(&combined), None);
 }
 
 #[test]

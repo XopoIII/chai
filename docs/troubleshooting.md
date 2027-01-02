@@ -120,6 +120,21 @@ When the row is missing after a successful check, the state directory is not
 writable or the service runs under another account. `chai doctor` prints the
 config and state paths it uses.
 
+## `agy` fails with `plan model not specified` after an update
+
+The daily auto-update replaces the service binary and restarts the service. While the new
+service starts, an already running client can see `TLS handshake timeout` or `context
+deadline exceeded` on `daily-cloudcode-pa.googleapis.com`. The model catalog then stays
+empty and `/plan` fails with `failed to construct executor: plan model not specified; you
+must specify a valid model`. `chai doctor` now names such a fresh log as `network-timeout`
+or `model-catalog` instead of reporting no refusal.
+
+Wait until `chai doctor` shows the relays and the `model` row as ok (`chai check` proves
+the path), then retry the message. `Post "https://play.googleapis.com/log": EOF` lines are
+only telemetry retries and do not affect the session. Launching `agy` from a new PowerShell
+window after `chai install` or `chai update` exports the proxy variables and
+`ANTIGRAVITY_DISABLE_TELEMETRY=1`, which stops that telemetry noise.
+
 ## Two `agy` builds are installed
 
 `chai doctor` lists them as `agy installs` when it finds more than one and warns when their

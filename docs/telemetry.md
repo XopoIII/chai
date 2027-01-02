@@ -25,8 +25,9 @@ OpenAI answers on the server. chai fixes the network layer only; see
 ## Environment switches for every launched tool
 
 The managed shell block that `chai install` writes (`~/.zshenv`, `~/.bash_profile`,
-`~/.config/fish/config.fish`), the WSL proxy block and every child process started by
-chai (`chai run`, `chai check`, `chai exec`) export these variables by default:
+`~/.config/fish/config.fish`, and the Windows PowerShell profiles), the WSL proxy block
+and every child process started by chai (`chai run`, `chai check`, `chai exec`) export
+these variables by default:
 
 | Variable | Value | Covers |
 | --- | --- | --- |

@@ -122,6 +122,22 @@ chai status         # model  answered 5 min ago · 12 models
 или служба работает под другой учётной записью. `chai doctor` печатает пути к
 конфигу и состоянию, которые использует.
 
+## `agy` падает с `plan model not specified` после обновления
+
+Ежедневное автообновление заменяет бинарник службы и перезапускает её. Пока новая
+служба поднимается, уже запущенный клиент может получить `TLS handshake timeout` или
+`context deadline exceeded` на `daily-cloudcode-pa.googleapis.com`. Каталог моделей
+тогда остаётся пустым, а `/plan` падает с `failed to construct executor: plan model
+not specified; you must specify a valid model`. `chai doctor` теперь называет такой
+свежий лог `network-timeout` или `model-catalog`, а не пишет, что отказа нет.
+
+Дождитесь, пока `chai doctor` покажет релеи и строку `model` как ok (`chai check`
+подтверждает путь), и повторите сообщение. Строки
+`Post "https://play.googleapis.com/log": EOF` — это только повторы телеметрии, на
+сессию они не влияют. Запуск `agy` из нового окна PowerShell после `chai install` или
+`chai update` выставляет переменные прокси и `ANTIGRAVITY_DISABLE_TELEMETRY=1`, что
+убирает этот шум телеметрии.
+
 ## Установлены две сборки `agy`
 
 `chai doctor` показывает их строкой `agy installs`, если нашёл больше одной, и
